@@ -1,0 +1,50 @@
+[
+  {
+    "id": "cat_all",
+    "name_en": "All Vegetables",
+    "name_ta": "அனைத்தும்",
+    "icon": "🥦",
+    "display_order": 1,
+    "is_active": true
+  },
+  {
+    "id": "cat_fresh",
+    "name_en": "Fresh Veggies",
+    "name_ta": "காய்கறிகள்",
+    "icon": "🍅",
+    "display_order": 2,
+    "is_active": true
+  },
+  {
+    "id": "cat_greens",
+    "name_en": "Leafy Greens",
+    "name_ta": "கீரை வகைகள்",
+    "icon": "🥬",
+    "display_order": 3,
+    "is_active": true
+  },
+  {
+    "id": "cat_roots",
+    "name_en": "Root Veggies",
+    "name_ta": "கிழங்கு வகைகள்",
+    "icon": "🥔",
+    "display_order": 4,
+    "is_active": true
+  },
+  {
+    "id": "cat_spices",
+    "name_en": "Spices & Herbs",
+    "name_ta": "வாசனை & காரம்",
+    "icon": "🌶️",
+    "display_order": 5,
+    "is_active": true
+  },
+  {
+    "id": "cat_fruits",
+    "name_en": "Fruits & Coconut",
+    "name_ta": "பழங்கள் & தேங்காய்",
+    "icon": "🥥",
+    "display_order": 6,
+    "is_active": true
+  }
+]

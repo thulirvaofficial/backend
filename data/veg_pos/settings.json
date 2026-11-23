@@ -1,0 +1,23 @@
+{
+  "shop_name_en": "THULIRVA VEG MART",
+  "shop_name_ta": "துளிர்வா காய்கறி அங்காடி",
+  "tagline_en": "Fresh from Farm • Rooted in Nature",
+  "tagline_ta": "இயற்கை வழி விளைந்த காய்கறிகள்",
+  "phone": "+91 98401 22334",
+  "address": "No. 12/4, GST Road, Tambaram, Chennai - 600045",
+  "currency": "₹",
+  "thermal_width": "58mm",
+  "receipt_header": "THULIRVA VEGETABLE SHOP\nFresh & Natural Daily Produce",
+  "receipt_footer": "நன்றி! மீண்டும் வருக!\nThank You! Visit Again!",
+  "default_language": "en",
+  "receipt_language": "both",
+  "stock_tracking_enabled": true,
+  "allow_staff_discounts": true,
+  "max_staff_discount_percent": 20,
+  "smart_weight_gram_min": 100,
+  "smart_weight_gram_max": 999,
+  "max_weight_limit_kg": 100,
+  "upi_vpa": "thulirva@icici",
+  "upi_merchant_name": "Thulirva Agro Foods",
+  "updated_at": "2026-11-23T06:28:42.546Z"
+}

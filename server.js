@@ -98,6 +98,9 @@ const { codRouter, adminCodRouter } =
 const { publicRouter: appReleaseRoutes, adminRouter: adminAppReleaseRoutes } =
     require("./routes/appReleases");
 
+const vegPosRoutes =
+    require("./routes/vegPos");
+
 const app = express();
 
 const PORT =
@@ -432,6 +435,9 @@ app.use("/api/admin/cod-risk", adminCodRouter);
 // Customer App Releases & OTA Distribution Routes
 app.use("/api/app/releases", appReleaseRoutes);
 app.use("/api/admin/app/releases", adminAppReleaseRoutes);
+
+// Isolated Vegetable Shop POS & In-App Admin Module
+app.use("/api/veg-pos", vegPosRoutes);
 app.use("/api/health", require("./routes/v1/health"));
 app.use("/api/earnings-v1", require("./routes/v1/earnings"));
 app.use("/api/bank-accounts", require("./routes/v1/bankAccounts"));
