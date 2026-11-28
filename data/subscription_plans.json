@@ -12,11 +12,116 @@
     "price": 2460,
     "original_price": 2460,
     "discount_percent": 0,
-    "description": "1 Litre fresh cow milk delivered daily morning to your doorstep for 30 days.",
-    "badge": "Monthly 1L",
+    "description": "Chilled fresh milk delivered daily before 7:00 AM.",
+    "badge": "Popular Monthly 1L",
     "status": "active",
     "is_active": true,
-    "is_archived": false
+    "is_archived": false,
+    "quantity_config": {
+      "enabled": true,
+      "minimum": 1,
+      "maximum": 5,
+      "unit": "Packet",
+      "options": [
+        {
+          "value": 1,
+          "label": "1 Packet"
+        },
+        {
+          "value": 2,
+          "label": "2 Packets"
+        },
+        {
+          "value": 3,
+          "label": "3 Packets"
+        },
+        {
+          "value": 4,
+          "label": "4 Packets"
+        }
+      ],
+      "default_quantity": 1,
+      "custom_increments": false
+    },
+    "delivery_slot_config": {
+      "enabled": true,
+      "allow_multiple_slots": false,
+      "default_slot": "Morning: 6:00 AM - 7:00 AM",
+      "slots": [
+        {
+          "id": 1,
+          "name": "Morning: 5:30 AM - 6:30 AM",
+          "type": "morning",
+          "start_time": "05:30 AM",
+          "end_time": "06:30 AM",
+          "is_enabled": true,
+          "max_orders": 150
+        },
+        {
+          "id": 2,
+          "name": "Morning: 6:00 AM - 7:00 AM",
+          "type": "morning",
+          "start_time": "06:00 AM",
+          "end_time": "07:00 AM",
+          "is_enabled": true,
+          "max_orders": 150
+        },
+        {
+          "id": 3,
+          "name": "Morning: 7:00 AM - 8:00 AM",
+          "type": "morning",
+          "start_time": "07:00 AM",
+          "end_time": "08:00 AM",
+          "is_enabled": true,
+          "max_orders": 100
+        },
+        {
+          "id": 4,
+          "name": "Evening: 5:00 PM - 6:00 PM",
+          "type": "evening",
+          "start_time": "05:00 PM",
+          "end_time": "06:00 PM",
+          "is_enabled": true,
+          "max_orders": 100
+        },
+        {
+          "id": 5,
+          "name": "Evening: 6:00 PM - 7:00 PM",
+          "type": "evening",
+          "start_time": "06:00 PM",
+          "end_time": "07:00 PM",
+          "is_enabled": true,
+          "max_orders": 100
+        }
+      ]
+    },
+    "start_date_config": {
+      "enabled": true,
+      "allow_immediate_start": false,
+      "allow_future_dates": true,
+      "minimum_advance_notice_hours": 12,
+      "maximum_advance_days": 30,
+      "blocked_dates": []
+    },
+    "schedule_config": {
+      "enabled_schedules": [
+        "Daily",
+        "Alternate Days",
+        "Twice Weekly",
+        "Three Times Weekly",
+        "Weekly",
+        "Monthly"
+      ],
+      "custom_schedule": ""
+    },
+    "pricing_config": {
+      "base_price": 2460,
+      "original_price": 2460,
+      "discount_percent": 0,
+      "quantity_pricing": {},
+      "frequency_pricing": {},
+      "deliveries_count": 30
+    }
   },
   {
     "id": 2,
@@ -31,7 +136,7 @@
     "price": 1320,
     "original_price": 1320,
     "discount_percent": 0,
-    "description": "500 ml fresh cow milk delivered daily morning to your doorstep for 30 days.",
+    "description": "500 ml pure fresh cow milk delivered daily morning to your doorstep before 7:00 AM for 30 days.",
     "badge": "Monthly 500ml",
     "status": "active",
     "is_active": true,
@@ -50,7 +155,7 @@
     "price": 574,
     "original_price": 574,
     "discount_percent": 0,
-    "description": "1 Litre fresh cow milk delivered daily morning to your doorstep for 7 days.",
+    "description": "1 Litre pure fresh cow milk delivered daily morning to your doorstep for 7 days trial.",
     "badge": "Weekly 1L",
     "status": "active",
     "is_active": true,
@@ -69,7 +174,7 @@
     "price": 308,
     "original_price": 308,
     "discount_percent": 0,
-    "description": "500 ml fresh cow milk delivered daily morning to your doorstep for 7 days.",
+    "description": "500 ml pure fresh cow milk delivered daily morning to your doorstep for 7 days trial.",
     "badge": "Weekly 500ml",
     "status": "active",
     "is_active": true,
@@ -77,38 +182,59 @@
   },
   {
     "id": 5,
-    "product_id": 2,
-    "product_name": "Pure Bilona Cow Ghee (500ml)",
+    "product_id": 3,
+    "product_name": "Fresh Cow Ghee (1 Litre)",
     "product_image": "/assets/images/products/pure_cow_ghee.jpg",
     "time_period": "Monthly Delivery (1 Jar/Month)",
     "frequency": "Monthly",
     "duration_days": 30,
     "deliveries_count": 1,
-    "price": 499,
-    "original_price": 600,
-    "discount_percent": 17,
-    "description": "A fresh 500ml jar of fragrant Bilona churned golden ghee dispatched automatically on the 1st of every month.",
-    "badge": "Pure Bilona",
-    "status": "inactive",
-    "is_active": false,
-    "is_archived": true
+    "quantity": 1,
+    "price": 1200,
+    "original_price": 1350,
+    "discount_percent": 11,
+    "description": "A fresh 1 Litre jar of traditional pure cow milk ghee dispatched automatically on the 1st of every month.",
+    "badge": "Pure Cow Ghee",
+    "status": "active",
+    "is_active": true,
+    "is_archived": false
   },
   {
     "id": 6,
-    "product_id": 4,
-    "product_name": "Natural Thick Set Curd (500g)",
-    "product_image": "/assets/images/products/product_lineup.jpg",
-    "time_period": "Daily Morning (30 Days)",
+    "product_id": 108,
+    "product_name": "Fresh Set Curd (500g)",
+    "product_image": "/assets/images/products/prod_daily_essentials_curd.png",
+    "time_period": "Monthly Daily Morning (30 Days)",
     "frequency": "Daily",
     "duration_days": 30,
     "deliveries_count": 30,
-    "price": 1440,
-    "original_price": 1650,
-    "discount_percent": 13,
-    "description": "Probiotic rich, smooth thick curd prepared every night and delivered fresh with morning milk.",
-    "badge": "Probiotic",
-    "status": "inactive",
-    "is_active": false,
-    "is_archived": true
+    "quantity": 1,
+    "price": 1200,
+    "original_price": 1350,
+    "discount_percent": 11,
+    "description": "Freshly set creamy thick curd prepared from pure cow milk and delivered cold every morning.",
+    "badge": "Daily Fresh Curd",
+    "status": "active",
+    "is_active": true,
+    "is_archived": false
+  },
+  {
+    "id": 7,
+    "product_id": 106,
+    "product_name": "Fresh Farm Eggs (6 Pieces)",
+    "product_image": "/assets/images/products/prod_daily_essentials_eggs.png",
+    "time_period": "Alternate Days Plan (15 Deliveries)",
+    "frequency": "Alternate Days",
+    "duration_days": 30,
+    "deliveries_count": 15,
+    "quantity": 1,
+    "price": 750,
+    "original_price": 825,
+    "discount_percent": 9,
+    "description": "Pack of 6 fresh table eggs delivered to your door every alternate morning (15 deliveries total).",
+    "badge": "High Protein",
+    "status": "active",
+    "is_active": true,
+    "is_archived": false
   }
 ]

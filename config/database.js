@@ -87,7 +87,12 @@ async function initializeDatabase() {
         if (Number(catCheck.rows[0].count) === 0) {
             const defaultCats = [
                 ["Milk", "Fresh Cow Milk", "🥛", "Fresh cow milk supplied for everyday use, with a naturally creamy taste and suitable for daily consumption, tea, coffee, and cooking.", "/assets/images/products/fresh_cow_milk.jpg"],
-                ["Ghee", "Fresh Cow Ghee", "🧈", "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.", "/assets/images/products/pure_cow_ghee.jpg"]
+                ["Ghee", "Fresh Cow Ghee", "🧈", "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.", "/assets/images/products/pure_cow_ghee.jpg"],
+                ["Vegetables", "Fresh Vegetables", "🥕", "Farm-fresh everyday vegetables, sourced fresh for daily cooking and wholesome family nutrition.", "/assets/images/products/cat_vegetables.png"],
+                ["Leafy Greens", "Leafy Greens / Keerai", "🥬", "Nutritious traditional Tamil Nadu greens and herbs, harvested fresh for daily lunch preparations.", "/assets/images/products/cat_leafy_greens.png"],
+                ["Fresh Fruits", "Fresh Fruits", "🍎", "Hand-picked fresh seasonal and everyday fruits, rich in natural vitamins and refreshing taste.", "/assets/images/products/cat_fruits.png"],
+                ["Groceries", "Essential Groceries", "🌾", "Staple cooking pulses, grains, quality flours, spices, and unadulterated cold-pressed cooking oils.", "/assets/images/products/cat_groceries.png"],
+                ["Daily Essentials", "Daily Essentials", "🍞", "Daily breakfast essentials including fresh bread, farm eggs, rich curd, paneer, tea, and filter coffee powder.", "/assets/images/products/cat_daily_essentials.png"]
             ];
             for (const [name, display_name, emoji, desc, img] of defaultCats) {
                 await pool.query(
@@ -132,6 +137,29 @@ async function initializeDatabase() {
         for (const sql of productCols) {
             await pool.query(sql).catch(e => console.warn("Product migration warn:", e.message));
         }
+
+        // Seed products from local authoritative products.json if table is empty
+        try {
+            const prodCheck = await pool.query("SELECT COUNT(*) FROM products");
+            if (Number(prodCheck.rows[0].count) === 0) {
+                const fs = require("fs");
+                const path = require("path");
+                const pFile = path.resolve(__dirname, "..", "data", "products.json");
+                if (fs.existsSync(pFile)) {
+                    const seedProds = JSON.parse(fs.readFileSync(pFile, "utf-8"));
+                    for (const p of seedProds) {
+                        if (p.status !== "active") continue;
+                        await pool.query(
+                            `INSERT INTO products (id, name, description, category_id, price, compare_price, sku, stock, weight, image, badge, status)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                             ON CONFLICT (id) DO NOTHING`,
+                            [p.id, p.name, p.description, p.category_id, p.price, p.compare_price, p.sku, p.stock || 100, p.weight, p.image, p.badge, p.status || 'active']
+                        ).catch(() => {});
+                    }
+                    await pool.query("SELECT setval('products_id_seq', (SELECT MAX(id) FROM products))").catch(() => {});
+                }
+            }
+        } catch (_) {}
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS addresses (
@@ -285,6 +313,28 @@ async function initializeDatabase() {
                 is_archived = COALESCE(is_archived, false)
             WHERE quantity_config IS NULL OR delivery_slot_config IS NULL;
         `).catch(() => { });
+
+        // Seed subscription plans from local authoritative subscription_plans.json if table is empty
+        try {
+            const planCheck = await pool.query("SELECT COUNT(*) FROM subscription_plans");
+            if (Number(planCheck.rows[0]?.count || 0) === 0) {
+                const fs = require("fs");
+                const path = require("path");
+                const plFile = path.resolve(__dirname, "..", "data", "subscription_plans.json");
+                if (fs.existsSync(plFile)) {
+                    const seedPlans = JSON.parse(fs.readFileSync(plFile, "utf-8"));
+                    for (const pl of seedPlans) {
+                        await pool.query(
+                            `INSERT INTO subscription_plans (id, product_id, product_name, product_image, time_period, frequency, duration_days, price, original_price, discount_percent, description, badge, status, is_active, is_archived)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                             ON CONFLICT (id) DO NOTHING`,
+                            [pl.id, pl.product_id, pl.product_name, pl.product_image, pl.time_period, pl.frequency, pl.duration_days, pl.price, pl.original_price, pl.discount_percent || 0, pl.description, pl.badge, pl.status, pl.is_active !== false, pl.is_archived === true]
+                        ).catch(() => {});
+                    }
+                    await pool.query("SELECT setval('subscription_plans_id_seq', (SELECT MAX(id) FROM subscription_plans))").catch(() => {});
+                }
+            }
+        } catch (_) {}
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS subscriptions (

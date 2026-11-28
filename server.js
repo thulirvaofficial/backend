@@ -624,7 +624,7 @@ app.get("/sitemap.xml", async (req, res) => {
             xml += `  <url>\n    <loc>https://thulirva.com${p.path}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${p.freq}</changefreq>\n    <priority>${p.prio}</priority>\n  </url>\n`;
         }
 
-        const categories = ["Milk", "Ghee"];
+        const categories = ["Milk", "Ghee", "Vegetables", "Leafy Greens", "Fresh Fruits", "Groceries", "Daily Essentials"];
         for (const cat of categories) {
             xml += `  <url>\n    <loc>https://thulirva.com/pages/shop.html?category=${encodeURIComponent(cat)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
         }

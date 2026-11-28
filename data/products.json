@@ -479,5 +479,6023 @@
     "badge": "Wild Harvest",
     "status": "archived",
     "is_active": false
+  },
+  {
+    "id": 13,
+    "name": "Tomato (1 kg)",
+    "description": "Fresh juicy tomatoes ideal for sambar, rasam, curries, salads, and everyday gravies.",
+    "short_description": "Fresh juicy tomatoes ideal for sambar, rasam, curries, salads, and everyday gravies.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_tomato.png",
+    "sku": "THU-VEG-001",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.227Z",
+    "updated_at": "2026-11-28T10:10:43.227Z"
+  },
+  {
+    "id": 14,
+    "name": "Onion (1 kg)",
+    "description": "Crisp and pungent red onions essential for tempering, curries, and South Indian cooking.",
+    "short_description": "Crisp and pungent red onions essential for tempering, curries, and South Indian cooking.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_onion.png",
+    "sku": "THU-VEG-002",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.256Z",
+    "updated_at": "2026-11-28T10:10:43.256Z"
+  },
+  {
+    "id": 15,
+    "name": "Small Onion / Shallots (1 kg)",
+    "description": "Aromatic small onions (chinna vengayam), perfect for traditional sambar, rasam, and vathal kuzhambu.",
+    "short_description": "Aromatic small onions (chinna vengayam), perfect for traditional sambar, rasam, and vathal kuzhambu.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_small_onion_shallots.png",
+    "sku": "THU-VEG-003",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.278Z",
+    "updated_at": "2026-11-28T10:10:43.278Z"
+  },
+  {
+    "id": 16,
+    "name": "Potato (1 kg)",
+    "description": "Versatile medium-sized potatoes, perfect for curries, dry roasts, boiling, and potato masala.",
+    "short_description": "Versatile medium-sized potatoes, perfect for curries, dry roasts, boiling, and potato masala.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 35,
+    "compare_price": 40,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_potato.png",
+    "sku": "THU-VEG-004",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.295Z",
+    "updated_at": "2026-11-28T10:10:43.295Z"
+  },
+  {
+    "id": 17,
+    "name": "Carrot (1 kg)",
+    "description": "Sweet, crunchy fresh carrots suitable for poriyal, salads, soups, and vegetable pulav.",
+    "short_description": "Sweet, crunchy fresh carrots suitable for poriyal, salads, soups, and vegetable pulav.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_carrot.png",
+    "sku": "THU-VEG-005",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.316Z",
+    "updated_at": "2026-11-28T10:10:43.316Z"
+  },
+  {
+    "id": 18,
+    "name": "Beans (1 kg)",
+    "description": "Tender green string beans, freshly picked and ideal for coconut poriyal, sambar, and fried rice.",
+    "short_description": "Tender green string beans, freshly picked and ideal for coconut poriyal, sambar, and fried rice.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_beans.png",
+    "sku": "THU-VEG-006",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.335Z",
+    "updated_at": "2026-11-28T10:10:43.335Z"
+  },
+  {
+    "id": 19,
+    "name": "Beetroot (1 kg)",
+    "description": "Vibrant deep red beetroots, rich in natural dietary nitrates, great for poriyal, juices, and halwa.",
+    "short_description": "Vibrant deep red beetroots, rich in natural dietary nitrates, great for poriyal, juices, and halwa.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_beetroot.png",
+    "sku": "THU-VEG-007",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.352Z",
+    "updated_at": "2026-11-28T10:10:43.352Z"
+  },
+  {
+    "id": 20,
+    "name": "Cabbage (1 kg)",
+    "description": "Fresh, crisp green cabbage heads, perfect for traditional kootu, crunchy poriyal, and stir fries.",
+    "short_description": "Fresh, crisp green cabbage heads, perfect for traditional kootu, crunchy poriyal, and stir fries.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_cabbage.png",
+    "sku": "THU-VEG-008",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.370Z",
+    "updated_at": "2026-11-28T10:10:43.370Z"
+  },
+  {
+    "id": 21,
+    "name": "Cauliflower (1 piece)",
+    "description": "Firm, clean white cauliflower florets, excellent for spicy roasts, kurma, parathas, and curries.",
+    "short_description": "Firm, clean white cauliflower florets, excellent for spicy roasts, kurma, parathas, and curries.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_cauliflower.png",
+    "sku": "THU-VEG-009",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.387Z",
+    "updated_at": "2026-11-28T10:10:43.387Z"
+  },
+  {
+    "id": 22,
+    "name": "Brinjal (1 kg)",
+    "description": "Fresh tender purple country brinjals, perfect for ennai kathirikai, sambar, and spicy vatha kuzhambu.",
+    "short_description": "Fresh tender purple country brinjals, perfect for ennai kathirikai, sambar, and spicy vatha kuzhambu.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_brinjal.png",
+    "sku": "THU-VEG-010",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.403Z",
+    "updated_at": "2026-11-28T10:10:43.403Z"
+  },
+  {
+    "id": 23,
+    "name": "Drumstick (1 kg)",
+    "description": "Plump, fleshy green drumsticks that impart classic aroma and flavor to traditional Tamil sambar.",
+    "short_description": "Plump, fleshy green drumsticks that impart classic aroma and flavor to traditional Tamil sambar.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_drumstick.png",
+    "sku": "THU-VEG-011",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.420Z",
+    "updated_at": "2026-11-28T10:10:43.420Z"
+  },
+  {
+    "id": 24,
+    "name": "Green Chilli (250 g)",
+    "description": "Fresh, spicy green chillies delivering the authentic heat required for everyday tempering and chutneys.",
+    "short_description": "Fresh, spicy green chillies delivering the authentic heat required for everyday tempering and chutneys.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "250 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_green_chilli.png",
+    "sku": "THU-VEG-012",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 250 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.437Z",
+    "updated_at": "2026-11-28T10:10:43.437Z"
+  },
+  {
+    "id": 25,
+    "name": "Ginger (250 g)",
+    "description": "Freshly harvested aromatic ginger with high natural juice content, great for tea and masala pastes.",
+    "short_description": "Freshly harvested aromatic ginger with high natural juice content, great for tea and masala pastes.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 30,
+    "compare_price": 35,
+    "weight": "250 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_ginger.png",
+    "sku": "THU-VEG-013",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 250 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.454Z",
+    "updated_at": "2026-11-28T10:10:43.454Z"
+  },
+  {
+    "id": 26,
+    "name": "Garlic (250 g)",
+    "description": "Clean, pungent garlic cloves essential for rasam, kuzhambu, digestive dishes, and spicy pastes.",
+    "short_description": "Clean, pungent garlic cloves essential for rasam, kuzhambu, digestive dishes, and spicy pastes.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "250 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_garlic.png",
+    "sku": "THU-VEG-014",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 250 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.471Z",
+    "updated_at": "2026-11-28T10:10:43.471Z"
+  },
+  {
+    "id": 27,
+    "name": "Lemon (1 kg)",
+    "description": "Juicy yellow country lemons, ideal for refreshing lemon rice, fresh juice, dressings, and pickles.",
+    "short_description": "Juicy yellow country lemons, ideal for refreshing lemon rice, fresh juice, dressings, and pickles.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_lemon.png",
+    "sku": "THU-VEG-015",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.488Z",
+    "updated_at": "2026-11-28T10:10:43.488Z"
+  },
+  {
+    "id": 28,
+    "name": "Cucumber (1 kg)",
+    "description": "Cool, hydrating green salad cucumbers, crisp and refreshing for raita, salads, and snacking.",
+    "short_description": "Cool, hydrating green salad cucumbers, crisp and refreshing for raita, salads, and snacking.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_cucumber.png",
+    "sku": "THU-VEG-016",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.505Z",
+    "updated_at": "2026-11-28T10:10:43.505Z"
+  },
+  {
+    "id": 29,
+    "name": "Ladies Finger (1 kg)",
+    "description": "Tender, snappy fresh okra (vendakkai) ideal for dry roasts, crispy fry, and tangy vendakkai mandi.",
+    "short_description": "Tender, snappy fresh okra (vendakkai) ideal for dry roasts, crispy fry, and tangy vendakkai mandi.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_ladies_finger.png",
+    "sku": "THU-VEG-017",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.523Z",
+    "updated_at": "2026-11-28T10:10:43.523Z"
+  },
+  {
+    "id": 30,
+    "name": "Capsicum (1 kg)",
+    "description": "Crisp green bell peppers with a pleasant crunch, perfect for stir fries, curries, and fried rice.",
+    "short_description": "Crisp green bell peppers with a pleasant crunch, perfect for stir fries, curries, and fried rice.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_capsicum.png",
+    "sku": "THU-VEG-018",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.539Z",
+    "updated_at": "2026-11-28T10:10:43.539Z"
+  },
+  {
+    "id": 31,
+    "name": "Bottle Gourd (1 piece)",
+    "description": "Fresh tender bottle gourd (sorakkai), high in natural water content, ideal for kootu, soups, and sambar.",
+    "short_description": "Fresh tender bottle gourd (sorakkai), high in natural water content, ideal for kootu, soups, and sambar.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_bottle_gourd.png",
+    "sku": "THU-VEG-019",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.557Z",
+    "updated_at": "2026-11-28T10:10:43.558Z"
+  },
+  {
+    "id": 32,
+    "name": "Pumpkin (1 kg)",
+    "description": "Naturally sweet yellow pumpkin (parangikai), wonderful for festival sambar, kootu, and sweet erissery.",
+    "short_description": "Naturally sweet yellow pumpkin (parangikai), wonderful for festival sambar, kootu, and sweet erissery.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_pumpkin.png",
+    "sku": "THU-VEG-020",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.577Z",
+    "updated_at": "2026-11-28T10:10:43.577Z"
+  },
+  {
+    "id": 33,
+    "name": "Snake Gourd (1 kg)",
+    "description": "Fresh tender snake gourd (pudalangai), light and easy to digest, perfect for dal kootu and poriyal.",
+    "short_description": "Fresh tender snake gourd (pudalangai), light and easy to digest, perfect for dal kootu and poriyal.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_snake_gourd.png",
+    "sku": "THU-VEG-021",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.595Z",
+    "updated_at": "2026-11-28T10:10:43.595Z"
+  },
+  {
+    "id": 34,
+    "name": "Ridge Gourd (1 kg)",
+    "description": "Nutritious ridge gourd (peerkangai), ideal for wholesome thuvaiyal, dal kootu, and soft gravies.",
+    "short_description": "Nutritious ridge gourd (peerkangai), ideal for wholesome thuvaiyal, dal kootu, and soft gravies.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_ridge_gourd.png",
+    "sku": "THU-VEG-022",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.613Z",
+    "updated_at": "2026-11-28T10:10:43.613Z"
+  },
+  {
+    "id": 35,
+    "name": "Ash Gourd (1 kg)",
+    "description": "Cooling white ash gourd (pooshnikai), traditional for mor kuzhambu, festival feast dishes, and daily juice.",
+    "short_description": "Cooling white ash gourd (pooshnikai), traditional for mor kuzhambu, festival feast dishes, and daily juice.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 35,
+    "compare_price": 40,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_ash_gourd.png",
+    "sku": "THU-VEG-023",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.633Z",
+    "updated_at": "2026-11-28T10:10:43.633Z"
+  },
+  {
+    "id": 36,
+    "name": "Bitter Gourd (1 kg)",
+    "description": "Fresh bitter gourd (pavakkai) with healthy bitter taste, great for crispy chips, pitlay, and dry roast.",
+    "short_description": "Fresh bitter gourd (pavakkai) with healthy bitter taste, great for crispy chips, pitlay, and dry roast.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_bitter_gourd.png",
+    "sku": "THU-VEG-024",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.659Z",
+    "updated_at": "2026-11-28T10:10:43.659Z"
+  },
+  {
+    "id": 37,
+    "name": "Radish (1 kg)",
+    "description": "Crisp white radishes with characteristic peppery zest, fantastic for aromatic mullangi sambar and parathas.",
+    "short_description": "Crisp white radishes with characteristic peppery zest, fantastic for aromatic mullangi sambar and parathas.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_radish.png",
+    "sku": "THU-VEG-025",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.692Z",
+    "updated_at": "2026-11-28T10:10:43.692Z"
+  },
+  {
+    "id": 38,
+    "name": "Sweet Potato (1 kg)",
+    "description": "Nutritious sweet potatoes, rich in natural starch and fiber, delicious when boiled, roasted, or spiced.",
+    "short_description": "Nutritious sweet potatoes, rich in natural starch and fiber, delicious when boiled, roasted, or spiced.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_sweet_potato.png",
+    "sku": "THU-VEG-026",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.717Z",
+    "updated_at": "2026-11-28T10:10:43.717Z"
+  },
+  {
+    "id": 39,
+    "name": "Raw Banana (1 kg)",
+    "description": "Firm green cooking plantains (vazhaikkai), classic for South Indian podimas, spicy roast, and bajji.",
+    "short_description": "Firm green cooking plantains (vazhaikkai), classic for South Indian podimas, spicy roast, and bajji.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_raw_banana.png",
+    "sku": "THU-VEG-027",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.736Z",
+    "updated_at": "2026-11-28T10:10:43.736Z"
+  },
+  {
+    "id": 40,
+    "name": "Green Peas (500 g)",
+    "description": "Sweet, tender green peas in fresh pods, perfect for vegetable kurma, upma, pulav, and matar paneer.",
+    "short_description": "Sweet, tender green peas in fresh pods, perfect for vegetable kurma, upma, pulav, and matar paneer.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_green_peas.png",
+    "sku": "THU-VEG-028",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.755Z",
+    "updated_at": "2026-11-28T10:10:43.755Z"
+  },
+  {
+    "id": 41,
+    "name": "Corn (1 piece)",
+    "description": "Fresh sweet corn cob with juicy golden kernels, delightful when steamed, roasted, or boiled.",
+    "short_description": "Fresh sweet corn cob with juicy golden kernels, delightful when steamed, roasted, or boiled.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 30,
+    "compare_price": 35,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_corn.png",
+    "sku": "THU-VEG-029",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.772Z",
+    "updated_at": "2026-11-28T10:10:43.772Z"
+  },
+  {
+    "id": 42,
+    "name": "Mushroom (200 g)",
+    "description": "Clean white button mushrooms with rich umami flavor, ideal for pepper fry, mushroom biryani, and gravy.",
+    "short_description": "Clean white button mushrooms with rich umami flavor, ideal for pepper fry, mushroom biryani, and gravy.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "200 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_mushroom.png",
+    "sku": "THU-VEG-030",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 200 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.790Z",
+    "updated_at": "2026-11-28T10:10:43.790Z"
+  },
+  {
+    "id": 43,
+    "name": "Broccoli (500 g)",
+    "description": "Fresh compact green broccoli heads, packed with natural vitamins, suitable for stir fries, pasta, and soups.",
+    "short_description": "Fresh compact green broccoli heads, packed with natural vitamins, suitable for stir fries, pasta, and soups.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 100,
+    "compare_price": 120,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_broccoli.png",
+    "sku": "THU-VEG-031",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.813Z",
+    "updated_at": "2026-11-28T10:10:43.813Z"
+  },
+  {
+    "id": 44,
+    "name": "Knol Khol (1 kg)",
+    "description": "Crisp Kohlrabi (nookkal) with a mild cabbage-turnip flavor, great for sambar, kurma, and simple poriyal.",
+    "short_description": "Crisp Kohlrabi (nookkal) with a mild cabbage-turnip flavor, great for sambar, kurma, and simple poriyal.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_knol_khol.png",
+    "sku": "THU-VEG-032",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.832Z",
+    "updated_at": "2026-11-28T10:10:43.832Z"
+  },
+  {
+    "id": 45,
+    "name": "Chow Chow (1 kg)",
+    "description": "Tender, juicy chayote squash (chow chow), excellent for soothing dal kootu, mild sambar, and poriyal.",
+    "short_description": "Tender, juicy chayote squash (chow chow), excellent for soothing dal kootu, mild sambar, and poriyal.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_chow_chow.png",
+    "sku": "THU-VEG-033",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.849Z",
+    "updated_at": "2026-11-28T10:10:43.849Z"
+  },
+  {
+    "id": 46,
+    "name": "Turnip (1 kg)",
+    "description": "Tender white-purple turnip roots, mild and slightly sweet, delicious in comforting winter stews and curries.",
+    "short_description": "Tender white-purple turnip roots, mild and slightly sweet, delicious in comforting winter stews and curries.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_turnip.png",
+    "sku": "THU-VEG-034",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.865Z",
+    "updated_at": "2026-11-28T10:10:43.865Z"
+  },
+  {
+    "id": 47,
+    "name": "Zucchini (500 g)",
+    "description": "Fresh green zucchini, tender and fast-cooking, wonderful for sauteed vegetables, pasta, and soups.",
+    "short_description": "Fresh green zucchini, tender and fast-cooking, wonderful for sauteed vegetables, pasta, and soups.",
+    "category": "Vegetables",
+    "category_name": "Vegetables",
+    "category_id": 8,
+    "price": 70,
+    "compare_price": 85,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_vegetables_zucchini.png",
+    "sku": "THU-VEG-035",
+    "badge": "Farm Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.882Z",
+    "updated_at": "2026-11-28T10:10:43.882Z"
+  },
+  {
+    "id": 48,
+    "name": "Arai Keerai (1 bunch)",
+    "description": "Traditional Tamil leafy green, harvested tender for authentic arai keerai masiyal and poriyal.",
+    "short_description": "Traditional Tamil leafy green, harvested tender for authentic arai keerai masiyal and poriyal.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_arai_keerai.png",
+    "sku": "THU-GRN-001",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.899Z",
+    "updated_at": "2026-11-28T10:10:43.899Z"
+  },
+  {
+    "id": 49,
+    "name": "Siru Keerai (1 bunch)",
+    "description": "Nutritious amaranth leaves, tender and quick-cooking, classic for garlic-tempered kootu and stir fry.",
+    "short_description": "Nutritious amaranth leaves, tender and quick-cooking, classic for garlic-tempered kootu and stir fry.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_siru_keerai.png",
+    "sku": "THU-GRN-002",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.916Z",
+    "updated_at": "2026-11-28T10:10:43.916Z"
+  },
+  {
+    "id": 50,
+    "name": "Mulai Keerai (1 bunch)",
+    "description": "Tender young amaranth greens, mild and wholesome, ideal for wholesome lentil-keerai mash.",
+    "short_description": "Tender young amaranth greens, mild and wholesome, ideal for wholesome lentil-keerai mash.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_mulai_keerai.png",
+    "sku": "THU-GRN-003",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.933Z",
+    "updated_at": "2026-11-28T10:10:43.933Z"
+  },
+  {
+    "id": 51,
+    "name": "Thandu Keerai (1 bunch)",
+    "description": "Fleshy stemmed red-green amaranth, providing pleasant texture for rustic coconut poriyal and kootu.",
+    "short_description": "Fleshy stemmed red-green amaranth, providing pleasant texture for rustic coconut poriyal and kootu.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_thandu_keerai.png",
+    "sku": "THU-GRN-004",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.949Z",
+    "updated_at": "2026-11-28T10:10:43.949Z"
+  },
+  {
+    "id": 52,
+    "name": "Ponnanganni Keerai (1 bunch)",
+    "description": "Traditional dwarf copperleaf greens, cherished in Tamil cooking with toor dal and mild ghee seasoning.",
+    "short_description": "Traditional dwarf copperleaf greens, cherished in Tamil cooking with toor dal and mild ghee seasoning.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_ponnanganni_keerai.png",
+    "sku": "THU-GRN-005",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:43.968Z",
+    "updated_at": "2026-11-28T10:10:43.968Z"
+  },
+  {
+    "id": 53,
+    "name": "Agathi Keerai (1 bunch)",
+    "description": "Sesbania grandiflora leaves, traditionally consumed on special days with grated fresh coconut poriyal.",
+    "short_description": "Sesbania grandiflora leaves, traditionally consumed on special days with grated fresh coconut poriyal.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_agathi_keerai.png",
+    "sku": "THU-GRN-006",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.000Z",
+    "updated_at": "2026-11-28T10:10:44.000Z"
+  },
+  {
+    "id": 54,
+    "name": "Murungai Keerai (1 bunch)",
+    "description": "Fresh drumstick leaves, naturally rich in dietary iron, perfect for spicy adai, rasam, and poriyal.",
+    "short_description": "Fresh drumstick leaves, naturally rich in dietary iron, perfect for spicy adai, rasam, and poriyal.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 25,
+    "compare_price": 30,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_murungai_keerai.png",
+    "sku": "THU-GRN-007",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.023Z",
+    "updated_at": "2026-11-28T10:10:44.023Z"
+  },
+  {
+    "id": 55,
+    "name": "Vendhaya Keerai (1 bunch)",
+    "description": "Fresh fenugreek leaves (methi) with characteristic herbal bitterness, wonderful for parathas and dal.",
+    "short_description": "Fresh fenugreek leaves (methi) with characteristic herbal bitterness, wonderful for parathas and dal.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_vendhaya_keerai.png",
+    "sku": "THU-GRN-008",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.046Z",
+    "updated_at": "2026-11-28T10:10:44.046Z"
+  },
+  {
+    "id": 56,
+    "name": "Manathakkali Keerai (1 bunch)",
+    "description": "Black nightshade leaves, traditionally favored for soothing coconut milk soup and comforting kootu.",
+    "short_description": "Black nightshade leaves, traditionally favored for soothing coconut milk soup and comforting kootu.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_manathakkali_keerai.png",
+    "sku": "THU-GRN-009",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.064Z",
+    "updated_at": "2026-11-28T10:10:44.064Z"
+  },
+  {
+    "id": 57,
+    "name": "Pasalai Keerai (1 bunch)",
+    "description": "Fresh juicy spinach / Malabar spinach leaves, mild and silky, great for palak paneer and dal palak.",
+    "short_description": "Fresh juicy spinach / Malabar spinach leaves, mild and silky, great for palak paneer and dal palak.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 20,
+    "compare_price": 25,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_pasalai_keerai.png",
+    "sku": "THU-GRN-010",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.081Z",
+    "updated_at": "2026-11-28T10:10:44.081Z"
+  },
+  {
+    "id": 58,
+    "name": "Coriander Leaves (1 bunch)",
+    "description": "Fresh aromatic coriander (kotthamalli) bunches, essential for fragrant garnishing, rasam, and chutneys.",
+    "short_description": "Fresh aromatic coriander (kotthamalli) bunches, essential for fragrant garnishing, rasam, and chutneys.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_coriander_leaves.png",
+    "sku": "THU-GRN-011",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.099Z",
+    "updated_at": "2026-11-28T10:10:44.099Z"
+  },
+  {
+    "id": 59,
+    "name": "Mint Leaves (1 bunch)",
+    "description": "Zesty green mint (pudina) sprigs, bursting with refreshing aroma for biryani, tea, thuvaiyal, and chutney.",
+    "short_description": "Zesty green mint (pudina) sprigs, bursting with refreshing aroma for biryani, tea, thuvaiyal, and chutney.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 15,
+    "compare_price": 20,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_mint_leaves.png",
+    "sku": "THU-GRN-012",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.116Z",
+    "updated_at": "2026-11-28T10:10:44.116Z"
+  },
+  {
+    "id": 60,
+    "name": "Curry Leaves (1 bunch)",
+    "description": "Freshly cut aromatic kariveppilai sprigs, irreplaceable for authentic South Indian tadka and spice blends.",
+    "short_description": "Freshly cut aromatic kariveppilai sprigs, irreplaceable for authentic South Indian tadka and spice blends.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 10,
+    "compare_price": 10,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_curry_leaves.png",
+    "sku": "THU-GRN-013",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.133Z",
+    "updated_at": "2026-11-28T10:10:44.134Z"
+  },
+  {
+    "id": 61,
+    "name": "Spring Onion (1 bunch)",
+    "description": "Crisp green scallions with mild sweet onion bulbs, great for fried rice, noodles, and crunchy garnishes.",
+    "short_description": "Crisp green scallions with mild sweet onion bulbs, great for fried rice, noodles, and crunchy garnishes.",
+    "category": "Leafy Greens",
+    "category_name": "Leafy Greens",
+    "category_id": 9,
+    "price": 25,
+    "compare_price": 30,
+    "weight": "1 bunch",
+    "stock": 100,
+    "image": "/assets/images/products/prod_leafy_greens_spring_onion.png",
+    "sku": "THU-GRN-014",
+    "badge": "Daily Keerai",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 bunch"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🥬",
+        "text": "Harvest fresh daily"
+      },
+      {
+        "icon": "❄️",
+        "text": "Carefully handled"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.151Z",
+    "updated_at": "2026-11-28T10:10:44.151Z"
+  },
+  {
+    "id": 62,
+    "name": "Banana (1 kg)",
+    "description": "Naturally ripened sweet bananas, convenient everyday fruit rich in dietary potassium and natural energy.",
+    "short_description": "Naturally ripened sweet bananas, convenient everyday fruit rich in dietary potassium and natural energy.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_banana.png",
+    "sku": "THU-FRT-001",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.168Z",
+    "updated_at": "2026-11-28T10:10:44.168Z"
+  },
+  {
+    "id": 63,
+    "name": "Apple (1 kg)",
+    "description": "Crisp, sweet red apples, carefully graded for freshness, wholesome snacking, and daily salads.",
+    "short_description": "Crisp, sweet red apples, carefully graded for freshness, wholesome snacking, and daily salads.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 180,
+    "compare_price": 215,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_apple.png",
+    "sku": "THU-FRT-002",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.186Z",
+    "updated_at": "2026-11-28T10:10:44.186Z"
+  },
+  {
+    "id": 64,
+    "name": "Orange (1 kg)",
+    "description": "Juicy, tangy oranges bursting with citrus flavor and natural vitamin C for instant morning refreshment.",
+    "short_description": "Juicy, tangy oranges bursting with citrus flavor and natural vitamin C for instant morning refreshment.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 100,
+    "compare_price": 120,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_orange.png",
+    "sku": "THU-FRT-003",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.203Z",
+    "updated_at": "2026-11-28T10:10:44.203Z"
+  },
+  {
+    "id": 65,
+    "name": "Mosambi (1 kg)",
+    "description": "Sweet limes (sathukudi) with high juice content and mild sweet taste, perfect for freshly squeezed juice.",
+    "short_description": "Sweet limes (sathukudi) with high juice content and mild sweet taste, perfect for freshly squeezed juice.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_mosambi.png",
+    "sku": "THU-FRT-004",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.221Z",
+    "updated_at": "2026-11-28T10:10:44.221Z"
+  },
+  {
+    "id": 66,
+    "name": "Papaya (1 kg)",
+    "description": "Naturally sweet golden papaya with tender aromatic flesh, gentle on digestion and refreshing to enjoy.",
+    "short_description": "Naturally sweet golden papaya with tender aromatic flesh, gentle on digestion and refreshing to enjoy.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_papaya.png",
+    "sku": "THU-FRT-005",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.239Z",
+    "updated_at": "2026-11-28T10:10:44.239Z"
+  },
+  {
+    "id": 67,
+    "name": "Watermelon (1 piece)",
+    "description": "Crisp, hydrating whole watermelon with sweet red flesh, ideal for beating the heat and family hydration.",
+    "short_description": "Crisp, hydrating whole watermelon with sweet red flesh, ideal for beating the heat and family hydration.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_watermelon.png",
+    "sku": "THU-FRT-006",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.257Z",
+    "updated_at": "2026-11-28T10:10:44.257Z"
+  },
+  {
+    "id": 68,
+    "name": "Guava (1 kg)",
+    "description": "Crisp white/pink country guavas with pleasant natural fragrance, rich in dietary fiber and vitamin C.",
+    "short_description": "Crisp white/pink country guavas with pleasant natural fragrance, rich in dietary fiber and vitamin C.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_guava.png",
+    "sku": "THU-FRT-007",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.273Z",
+    "updated_at": "2026-11-28T10:10:44.274Z"
+  },
+  {
+    "id": 69,
+    "name": "Pomegranate (1 kg)",
+    "description": "Plump ruby-red pomegranate arils, sweet and juicy, packed with natural antioxidants for healthy snacking.",
+    "short_description": "Plump ruby-red pomegranate arils, sweet and juicy, packed with natural antioxidants for healthy snacking.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 180,
+    "compare_price": 215,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_pomegranate.png",
+    "sku": "THU-FRT-008",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.290Z",
+    "updated_at": "2026-11-28T10:10:44.290Z"
+  },
+  {
+    "id": 70,
+    "name": "Grapes (1 kg)",
+    "description": "Fresh sweet seedless green/black grapes, succulent and clean, perfect for fruit bowls and snacking.",
+    "short_description": "Fresh sweet seedless green/black grapes, succulent and clean, perfect for fruit bowls and snacking.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 100,
+    "compare_price": 120,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_grapes.png",
+    "sku": "THU-FRT-009",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.309Z",
+    "updated_at": "2026-11-28T10:10:44.309Z"
+  },
+  {
+    "id": 71,
+    "name": "Mango (Seasonal) (1 kg)",
+    "description": "Seasonal natural orchard mangoes with rich golden pulp and intoxicating tropical sweetness.",
+    "short_description": "Seasonal natural orchard mangoes with rich golden pulp and intoxicating tropical sweetness.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 120,
+    "compare_price": 145,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_mango_seasonal.png",
+    "sku": "THU-FRT-010",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.327Z",
+    "updated_at": "2026-11-28T10:10:44.327Z"
+  },
+  {
+    "id": 72,
+    "name": "Pineapple (1 piece)",
+    "description": "Juicy tropical pineapple with sweet-tart golden flesh, great for fresh slices, juice, and fruit salads.",
+    "short_description": "Juicy tropical pineapple with sweet-tart golden flesh, great for fresh slices, juice, and fruit salads.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 70,
+    "compare_price": 85,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_pineapple.png",
+    "sku": "THU-FRT-011",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.344Z",
+    "updated_at": "2026-11-28T10:10:44.344Z"
+  },
+  {
+    "id": 73,
+    "name": "Sapota / Chikoo (1 kg)",
+    "description": "Naturally sweet sapotas with smooth malty brown flesh, delicious for milkshakes and direct eating.",
+    "short_description": "Naturally sweet sapotas with smooth malty brown flesh, delicious for milkshakes and direct eating.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_sapota_chikoo.png",
+    "sku": "THU-FRT-012",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.361Z",
+    "updated_at": "2026-11-28T10:10:44.361Z"
+  },
+  {
+    "id": 74,
+    "name": "Pear (1 kg)",
+    "description": "Delicately sweet, crisp fresh pears with subtle aroma and high dietary fiber content.",
+    "short_description": "Delicately sweet, crisp fresh pears with subtle aroma and high dietary fiber content.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 160,
+    "compare_price": 190,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_pear.png",
+    "sku": "THU-FRT-013",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.377Z",
+    "updated_at": "2026-11-28T10:10:44.377Z"
+  },
+  {
+    "id": 75,
+    "name": "Dragon Fruit (1 kg)",
+    "description": "Vibrant exotic dragon fruit with mild refreshing speckled flesh, perfect for smoothies and fruit platters.",
+    "short_description": "Vibrant exotic dragon fruit with mild refreshing speckled flesh, perfect for smoothies and fruit platters.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 180,
+    "compare_price": 215,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_dragon_fruit.png",
+    "sku": "THU-FRT-014",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.394Z",
+    "updated_at": "2026-11-28T10:10:44.394Z"
+  },
+  {
+    "id": 76,
+    "name": "Coconut (1 piece)",
+    "description": "Mature, fleshy fresh coconut with sweet kernel and water, essential for Tamil cooking and chutneys.",
+    "short_description": "Mature, fleshy fresh coconut with sweet kernel and water, essential for Tamil cooking and chutneys.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_coconut.png",
+    "sku": "THU-FRT-015",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.411Z",
+    "updated_at": "2026-11-28T10:10:44.411Z"
+  },
+  {
+    "id": 77,
+    "name": "Tender Coconut (1 piece)",
+    "description": "Naturally refreshing tender coconut (sevvelani) with cooling electrolyte-rich water and soft malai.",
+    "short_description": "Naturally refreshing tender coconut (sevvelani) with cooling electrolyte-rich water and soft malai.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_tender_coconut.png",
+    "sku": "THU-FRT-016",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.427Z",
+    "updated_at": "2026-11-28T10:10:44.427Z"
+  },
+  {
+    "id": 78,
+    "name": "Amla (500 g)",
+    "description": "Fresh Indian gooseberries (periya nellikkai), tangy and astringent, packed with natural vitamin C.",
+    "short_description": "Fresh Indian gooseberries (periya nellikkai), tangy and astringent, packed with natural vitamin C.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_amla.png",
+    "sku": "THU-FRT-017",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.444Z",
+    "updated_at": "2026-11-28T10:10:44.444Z"
+  },
+  {
+    "id": 79,
+    "name": "Muskmelon (1 piece)",
+    "description": "Fragrant sweet cantaloupe muskmelon (kirni pazham) with cooling salmon-orange flesh, great for juices.",
+    "short_description": "Fragrant sweet cantaloupe muskmelon (kirni pazham) with cooling salmon-orange flesh, great for juices.",
+    "category": "Fresh Fruits",
+    "category_name": "Fresh Fruits",
+    "category_id": 10,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 piece",
+    "stock": 100,
+    "image": "/assets/images/products/prod_fruits_muskmelon.png",
+    "sku": "THU-FRT-018",
+    "badge": "Juicy & Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 piece"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍎",
+        "text": "Handpicked sweetness"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally ripened"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.461Z",
+    "updated_at": "2026-11-28T10:10:44.461Z"
+  },
+  {
+    "id": 80,
+    "name": "Rice (1 kg)",
+    "description": "Premium quality raw white rice, carefully milled and aged for fluffy, aromatic everyday family meals.",
+    "short_description": "Premium quality raw white rice, carefully milled and aged for fluffy, aromatic everyday family meals.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 70,
+    "compare_price": 85,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_rice.png",
+    "sku": "THU-GRO-001",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.476Z",
+    "updated_at": "2026-11-28T10:10:44.476Z"
+  },
+  {
+    "id": 81,
+    "name": "Ponni Rice (1 kg)",
+    "description": "Authentic boiled Ponni rice, traditional favorite in Tamil Nadu for light, non-sticky daily lunch.",
+    "short_description": "Authentic boiled Ponni rice, traditional favorite in Tamil Nadu for light, non-sticky daily lunch.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 65,
+    "compare_price": 80,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_ponni_rice.png",
+    "sku": "THU-GRO-002",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.494Z",
+    "updated_at": "2026-11-28T10:10:44.494Z"
+  },
+  {
+    "id": 82,
+    "name": "Idli Rice (1 kg)",
+    "description": "Special short-grain idli rice, produces soft, spongy idlis and crisp golden dosas when ground with urad.",
+    "short_description": "Special short-grain idli rice, produces soft, spongy idlis and crisp golden dosas when ground with urad.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_idli_rice.png",
+    "sku": "THU-GRO-003",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.510Z",
+    "updated_at": "2026-11-28T10:10:44.510Z"
+  },
+  {
+    "id": 83,
+    "name": "Toor Dal (1 kg)",
+    "description": "Unpolished premium toor dal, cooks to a smooth, creamy texture essential for aromatic sambar and rasam.",
+    "short_description": "Unpolished premium toor dal, cooks to a smooth, creamy texture essential for aromatic sambar and rasam.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 150,
+    "compare_price": 180,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_toor_dal.png",
+    "sku": "THU-GRO-004",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.526Z",
+    "updated_at": "2026-11-28T10:10:44.526Z"
+  },
+  {
+    "id": 84,
+    "name": "Urad Dal (1 kg)",
+    "description": "Clean whole white urad dal with high natural batter volume, vital for soft idlis, crisp medu vadas.",
+    "short_description": "Clean whole white urad dal with high natural batter volume, vital for soft idlis, crisp medu vadas.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 140,
+    "compare_price": 170,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_urad_dal.png",
+    "sku": "THU-GRO-005",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.542Z",
+    "updated_at": "2026-11-28T10:10:44.542Z"
+  },
+  {
+    "id": 85,
+    "name": "Moong Dal (1 kg)",
+    "description": "Yellow split moong dal, quick-cooking and easily digestible, perfect for ven pongal, kootu, and dal fry.",
+    "short_description": "Yellow split moong dal, quick-cooking and easily digestible, perfect for ven pongal, kootu, and dal fry.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 130,
+    "compare_price": 155,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_moong_dal.png",
+    "sku": "THU-GRO-006",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.559Z",
+    "updated_at": "2026-11-28T10:10:44.559Z"
+  },
+  {
+    "id": 86,
+    "name": "Chana Dal (1 kg)",
+    "description": "Nutritious Bengal gram split lentils, providing hearty crunch and flavor for masala vadai and thuvaiyal.",
+    "short_description": "Nutritious Bengal gram split lentils, providing hearty crunch and flavor for masala vadai and thuvaiyal.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 100,
+    "compare_price": 120,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_chana_dal.png",
+    "sku": "THU-GRO-007",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.576Z",
+    "updated_at": "2026-11-28T10:10:44.576Z"
+  },
+  {
+    "id": 87,
+    "name": "Gram Flour (500 g)",
+    "description": "Finely milled pure besan flour, ideal for crispy bajjis, pakodas, laddu, and festive sweets.",
+    "short_description": "Finely milled pure besan flour, ideal for crispy bajjis, pakodas, laddu, and festive sweets.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_gram_flour.png",
+    "sku": "THU-GRO-008",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.593Z",
+    "updated_at": "2026-11-28T10:10:44.593Z"
+  },
+  {
+    "id": 88,
+    "name": "Wheat Flour (1 kg)",
+    "description": "100% whole wheat chakki atta, retains natural bran for soft rotis, phulkas, and wholesome parathas.",
+    "short_description": "100% whole wheat chakki atta, retains natural bran for soft rotis, phulkas, and wholesome parathas.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_wheat_flour.png",
+    "sku": "THU-GRO-009",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.609Z",
+    "updated_at": "2026-11-28T10:10:44.609Z"
+  },
+  {
+    "id": 89,
+    "name": "Maida (1 kg)",
+    "description": "Refined all-purpose flour, smooth and consistent for traditional parottas, snacks, and home baking.",
+    "short_description": "Refined all-purpose flour, smooth and consistent for traditional parottas, snacks, and home baking.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_maida.png",
+    "sku": "THU-GRO-010",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.625Z",
+    "updated_at": "2026-11-28T10:10:44.625Z"
+  },
+  {
+    "id": 90,
+    "name": "Rava (1 kg)",
+    "description": "Roasted sooji / semolina granules, ideal for preparing quick rava upma, rava kesari, and rava dosa.",
+    "short_description": "Roasted sooji / semolina granules, ideal for preparing quick rava upma, rava kesari, and rava dosa.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_rava.png",
+    "sku": "THU-GRO-011",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.641Z",
+    "updated_at": "2026-11-28T10:10:44.641Z"
+  },
+  {
+    "id": 91,
+    "name": "Aval / Poha (500 g)",
+    "description": "Clean flattened rice flakes (aval), quick to cook for morning aval upma, poha, and sweet jaggery aval.",
+    "short_description": "Clean flattened rice flakes (aval), quick to cook for morning aval upma, poha, and sweet jaggery aval.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_aval_poha.png",
+    "sku": "THU-GRO-012",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.660Z",
+    "updated_at": "2026-11-28T10:10:44.660Z"
+  },
+  {
+    "id": 92,
+    "name": "Sugar (1 kg)",
+    "description": "Pure sparkling refined white cane sugar crystals, dissolves smoothly for tea, coffee, and desserts.",
+    "short_description": "Pure sparkling refined white cane sugar crystals, dissolves smoothly for tea, coffee, and desserts.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_sugar.png",
+    "sku": "THU-GRO-013",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.676Z",
+    "updated_at": "2026-11-28T10:10:44.676Z"
+  },
+  {
+    "id": 93,
+    "name": "Jaggery (1 kg)",
+    "description": "Natural golden unrefined country cane jaggery (vellam), authentic sweetener for payasam and sweets.",
+    "short_description": "Natural golden unrefined country cane jaggery (vellam), authentic sweetener for payasam and sweets.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 80,
+    "compare_price": 95,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_jaggery.png",
+    "sku": "THU-GRO-014",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.693Z",
+    "updated_at": "2026-11-28T10:10:44.693Z"
+  },
+  {
+    "id": 94,
+    "name": "Salt (1 kg)",
+    "description": "Pure free-flowing iodized cooking salt, provides balanced essential seasoning for all everyday dishes.",
+    "short_description": "Pure free-flowing iodized cooking salt, provides balanced essential seasoning for all everyday dishes.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 25,
+    "compare_price": 30,
+    "weight": "1 kg",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_salt.png",
+    "sku": "THU-GRO-015",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 kg"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.709Z",
+    "updated_at": "2026-11-28T10:10:44.709Z"
+  },
+  {
+    "id": 95,
+    "name": "Cooking Oil (1 litre)",
+    "description": "Pure refined cooking sunflower oil, light with high smoke point for daily frying and curry sauteing.",
+    "short_description": "Pure refined cooking sunflower oil, light with high smoke point for daily frying and curry sauteing.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 160,
+    "compare_price": 190,
+    "weight": "1 litre",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_cooking_oil.png",
+    "sku": "THU-GRO-016",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 litre"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.726Z",
+    "updated_at": "2026-11-28T10:10:44.726Z"
+  },
+  {
+    "id": 96,
+    "name": "Groundnut Oil (1 litre)",
+    "description": "Traditional cold-pressed groundnut oil (kadalai ennai) with rich nutty aroma, ideal for authentic gravies.",
+    "short_description": "Traditional cold-pressed groundnut oil (kadalai ennai) with rich nutty aroma, ideal for authentic gravies.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 190,
+    "compare_price": 230,
+    "weight": "1 litre",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_groundnut_oil.png",
+    "sku": "THU-GRO-017",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 litre"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.743Z",
+    "updated_at": "2026-11-28T10:10:44.743Z"
+  },
+  {
+    "id": 97,
+    "name": "Coconut Oil (500 ml)",
+    "description": "Pure aromatic coconut oil pressed from dry copra, authentic for Kerala and South Indian specialties.",
+    "short_description": "Pure aromatic coconut oil pressed from dry copra, authentic for Kerala and South Indian specialties.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 120,
+    "compare_price": 145,
+    "weight": "500 ml",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_coconut_oil.png",
+    "sku": "THU-GRO-018",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 ml"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.760Z",
+    "updated_at": "2026-11-28T10:10:44.760Z"
+  },
+  {
+    "id": 98,
+    "name": "Turmeric Powder (100 g)",
+    "description": "Pure ground turmeric root powder with vibrant natural yellow color and rich natural curcumin content.",
+    "short_description": "Pure ground turmeric root powder with vibrant natural yellow color and rich natural curcumin content.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 35,
+    "compare_price": 40,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_turmeric_powder.png",
+    "sku": "THU-GRO-019",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.777Z",
+    "updated_at": "2026-11-28T10:10:44.777Z"
+  },
+  {
+    "id": 99,
+    "name": "Chilli Powder (100 g)",
+    "description": "Pure red chilli powder with balanced natural pungency and deep red color, freshly milled.",
+    "short_description": "Pure red chilli powder with balanced natural pungency and deep red color, freshly milled.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_chilli_powder.png",
+    "sku": "THU-GRO-020",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.793Z",
+    "updated_at": "2026-11-28T10:10:44.793Z"
+  },
+  {
+    "id": 100,
+    "name": "Coriander Powder (100 g)",
+    "description": "Finely ground coriander seed powder (malli thool), imparts sweet woody aroma to South Indian curries.",
+    "short_description": "Finely ground coriander seed powder (malli thool), imparts sweet woody aroma to South Indian curries.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 35,
+    "compare_price": 40,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_coriander_powder.png",
+    "sku": "THU-GRO-021",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.810Z",
+    "updated_at": "2026-11-28T10:10:44.810Z"
+  },
+  {
+    "id": 101,
+    "name": "Cumin (100 g)",
+    "description": "Aromatic whole jeera seeds, essential for digestive tempering, rasam, and traditional spice powders.",
+    "short_description": "Aromatic whole jeera seeds, essential for digestive tempering, rasam, and traditional spice powders.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 45,
+    "compare_price": 55,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_cumin.png",
+    "sku": "THU-GRO-022",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.828Z",
+    "updated_at": "2026-11-28T10:10:44.828Z"
+  },
+  {
+    "id": 102,
+    "name": "Mustard Seeds (100 g)",
+    "description": "Clean small black mustard seeds (kadugu) that crackle with distinct nutty flavor in everyday tadka.",
+    "short_description": "Clean small black mustard seeds (kadugu) that crackle with distinct nutty flavor in everyday tadka.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 30,
+    "compare_price": 35,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_mustard_seeds.png",
+    "sku": "THU-GRO-023",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.845Z",
+    "updated_at": "2026-11-28T10:10:44.845Z"
+  },
+  {
+    "id": 103,
+    "name": "Pepper (100 g)",
+    "description": "Whole black peppercorns (milagu), delivering sharp natural heat and aroma for rasam and ven pongal.",
+    "short_description": "Whole black peppercorns (milagu), delivering sharp natural heat and aroma for rasam and ven pongal.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 70,
+    "compare_price": 85,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_pepper.png",
+    "sku": "THU-GRO-024",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.862Z",
+    "updated_at": "2026-11-28T10:10:44.862Z"
+  },
+  {
+    "id": 104,
+    "name": "Asafoetida (50 g)",
+    "description": "Compounded pure perungayam powder with intense savory aroma, aids digestion in lentil dishes.",
+    "short_description": "Compounded pure perungayam powder with intense savory aroma, aids digestion in lentil dishes.",
+    "category": "Groceries",
+    "category_name": "Groceries",
+    "category_id": 11,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "50 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_groceries_asafoetida.png",
+    "sku": "THU-GRO-025",
+    "badge": "Purity Assured",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 50 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🌾",
+        "text": "Cleaned and sorted staples"
+      },
+      {
+        "icon": "✓",
+        "text": "Hygienically packed"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.880Z",
+    "updated_at": "2026-11-28T10:10:44.880Z"
+  },
+  {
+    "id": 105,
+    "name": "Bread (1 pack)",
+    "description": "Freshly baked soft white sandwich bread slices, ideal for quick breakfast toasts, butter spread, and sandwiches.",
+    "short_description": "Freshly baked soft white sandwich bread slices, ideal for quick breakfast toasts, butter spread, and sandwiches.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "1 pack",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_bread.png",
+    "sku": "THU-ESS-001",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 1 pack"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.897Z",
+    "updated_at": "2026-11-28T10:10:44.897Z"
+  },
+  {
+    "id": 106,
+    "name": "Eggs (6 pieces)",
+    "description": "Fresh graded table eggs in protective 6-egg pack, high quality protein for breakfast omelettes and boiling.",
+    "short_description": "Fresh graded table eggs in protective 6-egg pack, high quality protein for breakfast omelettes and boiling.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 50,
+    "compare_price": 60,
+    "weight": "6 pieces",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_eggs.png",
+    "sku": "THU-ESS-002",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 6 pieces"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.913Z",
+    "updated_at": "2026-11-28T10:10:44.913Z"
+  },
+  {
+    "id": 107,
+    "name": "Eggs (12 pieces)",
+    "description": "Fresh graded table eggs in family 12-egg pack, wholesome nutrition for daily family breakfast needs.",
+    "short_description": "Fresh graded table eggs in family 12-egg pack, wholesome nutrition for daily family breakfast needs.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 95,
+    "compare_price": 115,
+    "weight": "12 pieces",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_eggs.png",
+    "sku": "THU-ESS-003",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 12 pieces"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.930Z",
+    "updated_at": "2026-11-28T10:10:44.930Z"
+  },
+  {
+    "id": 108,
+    "name": "Curd (500 g)",
+    "description": "Fresh set curd with naturally thick creamy texture and mild pleasant sourness, ideal for curd rice and raita.",
+    "short_description": "Fresh set curd with naturally thick creamy texture and mild pleasant sourness, ideal for curd rice and raita.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 40,
+    "compare_price": 50,
+    "weight": "500 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_curd.png",
+    "sku": "THU-ESS-004",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.952Z",
+    "updated_at": "2026-11-28T10:10:44.952Z"
+  },
+  {
+    "id": 109,
+    "name": "Buttermilk (500 ml)",
+    "description": "Refreshing spiced traditional buttermilk (neer mor) with ginger, green chilli, and curry leaf seasoning.",
+    "short_description": "Refreshing spiced traditional buttermilk (neer mor) with ginger, green chilli, and curry leaf seasoning.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 30,
+    "compare_price": 35,
+    "weight": "500 ml",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_buttermilk.png",
+    "sku": "THU-ESS-005",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 500 ml"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.975Z",
+    "updated_at": "2026-11-28T10:10:44.975Z"
+  },
+  {
+    "id": 110,
+    "name": "Paneer (200 g)",
+    "description": "Fresh soft cottage cheese cubes made from fresh cow milk, succulent and protein-rich for gravies and snacks.",
+    "short_description": "Fresh soft cottage cheese cubes made from fresh cow milk, succulent and protein-rich for gravies and snacks.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 90,
+    "compare_price": 110,
+    "weight": "200 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_paneer.png",
+    "sku": "THU-ESS-006",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 200 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:44.999Z",
+    "updated_at": "2026-11-28T10:10:44.999Z"
+  },
+  {
+    "id": 111,
+    "name": "Butter (100 g)",
+    "description": "Pure salted creamy table butter, rich and smooth for spreading on warm toast, dosas, and parathas.",
+    "short_description": "Pure salted creamy table butter, rich and smooth for spreading on warm toast, dosas, and parathas.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 60,
+    "compare_price": 70,
+    "weight": "100 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_butter.png",
+    "sku": "THU-ESS-007",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 100 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:45.020Z",
+    "updated_at": "2026-11-28T10:10:45.020Z"
+  },
+  {
+    "id": 112,
+    "name": "Cheese (200 g)",
+    "description": "Delicious processed cheese block, melts smoothly with savory flavor for sandwiches, pizzas, and toasts.",
+    "short_description": "Delicious processed cheese block, melts smoothly with savory flavor for sandwiches, pizzas, and toasts.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 120,
+    "compare_price": 145,
+    "weight": "200 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_cheese.png",
+    "sku": "THU-ESS-008",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 200 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:45.038Z",
+    "updated_at": "2026-11-28T10:10:45.038Z"
+  },
+  {
+    "id": 113,
+    "name": "Tea Powder (250 g)",
+    "description": "Strong CTC garden tea dust blend, brews deep red liquor with robust flavor that blends perfectly with milk.",
+    "short_description": "Strong CTC garden tea dust blend, brews deep red liquor with robust flavor that blends perfectly with milk.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 120,
+    "compare_price": 145,
+    "weight": "250 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_tea_powder.png",
+    "sku": "THU-ESS-009",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 250 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:45.063Z",
+    "updated_at": "2026-11-28T10:10:45.063Z"
+  },
+  {
+    "id": 114,
+    "name": "Coffee Powder (250 g)",
+    "description": "Traditional South Indian filter coffee blend of roasted plantation beans and chicory for rich aromatic decoction.",
+    "short_description": "Traditional South Indian filter coffee blend of roasted plantation beans and chicory for rich aromatic decoction.",
+    "category": "Daily Essentials",
+    "category_name": "Daily Essentials",
+    "category_id": 12,
+    "price": 180,
+    "compare_price": 215,
+    "weight": "250 g",
+    "stock": 100,
+    "image": "/assets/images/products/prod_daily_essentials_coffee_powder.png",
+    "sku": "THU-ESS-010",
+    "badge": "Daily Fresh",
+    "status": "active",
+    "is_active": true,
+    "feature_badges": [
+      {
+        "icon": "✓",
+        "text": "Fresh Sourced",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Quality Checked",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Next Morning Delivery",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      },
+      {
+        "icon": "✓",
+        "text": "Standard unit: 250 g"
+      },
+      {
+        "icon": "✓",
+        "text": "Quality checked before dispatch"
+      },
+      {
+        "icon": "🍞",
+        "text": "Fresh morning delivery"
+      },
+      {
+        "icon": "✓",
+        "text": "Essential daily nutrition"
+      }
+    ],
+    "created_at": "2026-11-28T10:10:45.080Z",
+    "updated_at": "2026-11-28T10:10:45.080Z"
   }
 ]

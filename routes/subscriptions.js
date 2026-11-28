@@ -631,6 +631,15 @@ router.put("/plans/:id", authenticateToken, adminOnly, async (req, res) => {
             });
             updatedPlan = updatedPlan || MOCK_PLANS[idx];
             savePlansToDisk(MOCK_PLANS);
+        } else {
+            const newP = enrichPlanWithConfigs({
+                id: id,
+                ...req.body,
+                product_image: savedImage || product_image || "/assets/images/products/fresh_cow_milk.jpg"
+            });
+            MOCK_PLANS.push(newP);
+            updatedPlan = updatedPlan || newP;
+            savePlansToDisk(MOCK_PLANS);
         }
 
         return res.json({ success: true, plan: enrichPlanWithConfigs(updatedPlan || req.body), message: "Plan updated successfully" });
