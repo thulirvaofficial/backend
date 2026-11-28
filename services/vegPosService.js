@@ -919,9 +919,8 @@ async function getProducts(options = {}) {
     const { category_id, search, active_only = false } = options;
 
     let products = [];
-    if (isDbOnline()) {
-        try {
-            let q = "SELECT * FROM veg_pos_products WHERE 1=1";
+    try {
+        let q = "SELECT * FROM veg_pos_products WHERE 1=1";
             const params = [];
             if (active_only) {
                 params.push(true);
@@ -947,7 +946,6 @@ async function getProducts(options = {}) {
                 }));
             }
         } catch (_) {}
-    }
 
     if (products.length === 0) {
         products = readJsonFile("products.json", DEFAULT_PRODUCTS);
@@ -1454,9 +1452,8 @@ async function getBills(options = {}) {
     const { date_from, date_to, search, payment_method, status = "all", limit = 50, offset = 0 } = options;
 
     let bills = [];
-    if (isDbOnline()) {
-        try {
-            const billsRes = await pool.query(`
+    try {
+        const billsRes = await pool.query(`
                 SELECT b.*,
                        COALESCE(
                            json_agg(
@@ -1497,7 +1494,6 @@ async function getBills(options = {}) {
         } catch (err) {
             console.warn("[VEG_POS] DB getBills fallback to JSON:", err.message);
         }
-    }
 
     if (bills.length === 0) {
         bills = readJsonFile("bills.json", []);
@@ -1904,27 +1900,25 @@ async function getSalesReport(options = {}) {
 async function getSettings() {
     let settings = readJsonFile("settings.json", DEFAULT_SETTINGS);
 
-    if (isDbOnline()) {
-        try {
-            const res = await pool.query("SELECT value FROM veg_pos_settings WHERE key = 'shop_settings'");
-            if (res.rows.length > 0 && res.rows[0].value) {
-                const dbVal = typeof res.rows[0].value === "string" ? JSON.parse(res.rows[0].value) : res.rows[0].value;
-                settings = { ...settings, ...dbVal };
-            }
-        } catch (_) {}
+    try {
+        const res = await pool.query("SELECT value FROM veg_pos_settings WHERE key = 'shop_settings'");
+        if (res.rows.length > 0 && res.rows[0].value) {
+            const dbVal = typeof res.rows[0].value === "string" ? JSON.parse(res.rows[0].value) : res.rows[0].value;
+            settings = { ...settings, ...dbVal };
+        }
+    } catch (_) {}
 
-        // Website store_settings is the Single Source of Truth for the business/store address
-        try {
-            const storeRes = await pool.query("SELECT value FROM store_settings WHERE key = 'store_config'");
-            if (storeRes.rows.length > 0 && storeRes.rows[0].value) {
-                const storeCfg = typeof storeRes.rows[0].value === "string" ? JSON.parse(storeRes.rows[0].value) : storeRes.rows[0].value;
-                if (storeCfg.store_address && String(storeCfg.store_address).trim().length > 0) {
-                    settings.address = String(storeCfg.store_address).trim();
-                    settings.website_address = settings.address;
-                }
+    // Website store_settings is the Single Source of Truth for the business/store address
+    try {
+        const storeRes = await pool.query("SELECT value FROM store_settings WHERE key = 'store_config'");
+        if (storeRes.rows.length > 0 && storeRes.rows[0].value) {
+            const storeCfg = typeof storeRes.rows[0].value === "string" ? JSON.parse(storeRes.rows[0].value) : storeRes.rows[0].value;
+            if (storeCfg.store_address && String(storeCfg.store_address).trim().length > 0) {
+                settings.address = String(storeCfg.store_address).trim();
+                settings.website_address = settings.address;
             }
-        } catch (_) {}
-    }
+        }
+    } catch (_) {}
 
     return settings;
 }
@@ -1945,14 +1939,14 @@ async function updateSettings(newSettings, userId = "admin") {
     };
     writeJsonFile("settings.json", updated);
 
-    if (isDbOnline()) {
+    try {
         await pool.query(
             `INSERT INTO veg_pos_settings (key, value, updated_at)
              VALUES ('shop_settings', $1, NOW())
              ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()`,
             [JSON.stringify(updated)]
         );
-    }
+    } catch (_) {}
 
     await recordAuditLog("update", "settings", "shop_settings", userId, null, newSettings);
     return updated;
@@ -2181,7 +2175,7 @@ async function syncVegPosToCatalog() {
         const allVegProds = await getProducts({ active_only: false });
         const availableVegProds = allVegProds.filter(p => p.is_active !== false && p.is_available !== false);
 
-        if (isDbOnline()) {
+        {
             await pool.query("ALTER TABLE products ADD COLUMN IF NOT EXISTS veg_pos_id VARCHAR(100)").catch(() => {});
 
             // 1. Ensure protected categories (Milk=1, Ghee=2, Paneer=3, Vegetables=8, Leafy Greens=9, Fresh Fruits=10)
