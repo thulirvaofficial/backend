@@ -64,11 +64,11 @@ async function runTests() {
     console.log("\n--- TEST 1: Subscription Plans Catalog API ---");
     const pubRes = await fetchJson("http://localhost:5500/api/subscriptions/plans");
     assert("Public plans endpoint responds 200", pubRes.status === 200);
-    assert("Public plans count is greater than 0", Array.isArray(pubRes.data.plans) && pubRes.data.plans.length >= 6, `Count: ${pubRes.data.plans?.length}`);
+    assert("Public plans count is 4 official plans", Array.isArray(pubRes.data.plans) && pubRes.data.plans.length === 4, `Count: ${pubRes.data.plans?.length}`);
 
     const adminPlansRes = await fetchJson("http://localhost:5500/api/subscriptions/plans/catalog");
     assert("Admin plans catalog alias responds 200", adminPlansRes.status === 200);
-    assert("Admin plans catalog count matches 6", Array.isArray(adminPlansRes.data.plans) && adminPlansRes.data.plans.length >= 6);
+    assert("Admin plans catalog contains 4 active official plans", Array.isArray(adminPlansRes.data.plans) && adminPlansRes.data.plans.filter(p => !p.is_archived && p.status === 'active').length === 4);
 
     // -------------------------------------------------------------------------
     // TEST 2: Start Date & End Date Day 1 Calculation (Day 1 to Day N)

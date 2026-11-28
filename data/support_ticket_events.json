@@ -304,5 +304,81 @@
       "newStatus": "RESOLVED"
     },
     "created_at": "2026-11-20T14:39:39.258Z"
+  },
+  {
+    "id": 1795859052538,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "event_type": "CREATED",
+    "actor_id": "2",
+    "actor_name": "kamsh",
+    "actor_role": "customer",
+    "event_data": {
+      "category": "Delivery Delay",
+      "priority": "NORMAL",
+      "order_id": "ORD-TEST-1001"
+    },
+    "created_at": "2026-11-28T09:44:11.703Z"
+  },
+  {
+    "id": 1795859052448,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "event_type": "INTERNAL_NOTE_ADDED",
+    "actor_id": "1",
+    "actor_name": "Super Admin",
+    "actor_role": "admin",
+    "event_data": {
+      "preview": "Confidential note: Hub route 4 road blockage confirmed."
+    },
+    "created_at": "2026-11-28T09:44:11.794Z"
+  },
+  {
+    "id": 1795859052755,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "event_type": "ASSIGNED",
+    "actor_id": "1",
+    "actor_name": "Senior Support Executive",
+    "actor_role": "admin",
+    "event_data": {
+      "assignedTo": "Senior Support Executive"
+    },
+    "created_at": "2026-11-28T09:44:11.822Z"
+  },
+  {
+    "id": 1795859052370,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "event_type": "STATUS_CHANGED",
+    "actor_id": "1",
+    "actor_name": "Super Admin",
+    "actor_role": "admin",
+    "event_data": {
+      "newStatus": "RESOLVED"
+    },
+    "created_at": "2026-11-28T09:44:11.841Z"
+  },
+  {
+    "id": 1795859052607,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "event_type": "REOPENED",
+    "actor_id": "2",
+    "actor_name": "kamsh",
+    "actor_role": "customer",
+    "event_data": {
+      "reason": "Issue recurred today."
+    },
+    "created_at": "2026-11-28T09:44:11.871Z"
+  },
+  {
+    "id": 1795859051969,
+    "ticket_id": "THU-TKT-20261128-6583",
+    "event_type": "CREATED",
+    "actor_id": "THU-DP-0001",
+    "actor_name": "Karthik Raja",
+    "actor_role": "delivery_partner",
+    "event_data": {
+      "category": "Payment and Payout Issues",
+      "priority": "HIGH",
+      "order_id": "PAYOUT-INCENTIVE-99"
+    },
+    "created_at": "2026-11-28T09:44:11.892Z"
   }
 ]

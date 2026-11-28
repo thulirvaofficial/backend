@@ -35,65 +35,20 @@ let IN_MEMORY_VARIANTS = {};
 
 function generateDefaultVariants(product) {
     const nameLower = (product.name || "").toLowerCase();
-    const basePrice = Number(product.price) || 50;
+    const basePrice = Number(product.price) || 44;
 
-    if (nameLower.includes("almond")) {
-        return [
-            { id: 101, product_id: product.id, name: "100g", weight_value: "100", unit: "g", price: 120, compare_price: 140, stock: 50, is_default: true, is_active: true },
-            { id: 102, product_id: product.id, name: "250g", weight_value: "250", unit: "g", price: 280, compare_price: 320, stock: 40, is_default: false, is_active: true },
-            { id: 103, product_id: product.id, name: "500g", weight_value: "500", unit: "g", price: 520, compare_price: 600, stock: 35, is_default: false, is_active: true },
-            { id: 104, product_id: product.id, name: "1kg", weight_value: "1", unit: "kg", price: 990, compare_price: 1150, stock: 20, is_default: false, is_active: true }
-        ];
-    }
-    if (nameLower.includes("cashew")) {
-        return [
-            { id: 201, product_id: product.id, name: "200g", weight_value: "200", unit: "g", price: 180, compare_price: 210, stock: 45, is_default: true, is_active: true },
-            { id: 202, product_id: product.id, name: "500g", weight_value: "500", unit: "g", price: 420, compare_price: 480, stock: 30, is_default: false, is_active: true },
-            { id: 203, product_id: product.id, name: "1kg", weight_value: "1", unit: "kg", price: 800, compare_price: 920, stock: 25, is_default: false, is_active: true }
-        ];
-    }
-    if (nameLower.includes("honey")) {
-        return [
-            { id: 301, product_id: product.id, name: "250ml", weight_value: "250", unit: "ml", price: 150, compare_price: 180, stock: 30, is_default: false, is_active: true },
-            { id: 302, product_id: product.id, name: "500ml", weight_value: "500", unit: "ml", price: 280, compare_price: 320, stock: 25, is_default: true, is_active: true },
-            { id: 303, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: 520, compare_price: 600, stock: 15, is_default: false, is_active: true }
-        ];
-    }
-    if (nameLower.includes("date")) {
-        return [
-            { id: 401, product_id: product.id, name: "100g", weight_value: "100", unit: "g", price: 90, compare_price: 110, stock: 40, is_default: false, is_active: true },
-            { id: 402, product_id: product.id, name: "200g", weight_value: "200", unit: "g", price: 170, compare_price: 200, stock: 35, is_default: true, is_active: true },
-            { id: 403, product_id: product.id, name: "400g", weight_value: "400", unit: "g", price: 320, compare_price: 370, stock: 25, is_default: false, is_active: true }
-        ];
-    }
     if (nameLower.includes("milk")) {
         return [
-            { id: 501, product_id: product.id, name: "500 ml", weight_value: "500", unit: "ml", price: basePrice <= 50 ? basePrice : 44, compare_price: 50, stock: 120, is_default: true, is_active: true },
-            { id: 502, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: basePrice <= 50 ? basePrice * 1.85 : basePrice, compare_price: 90, stock: 150, is_default: false, is_active: true }
+            { id: 501, product_id: product.id, name: "500 ml", weight_value: "500", unit: "ml", price: 44, compare_price: 50, stock: 150, is_default: product.weight === "500 ml", is_active: true },
+            { id: 502, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: 82, compare_price: 90, stock: 150, is_default: product.weight === "1 Litre", is_active: true }
         ];
     }
     if (nameLower.includes("ghee")) {
         return [
-            { id: 601, product_id: product.id, name: "250 ml", weight_value: "250", unit: "ml", price: 280, compare_price: 320, stock: 40, is_default: false, is_active: true },
-            { id: 602, product_id: product.id, name: "500 ml", weight_value: "500", unit: "ml", price: basePrice, compare_price: 600, stock: 45, is_default: true, is_active: true },
-            { id: 603, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: 990, compare_price: 1150, stock: 20, is_default: false, is_active: true }
-        ];
-    }
-    if (nameLower.includes("paneer") || nameLower.includes("tofu")) {
-        return [
-            { id: 701, product_id: product.id, name: "200 g", weight_value: "200", unit: "g", price: basePrice, compare_price: 95, stock: 60, is_default: true, is_active: true },
-            { id: 702, product_id: product.id, name: "500 g", weight_value: "500", unit: "g", price: Math.round(basePrice * 2.3), compare_price: 230, stock: 40, is_default: false, is_active: true },
-            { id: 703, product_id: product.id, name: "1 kg", weight_value: "1", unit: "kg", price: Math.round(basePrice * 4.4), compare_price: 440, stock: 20, is_default: false, is_active: true }
-        ];
-    }
-    if (nameLower.includes("oil")) {
-        return [
-            { id: 801, product_id: product.id, name: "500 ml", weight_value: "500", unit: "ml", price: Math.round(basePrice * 0.55), compare_price: 180, stock: 35, is_default: false, is_active: true },
-            { id: 802, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: basePrice, compare_price: 340, stock: 40, is_default: true, is_active: true }
+            { id: 601, product_id: product.id, name: "1 Litre", weight_value: "1", unit: "litre", price: 1200, compare_price: 1350, stock: 50, is_default: true, is_active: true }
         ];
     }
 
-    // Default single or double variant
     const currentWeight = product.weight || "1 Unit";
     return [
         { id: product.id * 100 + 1, product_id: product.id, name: currentWeight, weight_value: currentWeight, unit: "unit", price: basePrice, compare_price: product.compare_price, stock: product.stock || 50, is_default: true, is_active: true }
@@ -231,14 +186,14 @@ router.get("/", async (req, res) => {
         } catch (_) { }
 
         if (!list.length) {
-            list = loadLocalProducts().filter(p => p.status !== "inactive");
+            list = loadLocalProducts().filter(p => p.status === "active");
         }
 
         const productsWithVariants = await attachVariantsToProducts(list);
         const enriched = attachContentToProducts(productsWithVariants);
         return res.json({ success: true, products: enriched });
     } catch (err) {
-        const fallback = loadLocalProducts().filter(p => p.status !== "inactive");
+        const fallback = loadLocalProducts().filter(p => p.status === "active");
         const enriched = attachContentToProducts(fallback);
         return res.json({ success: true, products: enriched });
     }

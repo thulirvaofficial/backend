@@ -7,6 +7,7 @@
  * 5. Single Source of Truth & Separation of Concerns (Test E)
  */
 
+require("dotenv").config();
 const jwt = require("./node_modules/jsonwebtoken");
 const BASE_URL = "http://localhost:5500";
 const JWT_SECRET = process.env.JWT_SECRET || "THULIRVA_CHANGE_THIS_SECRET_KEY";

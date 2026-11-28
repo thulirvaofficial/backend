@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "id": "ATT-1795859066856-PT-TEST-1795859066818",
+    "date": "2026-11-28",
+    "partner_id": "PT-TEST-1795859066818",
+    "partner_name": "Test Rider",
+    "check_in_time": "2026-11-28T09:44:26.856Z",
+    "check_in_photo": "/uploads/attendance/checkin_PT-TEST-1795859066818_1795859066854.jpg",
+    "check_in_location": {
+      "latitude": 12.9234,
+      "longitude": 80.1345
+    },
+    "check_out_time": "2026-11-28T09:44:26.893Z",
+    "check_out_photo": null,
+    "check_out_location": {
+      "latitude": 13.0827,
+      "longitude": 80.2707
+    },
+    "working_hours": 0.1,
+    "status": "checked_out"
+  }
+]

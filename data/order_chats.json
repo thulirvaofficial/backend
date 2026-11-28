@@ -1,1 +1,36 @@
-{}
+{
+  "TEST-ORD-1795859066796": [
+    {
+      "id": "sys-TEST-ORD-1795859066796-0",
+      "order_id": "TEST-ORD-1795859066796",
+      "sender": "system",
+      "sender_name": "Thulirva Support",
+      "text": "Chat connected with your delivery partner. You can send delivery notes or questions directly here.",
+      "status": "delivered",
+      "is_read": true,
+      "timestamp": "2026-11-28T09:44:26.808Z"
+    },
+    {
+      "id": "msg_1795859066808_yllth",
+      "order_id": "TEST-ORD-1795859066796",
+      "sender": "customer",
+      "sender_name": "Kavitha S.",
+      "text": "Please leave package with security guard if door unanswered.",
+      "status": "sent",
+      "is_read": false,
+      "read_at": null,
+      "timestamp": "2026-11-28T09:44:26.808Z"
+    },
+    {
+      "id": "msg_1795859066813_ucpwt",
+      "order_id": "TEST-ORD-1795859066796",
+      "sender": "partner",
+      "sender_name": "Murugan D. (Delivery Partner)",
+      "text": "Understood ma'am, will do that upon arrival.",
+      "status": "read",
+      "is_read": true,
+      "read_at": "2026-11-28T09:44:26.817Z",
+      "timestamp": "2026-11-28T09:44:26.813Z"
+    }
+  ]
+}

@@ -1,5 +1,17 @@
 [
   {
+    "id": 2,
+    "action": "cancel",
+    "entity": "bill",
+    "entity_id": "VEG-20261128-POS-0001",
+    "user_id": "admin_tester",
+    "device_id": "POS-TEST-1",
+    "details": {
+      "reason": "Customer returned items"
+    },
+    "created_at": "2026-11-28T09:45:34.528Z"
+  },
+  {
     "id": 1,
     "action": "cancel",
     "entity": "bill",

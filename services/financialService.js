@@ -610,13 +610,20 @@ function getPartnerWithdrawalRequests(partnerId) {
  * Strict Invariant: ₹1,000 maximum holding limit across product orders
  */
 function getPartnerCodBalance(partnerId) {
-    if (!partnerId) return {
-        partner_id: "",
-        cod_limit: 1000.0,
-        outstanding_cod_liability: 0.0,
-        remaining_cod_capacity: 1000.0,
-        can_accept_cod: true
-    };
+    if (!partnerId) {
+        const defaultFn = (orderAmount = 0) => Number(orderAmount) <= 1000.0;
+        defaultFn.toJSON = () => true;
+        return {
+            partner_id: "",
+            cod_limit: 1000.0,
+            total_collected: 0.0,
+            total_remitted: 0.0,
+            outstanding_cod_liability: 0.0,
+            remaining_cod_capacity: 1000.0,
+            can_accept_cod: defaultFn,
+            is_cod_eligible: true
+        };
+    }
 
     // 1. Sum up all collected COD cash for this partner
     const codLedger = loadJson(COD_LEDGER_FILE, []);
@@ -631,6 +638,10 @@ function getPartnerCodBalance(partnerId) {
     const outstandingLiability = Math.max(0, Number((totalCollected - totalRemitted).toFixed(2)));
     const codLimit = 1000.0;
     const remainingCapacity = Math.max(0, Number((codLimit - outstandingLiability).toFixed(2)));
+    const canAcceptBool = remainingCapacity > 0;
+
+    const canAcceptFn = (orderAmount = 0) => (outstandingLiability + Number(orderAmount)) <= codLimit;
+    canAcceptFn.toJSON = () => canAcceptBool;
 
     return {
         partner_id: partnerId,
@@ -639,7 +650,8 @@ function getPartnerCodBalance(partnerId) {
         total_remitted: Number(totalRemitted.toFixed(2)),
         outstanding_cod_liability: outstandingLiability,
         remaining_cod_capacity: remainingCapacity,
-        can_accept_cod: (orderAmount = 0) => (outstandingLiability + Number(orderAmount)) <= codLimit
+        can_accept_cod: canAcceptFn,
+        is_cod_eligible: canAcceptBool
     };
 }
 
@@ -653,8 +665,11 @@ async function recordCodCashCollected({
     order_number,
     expected_amount,
     cash_collected,
+    collected_amount,
     mismatch_reason = "",
+    notes = "",
     proof_image = "",
+    proof_url = "",
     admin_name = "System Automated"
 }) {
     if (!partner_id || !order_id) {
@@ -662,14 +677,17 @@ async function recordCodCashCollected({
     }
 
     const expAmt = Number(expected_amount || 0);
-    const collAmt = Number(cash_collected || 0);
+    const rawColl = cash_collected !== undefined ? cash_collected : collected_amount;
+    const collAmt = Number(rawColl !== undefined && rawColl !== null ? rawColl : expAmt);
+    const finalReason = String(mismatch_reason || notes || "").trim();
+    const finalProof = proof_image || proof_url || "";
 
     if (isNaN(collAmt) || collAmt < 0) {
         throw new Error("Invalid cash collected amount.");
     }
 
     const isMismatch = Math.abs(collAmt - expAmt) > 0.01;
-    if (isMismatch && (!mismatch_reason || !mismatch_reason.trim())) {
+    if (isMismatch && !finalReason) {
         throw new Error("Cash mismatch detected! Expected ₹" + expAmt + " but collected ₹" + collAmt + ". Explanation is required.");
     }
 

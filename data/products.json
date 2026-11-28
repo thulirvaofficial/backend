@@ -1,5 +1,238 @@
 [
   {
+    "id": 1,
+    "name": "Fresh Cow Milk (500 ml)",
+    "description": "Fresh cow milk supplied for everyday use, with a naturally creamy taste and suitable for daily consumption, tea, coffee, and cooking.",
+    "short_description": "Fresh cow milk supplied for everyday use, with a naturally creamy taste.",
+    "category": "Milk",
+    "category_name": "Milk",
+    "category_id": 1,
+    "price": 44,
+    "compare_price": 50,
+    "weight": "500 ml",
+    "stock": 150,
+    "image": "/assets/images/products/fresh_cow_milk.jpg",
+    "badge": "Fresh Supply",
+    "status": "active",
+    "feature_badges": [
+      {
+        "icon": "🥛",
+        "text": "Fresh Cow Milk",
+        "enabled": true
+      },
+      {
+        "icon": "☕",
+        "text": "Tea & Coffee Ready",
+        "enabled": true
+      },
+      {
+        "icon": "❄️",
+        "text": "Cold Chain Fresh",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Daily Supply",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh cow milk"
+      },
+      {
+        "icon": "✓",
+        "text": "Everyday milk"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally creamy taste"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for tea and coffee"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for daily cooking"
+      },
+      {
+        "icon": "✓",
+        "text": "Available in 500 ml and 1 litre variants"
+      },
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      }
+    ],
+    "ingredients": [
+      {
+        "name": "Pure Fresh Cow Milk",
+        "note": "Wholesome and unadulterated"
+      }
+    ],
+    "storage_instructions": "Keep chilled between 2°C and 4°C. Boil gently before consumption.",
+    "usage_instructions": "Boil gently before consumption. Suitable for daily consumption, tea, coffee, and cooking.",
+    "seo_title": "Fresh Cow Milk (500 ml) | THULIRVA",
+    "seo_description": "Order fresh cow milk supplied for everyday use with a naturally creamy taste, delivered fresh to your doorstep.",
+    "updated_at": "2026-11-28T06:33:41.533Z"
+  },
+  {
+    "id": 2,
+    "name": "Fresh Cow Milk (1 Litre)",
+    "description": "Fresh cow milk supplied for everyday use, with a naturally creamy taste and suitable for daily consumption, tea, coffee, and cooking.",
+    "short_description": "Fresh cow milk supplied for everyday use, with a naturally creamy taste.",
+    "category": "Milk",
+    "category_name": "Milk",
+    "category_id": 1,
+    "price": 82,
+    "compare_price": 90,
+    "weight": "1 Litre",
+    "stock": 150,
+    "image": "/assets/images/products/fresh_cow_milk.jpg",
+    "badge": "Everyday Pack",
+    "status": "active",
+    "feature_badges": [
+      {
+        "icon": "🥛",
+        "text": "Fresh Cow Milk",
+        "enabled": true
+      },
+      {
+        "icon": "☕",
+        "text": "Tea & Coffee Ready",
+        "enabled": true
+      },
+      {
+        "icon": "❄️",
+        "text": "Cold Chain Fresh",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Daily Supply",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Fresh cow milk"
+      },
+      {
+        "icon": "✓",
+        "text": "Everyday milk"
+      },
+      {
+        "icon": "✓",
+        "text": "Naturally creamy taste"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for tea and coffee"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for daily cooking"
+      },
+      {
+        "icon": "✓",
+        "text": "Available in 500 ml and 1 litre variants"
+      },
+      {
+        "icon": "✓",
+        "text": "Fresh supply"
+      }
+    ],
+    "ingredients": [
+      {
+        "name": "Pure Fresh Cow Milk",
+        "note": "Wholesome and unadulterated"
+      }
+    ],
+    "storage_instructions": "Keep chilled between 2°C and 4°C. Boil gently before consumption.",
+    "usage_instructions": "Boil gently before consumption. Suitable for daily consumption, tea, coffee, and cooking.",
+    "seo_title": "Fresh Cow Milk (1 Litre) | THULIRVA",
+    "seo_description": "Order fresh cow milk 1 Litre supplied for everyday use with a naturally creamy taste, delivered fresh to your doorstep.",
+    "updated_at": "2026-11-28T06:33:41.533Z"
+  },
+  {
+    "id": 3,
+    "name": "Fresh Cow Ghee",
+    "description": "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.",
+    "short_description": "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture.",
+    "category": "Ghee",
+    "category_name": "Ghee",
+    "category_id": 2,
+    "price": 1200,
+    "compare_price": 1350,
+    "weight": "1 Litre",
+    "stock": 50,
+    "image": "/assets/images/products/pure_cow_ghee.jpg",
+    "badge": "Traditional Ghee",
+    "status": "active",
+    "feature_badges": [
+      {
+        "icon": "🧈",
+        "text": "Cow Milk Ghee",
+        "enabled": true
+      },
+      {
+        "icon": "✨",
+        "text": "Rich Aroma",
+        "enabled": true
+      },
+      {
+        "icon": "🍲",
+        "text": "Traditional Cooking",
+        "enabled": true
+      },
+      {
+        "icon": "✓",
+        "text": "Pure Quality",
+        "enabled": true
+      }
+    ],
+    "highlights": [
+      {
+        "icon": "✓",
+        "text": "Cow milk-derived ghee"
+      },
+      {
+        "icon": "✓",
+        "text": "Rich aroma"
+      },
+      {
+        "icon": "✓",
+        "text": "Golden colour"
+      },
+      {
+        "icon": "✓",
+        "text": "Traditional taste"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for cooking"
+      },
+      {
+        "icon": "✓",
+        "text": "Suitable for traditional recipes"
+      }
+    ],
+    "ingredients": [
+      {
+        "name": "Pure Clarified Butter Fat (Cow Milk Ghee)",
+        "note": "Traditional cow milk-derived ghee"
+      }
+    ],
+    "storage_instructions": "Store in a cool, dry place away from direct sunlight. Do not refrigerate.",
+    "usage_instructions": "Suitable for everyday cooking and traditional recipes.",
+    "seo_title": "Fresh Cow Ghee (1 Litre) | THULIRVA",
+    "seo_description": "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.",
+    "updated_at": "2026-11-28T06:33:41.533Z"
+  },
+  {
     "id": 12,
     "name": "A2 Vedic Desi Gir Cow Milk",
     "description": "Ethically milked at dawn from indigenous Gir cows grazing on organic green pastures in Kanchipuram. Zero hormones, cold-chain preserved.",
@@ -13,7 +246,7 @@
     "stock": 80,
     "image": "/assets/images/products/fresh_cow_milk.jpg",
     "badge": "Purity Gold",
-    "status": "active",
+    "status": "archived",
     "feature_badges": [
       {
         "icon": "🌿",
@@ -64,7 +297,8 @@
     "storage_instructions": "Keep chilled between 2°C and 4°C. Consume within 48 hours.",
     "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
     "seo_title": "Pure A2 Vedic Desi Gir Cow Milk | THULIRVA Farms",
-    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram."
+    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram.",
+    "is_active": false
   },
   {
     "id": 11,
@@ -80,7 +314,7 @@
     "stock": 80,
     "image": "/assets/images/products/fresh_cow_milk.jpg",
     "badge": "Purity Gold",
-    "status": "active",
+    "status": "archived",
     "feature_badges": [
       {
         "icon": "🌿",
@@ -131,52 +365,8 @@
     "storage_instructions": "Keep chilled between 2°C and 4°C. Consume within 48 hours.",
     "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
     "seo_title": "Pure A2 Vedic Desi Gir Cow Milk | THULIRVA Farms",
-    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram."
-  },
-  {
-    "id": 1,
-    "name": "Farm Fresh A2 Desi Cow Milk",
-    "description": "100% pure raw chilled A2 cow milk directly from pasture-fed cows in Kanchipuram. Delivered cold to your doorstep by 7:00 AM.",
-    "category": "Milk",
-    "category_name": "Milk",
-    "category_id": 1,
-    "price": 44,
-    "compare_price": 50,
-    "weight": "500 ml",
-    "stock": 120,
-    "image": "/assets/images/products/fresh_cow_milk.jpg",
-    "badge": "Farm Fresh",
-    "status": "active"
-  },
-  {
-    "id": 2,
-    "name": "Farm Fresh A2 Desi Cow Milk (1L Family)",
-    "description": "1 Litre family glass bottle of pure unadulterated chilled cow milk, delivered fresh every morning before 7:00 AM.",
-    "category": "Milk",
-    "category_name": "Milk",
-    "category_id": 1,
-    "price": 82,
-    "compare_price": 95,
-    "weight": "1 Litre",
-    "stock": 150,
-    "image": "/assets/images/products/fresh_cow_milk.jpg",
-    "badge": "Family Pack",
-    "status": "active"
-  },
-  {
-    "id": 3,
-    "name": "Pure Hand-Churned Bilona Cow Ghee",
-    "description": "Crafted using the ancient Vedic Bilona method from curd churned bi-directionally. Golden granular texture with divine farm aroma.",
-    "category": "Ghee",
-    "category_name": "Ghee",
-    "category_id": 2,
-    "price": 499,
-    "compare_price": 600,
-    "weight": "500 ml",
-    "stock": 45,
-    "image": "/assets/images/products/pure_cow_ghee.jpg",
-    "badge": "Bestseller",
-    "status": "active"
+    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram.",
+    "is_active": false
   },
   {
     "id": 4,
@@ -191,7 +381,8 @@
     "stock": 60,
     "image": "/assets/images/products/fresh_paneer.jpg",
     "badge": "Fresh Batch",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 5,
@@ -206,7 +397,8 @@
     "stock": 80,
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Daily Essential",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 6,
@@ -221,7 +413,8 @@
     "stock": 40,
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Cold Pressed",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 7,
@@ -236,7 +429,8 @@
     "stock": 35,
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Cold Pressed",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 8,
@@ -251,7 +445,8 @@
     "stock": 50,
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Pure Spice",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 9,
@@ -266,7 +461,8 @@
     "stock": 90,
     "image": "/assets/images/products/fresh_paneer.jpg",
     "badge": "Free Range",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   },
   {
     "id": 10,
@@ -281,6 +477,7 @@
     "stock": 30,
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Wild Harvest",
-    "status": "active"
+    "status": "archived",
+    "is_active": false
   }
 ]

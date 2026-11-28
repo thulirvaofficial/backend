@@ -346,5 +346,53 @@
     "attachment_url": null,
     "created_at": "2026-11-20T14:39:39.247Z",
     "read_at": null
+  },
+  {
+    "id": 1795859052382,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "ticket_number": "THU-TKT-20261128-8404",
+    "sender_id": "2",
+    "sender_name": "kamsh",
+    "sender_role": "customer",
+    "message": "Morning delivery was 10 minutes late.",
+    "attachment_url": null,
+    "created_at": "2026-11-28T09:44:11.692Z",
+    "read_at": null
+  },
+  {
+    "id": 1795859052119,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "ticket_number": "THU-TKT-20261128-8404",
+    "sender_id": "1",
+    "sender_name": "Super Admin",
+    "sender_role": "admin",
+    "message": "We apologize for the delay. Your milk delivery is arriving in 3 minutes.",
+    "attachment_url": null,
+    "created_at": "2026-11-28T09:44:11.772Z",
+    "read_at": null
+  },
+  {
+    "id": 1795859052588,
+    "ticket_id": "THU-TKT-20261128-8404",
+    "ticket_number": "THU-TKT-20261128-8404",
+    "sender_id": "2",
+    "sender_name": "kamsh",
+    "sender_role": "customer",
+    "message": "[Ticket Reopened]: Issue recurred today.",
+    "attachment_url": null,
+    "created_at": "2026-11-28T09:44:11.867Z",
+    "read_at": null
+  },
+  {
+    "id": 1795859052538,
+    "ticket_id": "THU-TKT-20261128-6583",
+    "ticket_number": "THU-TKT-20261128-6583",
+    "sender_id": "THU-DP-0001",
+    "sender_name": "Karthik Raja",
+    "sender_role": "delivery_partner",
+    "message": "Rain incentive of Rs 150 not reflected in weekly settlement.",
+    "attachment_url": null,
+    "created_at": "2026-11-28T09:44:11.885Z",
+    "read_at": null
   }
 ]

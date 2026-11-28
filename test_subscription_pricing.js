@@ -17,7 +17,7 @@ async function runSubscriptionTests() {
     // Test 1: Tier Discount for Quantity 1 (0% discount)
     console.log("\n[TEST 1] Quantity 1 - Fresh Cow Milk 500ml (30 Days Daily)");
     const calcQ1 = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 1,
         frequency: "Daily",
         duration_days: 30,
@@ -34,7 +34,7 @@ async function runSubscriptionTests() {
     // Test 2: Tier Discount for Quantity 2 (3% tier discount)
     console.log("\n[TEST 2] Quantity 2 - 3% Tier Discount Verification");
     const calcQ2 = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 2,
         frequency: "Daily",
         duration_days: 30,
@@ -52,7 +52,7 @@ async function runSubscriptionTests() {
     // Test 3: Tier Discount for Quantity 3 (6% tier discount)
     console.log("\n[TEST 3] Quantity 3 - 6% Tier Discount Verification");
     const calcQ3 = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 3,
         frequency: "Daily",
         duration_days: 30,
@@ -70,7 +70,7 @@ async function runSubscriptionTests() {
     // Test 4: Tier Discount for Quantity 4 (9% tier discount)
     console.log("\n[TEST 4] Quantity 4 - 9% Tier Discount Verification");
     const calcQ4 = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 4,
         frequency: "Daily",
         duration_days: 30,
@@ -88,7 +88,7 @@ async function runSubscriptionTests() {
     // Test 5: Tier Discount for Quantity 5+ (12% tier discount)
     console.log("\n[TEST 5] Quantity 5 - 12% Max Tier Discount Verification");
     const calcQ5 = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 5,
         frequency: "Daily",
         duration_days: 30,
@@ -106,7 +106,7 @@ async function runSubscriptionTests() {
     // Test 6: Slot type 'both' (twice daily deliveries morning + evening)
     console.log("\n[TEST 6] Twice Daily Deliveries (slot_type = 'both')");
     const calcBoth = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 1,
         frequency: "Daily",
         duration_days: 30,
@@ -121,7 +121,7 @@ async function runSubscriptionTests() {
     // Test 7: Alternate Days Frequency
     console.log("\n[TEST 7] Alternate Days Frequency (15 deliveries in 30 days)");
     const calcAlt = calculatePricing({
-        plan_id: 1,
+        plan_id: 2,
         quantity: 1,
         frequency: "Alternate",
         duration_days: 30,
@@ -139,7 +139,7 @@ async function runSubscriptionTests() {
         customer_name: "Tamper Test User",
         customer_phone: "9876543210",
         customer_email: "tamper@thulirva.com",
-        plan_id: 1,
+        plan_id: 2,
         quantity: 1,
         total_price: 1, // Malicious client trying to purchase a ₹1320 subscription for ₹1
         frequency: "Daily",

@@ -1,5 +1,8 @@
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const vegPosService = require("../services/vegPosService");
+const { uploadProductImage } = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
 
@@ -250,6 +253,69 @@ router.delete("/admin/products/:id", authenticateVegAdmin, async (req, res) => {
     try {
         const result = await vegPosService.deleteProduct(req.params.id, req.vegUser?.username || "admin");
         return res.json(result);
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+// 14.1 Admin Vegetable Image Upload (Supports Multipart and Base64)
+router.post("/admin/upload-image", authenticateVegAdmin, uploadProductImage, async (req, res) => {
+    try {
+        const uploadDir = path.resolve(__dirname, "..", "public", "uploads", "veg_pos");
+        if (!fs.existsSync(uploadDir)) {
+            fs.mkdirSync(uploadDir, { recursive: true });
+        }
+
+        // Case 1: Uploaded via multipart file
+        if (req.file) {
+            const ext = path.extname(req.file.originalname).toLowerCase() || ".jpg";
+            const cleanExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".jpg";
+            const isQr = req.body?.image_type === "qr" || req.query?.type === "qr";
+            const prefix = isQr ? "qr" : "veg";
+            const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
+            const targetPath = path.join(uploadDir, filename);
+
+            if (fs.existsSync(req.file.path)) {
+                fs.copyFileSync(req.file.path, targetPath);
+            }
+            const imageUrl = `/uploads/veg_pos/${filename}`;
+            return res.json({ success: true, image_url: imageUrl, filename });
+        }
+
+        // Case 2: Uploaded via base64 JSON payload
+        const { image_base64, image_name, image_type } = req.body;
+        if (!image_base64) {
+            return res.status(400).json({ success: false, message: "No image payload provided (multipart file or image_base64 required)" });
+        }
+
+        const ext = (image_name && path.extname(image_name)) || ".jpg";
+        const cleanExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext.toLowerCase()) ? ext.toLowerCase() : ".jpg";
+        const isQr = image_type === "qr" || req.query?.type === "qr";
+        const prefix = isQr ? "qr" : "veg";
+        const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
+        const filePath = path.join(uploadDir, filename);
+
+        // Strip data:image/...;base64, prefix if present
+        const base64Data = image_base64.replace(/^data:image\/\w+;base64,/, "");
+        const buffer = Buffer.from(base64Data, "base64");
+        fs.writeFileSync(filePath, buffer);
+
+        const imageUrl = `/uploads/veg_pos/${filename}`;
+        return res.json({ success: true, image_url: imageUrl, filename });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 14.2 Admin Delete Product Image
+router.delete("/admin/products/:id/image", authenticateVegAdmin, async (req, res) => {
+    try {
+        const updated = await vegPosService.updateProduct(
+            req.params.id,
+            { image_url: "" },
+            req.vegUser?.username || "admin"
+        );
+        return res.json({ success: true, data: updated, message: "Image removed" });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
     }

@@ -1,1 +1,33 @@
-[]
+[
+  {
+    "id": "RATE-PARTNER-1795859066914-651",
+    "order_id": "ORD-RATE-1795859066898",
+    "order_number": "ORD-RATE-1795859066898",
+    "rater_type": "partner",
+    "partner_id": "THU-DP-0001",
+    "user_id": "101",
+    "customer_name": "Customer",
+    "rating": 5,
+    "delivery_experience": "Smooth doorstep handover",
+    "feedback": "",
+    "has_difficulty": false,
+    "difficulty_report": "",
+    "created_at": "2026-11-28T09:44:26.914Z"
+  },
+  {
+    "id": "RATE-CUST-1795859066902-628",
+    "order_id": "ORD-RATE-1795859066898",
+    "order_number": "ORD-RATE-1795859066898",
+    "rater_type": "customer",
+    "user_id": "101",
+    "partner_id": "THU-DP-0001",
+    "rating": 5,
+    "on_time_rating": null,
+    "behavior_rating": 5,
+    "communication_rating": null,
+    "feedback": "Very polite delivery partner, milk arrived chilled and fresh.",
+    "has_issue": false,
+    "issue_report": "",
+    "created_at": "2026-11-28T09:44:26.902Z"
+  }
+]

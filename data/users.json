@@ -91,7 +91,7 @@
     "role": "customer",
     "cod_eligible": false,
     "cod_refusal_count": 0,
-    "cod_restricted_at": "2026-11-20T02:26:51.404Z",
+    "cod_restricted_at": "2026-11-28T09:44:12.459Z",
     "cod_restriction_reason": "Admin decision due to high-risk location verification failure.",
     "cod_restriction_order_ids": [],
     "created_at": "2026-11-20T02:26:51.321Z"

@@ -257,30 +257,77 @@ router.post("/", async (req, res) => {
             }
         }
 
+        // Authoritative Cart Items & Pricing Validation
+        const localProds = (() => {
+            try {
+                const prodFile = path.resolve(__dirname, "..", "data", "products.json");
+                if (fs.existsSync(prodFile)) return JSON.parse(fs.readFileSync(prodFile, "utf-8"));
+            } catch (_) {}
+            return [];
+        })();
+
         let subtotal = 0;
         for (const item of items) {
-            subtotal += Number(item.price || 0) * Number(item.quantity || 1);
-        }
+            const pId = Number(item.id || item.product_id);
+            const reqQty = Math.max(1, parseInt(item.quantity) || 1);
+            item.quantity = reqQty;
 
-        // Validate stock availability in DB if online
-        try {
-            for (const item of items) {
-                const pId = item.id || item.product_id;
+            let productRecord = null;
+            try {
                 if (pId) {
-                    const chk = await pool.query("SELECT id, name, stock FROM products WHERE id = $1", [pId]);
-                    if (chk.rows.length) {
-                        const curStock = Number(chk.rows[0].stock || 0);
-                        const reqQty = Number(item.quantity || 1);
-                        if (curStock < reqQty) {
-                            return res.status(400).json({
-                                success: false,
-                                message: `Cannot place order. "${chk.rows[0].name}" only has ${curStock} items available in stock.`
-                            });
-                        }
+                    const dbRes = await pool.query("SELECT * FROM products WHERE id = $1", [pId]);
+                    if (dbRes.rows && dbRes.rows.length > 0) {
+                        productRecord = dbRes.rows[0];
                     }
                 }
+            } catch (_) {}
+
+            if (!productRecord && pId) {
+                productRecord = localProds.find(p => Number(p.id) === pId);
             }
-        } catch {}
+
+            if (productRecord) {
+                // Ensure product is active and available
+                if (productRecord.status && productRecord.status !== "active") {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Product "${productRecord.name}" is currently unavailable.`
+                    });
+                }
+
+                // Authoritative stock verification
+                const curStock = Number(productRecord.stock || 0);
+                if (curStock < reqQty) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Cannot place order. "${productRecord.name}" only has ${curStock} items available in stock.`
+                    });
+                }
+
+                // Authoritative server-side price enforcement
+                let authoritativePrice = Number(productRecord.price || 0);
+                const vId = Number(item.variant_id || item.variantId);
+                const weightStr = String(item.weight || item.selected_weight || "").toLowerCase();
+
+                if (vId === 501 || (weightStr.includes("500") && productRecord.name.toLowerCase().includes("milk"))) {
+                    authoritativePrice = 44;
+                } else if (vId === 502 || (weightStr.includes("1") && weightStr.includes("l") && productRecord.name.toLowerCase().includes("milk"))) {
+                    authoritativePrice = 82;
+                } else if (productRecord.name.toLowerCase().includes("ghee")) {
+                    authoritativePrice = 1200;
+                }
+
+                item.price = authoritativePrice;
+                item.name = item.name || productRecord.name;
+            } else if (!item.price || isNaN(Number(item.price))) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Invalid product in cart: ID ${pId}`
+                });
+            }
+
+            subtotal += Number(item.price) * reqQty;
+        }
 
         // 1. Delivery Availability Check (Morning, Evening, 24/7 or Temporarily Disabled)
         const { calculateDeliveryCharge, checkDeliveryAvailability } = require("../services/businessConfigService");

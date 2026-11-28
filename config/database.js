@@ -82,17 +82,12 @@ async function initializeDatabase() {
             await pool.query(sql).catch(e => console.warn("Category migration warn:", e.message));
         }
 
-        // Seed categories if empty
+        // Seed official categories if empty
         const catCheck = await pool.query("SELECT COUNT(*) FROM categories");
         if (Number(catCheck.rows[0].count) === 0) {
             const defaultCats = [
-                ["Milk", "Fresh Cow Milk", "🥛", "Farm fresh A2 raw & chilled cow milk bottled within hours of morning milking.", "/assets/images/products/fresh_cow_milk.jpg"],
-                ["Ghee", "Ghee & Butter", "🧈", "Traditional hand-churned Bilona cow ghee and fresh cultured farm butter.", "/assets/images/products/pure_cow_ghee.jpg"],
-                ["Paneer", "Paneer & Tofu", "🧀", "Soft, melt-in-mouth cottage cheese and non-GMO organic artisanal tofu.", "/assets/images/products/fresh_paneer.jpg"],
-                ["Curd", "Natural Set Curd", "🫙", "Naturally cultured probiotic thick set curd made with pure wholesome cow milk.", "/assets/images/products/product_lineup.jpg"],
-                ["Oils", "Cold-Pressed Oils", "🫗", "Traditional wooden chekku cold-pressed groundnut and gingelly oils.", "/assets/images/products/product_lineup.jpg"],
-                ["Masalas", "Pure Spices & Masalas", "🌶️", "Single-origin Salem turmeric powder and aromatic farm-ground spice blends.", "/assets/images/products/product_lineup.jpg"],
-                ["Vegan", "Vegan & Plant-Based", "🌱", "Plant-based oat & almond milk, organic soy tofu, and raw wild honey.", "/assets/images/products/fresh_paneer.jpg"]
+                ["Milk", "Fresh Cow Milk", "🥛", "Fresh cow milk supplied for everyday use, with a naturally creamy taste and suitable for daily consumption, tea, coffee, and cooking.", "/assets/images/products/fresh_cow_milk.jpg"],
+                ["Ghee", "Fresh Cow Ghee", "🧈", "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.", "/assets/images/products/pure_cow_ghee.jpg"]
             ];
             for (const [name, display_name, emoji, desc, img] of defaultCats) {
                 await pool.query(
@@ -289,7 +284,7 @@ async function initializeDatabase() {
                 is_active = COALESCE(is_active, true),
                 is_archived = COALESCE(is_archived, false)
             WHERE quantity_config IS NULL OR delivery_slot_config IS NULL;
-        `).catch(() => {});
+        `).catch(() => { });
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS subscriptions (
@@ -518,25 +513,23 @@ async function initializeDatabase() {
             ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
             ALTER TABLE orders ADD COLUMN IF NOT EXISTS verified_at TIMESTAMP;
             ALTER TABLE orders ADD COLUMN IF NOT EXISTS verified_by VARCHAR(100);
-        `).catch(() => {});
+        `).catch(() => { });
 
-        // Seed default subscription plans into database if empty
+        // Seed official default subscription plans into database if empty
         try {
             const planCheck = await pool.query("SELECT COUNT(*) FROM subscription_plans");
             if (Number(planCheck.rows[0]?.count || 0) === 0) {
                 await pool.query(`
                     INSERT INTO subscription_plans (id, product_name, product_image, time_period, frequency, duration_days, price, original_price, discount_percent, description, badge, status)
                     VALUES 
-                    (1, 'Fresh Cow Milk (500ml)', '/assets/images/products/fresh_cow_milk.jpg', 'Daily Morning (30 Days)', 'Daily', 30, 1320, 1500, 12, 'Pure farm fresh cow milk delivered daily before 7 AM.', 'Most Popular', 'active'),
-                    (2, 'Fresh Cow Milk (1 Litre)', '/assets/images/products/fresh_cow_milk.jpg', 'Daily Morning (30 Days)', 'Daily', 30, 2460, 2700, 9, '1 Litre family pack chilled cow milk delivered every single morning.', 'Family Pack', 'active'),
-                    (3, 'Fresh Cow Milk (500ml)', '/assets/images/products/fresh_cow_milk.jpg', 'Alternate Days (15 Days)', 'Alternate', 30, 660, 750, 12, 'Delivered every alternate day.', 'Flexible Plan', 'active'),
-                    (4, 'Fresh Artisanal Paneer (200g)', '/assets/images/products/fresh_paneer.jpg', 'Twice a Week (8 Deliveries)', 'Twice Weekly', 30, 656, 760, 14, 'Ultra-soft chemical-free cottage cheese.', 'Fresh Batch', 'active'),
-                    (5, 'Pure Bilona Cow Ghee (500ml)', '/assets/images/products/pure_cow_ghee.jpg', 'Monthly Delivery (1 Jar/Month)', 'Monthly', 30, 499, 600, 17, 'A fresh 500ml jar of fragrant Bilona churned golden ghee.', 'Pure Bilona', 'active'),
-                    (6, 'Natural Thick Set Curd (500g)', '/assets/images/products/product_lineup.jpg', 'Daily Morning (30 Days)', 'Daily', 30, 1440, 1650, 13, 'Probiotic rich, smooth thick curd.', 'Probiotic', 'active')
+                    (1, 'Fresh Cow Milk (1 Litre)', '/assets/images/products/fresh_cow_milk.jpg', 'Monthly - 1 Litre/day (30 Days)', 'Daily', 30, 2460, 2460, 0, '1 Litre fresh cow milk delivered daily morning to your doorstep for 30 days.', 'Monthly 1L', 'active'),
+                    (2, 'Fresh Cow Milk (500ml)', '/assets/images/products/fresh_cow_milk.jpg', 'Monthly - 500 ml/day (30 Days)', 'Daily', 30, 1320, 1320, 0, '500 ml fresh cow milk delivered daily morning to your doorstep for 30 days.', 'Monthly 500ml', 'active'),
+                    (3, 'Fresh Cow Milk (1 Litre)', '/assets/images/products/fresh_cow_milk.jpg', 'Weekly - 1 Litre/day (7 Days)', 'Daily', 7, 574, 574, 0, '1 Litre fresh cow milk delivered daily morning to your doorstep for 7 days.', 'Weekly 1L', 'active'),
+                    (4, 'Fresh Cow Milk (500ml)', '/assets/images/products/fresh_cow_milk.jpg', 'Weekly - 500 ml/day (7 Days)', 'Daily', 7, 308, 308, 0, '500 ml fresh cow milk delivered daily morning to your doorstep for 7 days.', 'Weekly 500ml', 'active')
                     ON CONFLICT (id) DO NOTHING
                 `);
             }
-        } catch (_) {}
+        } catch (_) { }
 
         // Add unique constraint on order_number if not already present
         await pool.query(`
@@ -548,7 +541,7 @@ async function initializeDatabase() {
                     ALTER TABLE orders ADD CONSTRAINT orders_order_number_unique UNIQUE (order_number);
                 END IF;
             END $$;
-        `).catch(() => {});
+        `).catch(() => { });
 
         // COUPONS TABLE
         await pool.query(`
@@ -775,7 +768,7 @@ async function initializeDatabase() {
             ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_name VARCHAR(100);
             ALTER TABLE order_items ADD COLUMN IF NOT EXISTS weight VARCHAR(50);
             ALTER TABLE order_items ADD COLUMN IF NOT EXISTS image VARCHAR(500);
-        `).catch(() => {});
+        `).catch(() => { });
 
         // ============================================================
         // MULTI-STORE PICKUP MANAGEMENT & SETTINGS
@@ -830,7 +823,7 @@ async function initializeDatabase() {
                 INSERT INTO pickup_locations (name, address, city, pincode, phone, timings, instructions, status)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
                 ON CONFLICT DO NOTHING
-            `, [st.name, st.address, st.city, st.pincode, st.phone, st.timings, st.instructions]).catch(() => {});
+            `, [st.name, st.address, st.city, st.pincode, st.phone, st.timings, st.instructions]).catch(() => { });
         }
 
         // ============================================================
@@ -978,7 +971,7 @@ async function initializeDatabase() {
             "UPDATE delivery_partners SET registration_status = 'approved', is_active = true WHERE registration_status IS NULL OR registration_status = ''"
         ];
         for (const colSql of dpColumns) {
-            try { await pool.query(colSql); } catch {}
+            try { await pool.query(colSql); } catch { }
         }
 
         await pool.query(`
@@ -1007,7 +1000,7 @@ async function initializeDatabase() {
             "CREATE INDEX IF NOT EXISTS idx_dispatch_offers_order_active ON dispatch_offers (order_id, status)"
         ];
         for (const colSql of dispatchColMigrations) {
-            try { await pool.query(colSql); } catch {}
+            try { await pool.query(colSql); } catch { }
         }
 
         await pool.query(`
@@ -1037,7 +1030,7 @@ async function initializeDatabase() {
             "CREATE INDEX IF NOT EXISTS idx_delivery_assignments_lookup ON delivery_assignments (order_id, partner_id, status)"
         ];
         for (const colSql of asgColMigrations) {
-            try { await pool.query(colSql); } catch {}
+            try { await pool.query(colSql); } catch { }
         }
 
         await pool.query(`
@@ -1380,7 +1373,7 @@ async function initializeDatabase() {
             "CREATE INDEX IF NOT EXISTS idx_support_events_ticket ON support_ticket_events (ticket_id, created_at ASC)"
         ];
         for (const idxSql of supportIndexes) {
-            try { await pool.query(idxSql); } catch {}
+            try { await pool.query(idxSql); } catch { }
         }
 
         // Customer App Releases Table & Indexes
@@ -1415,7 +1408,7 @@ async function initializeDatabase() {
             "CREATE INDEX IF NOT EXISTS idx_app_releases_created ON app_releases (created_at DESC)"
         ];
         for (const idxSql of releaseIndexes) {
-            try { await pool.query(idxSql); } catch {}
+            try { await pool.query(idxSql); } catch { }
         }
 
         // Ensure delivery_partners table exists without injecting fake mock data

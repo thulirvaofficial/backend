@@ -492,6 +492,8 @@ const DEFAULT_SETTINGS = {
     max_weight_limit_kg: 100,
     upi_vpa: "thulirva@icici",
     upi_merchant_name: "Thulirva Agro Foods",
+    upi_qr_image_url: "",
+    upi_qr_mode: "dynamic",
     updated_at: new Date().toISOString()
 };
 
@@ -991,6 +993,46 @@ async function getProductById(id) {
     return products.find(p => p.id === id || p.code === id) || null;
 }
 
+function saveBase64Image(rawImage, prefix = "veg") {
+    if (!rawImage || typeof rawImage !== "string") return null;
+    const trimmed = rawImage.trim();
+
+    // 1. If it's a device private sandbox path (e.g. /data/user/0/..., file://...), ignore / discard it!
+    if (trimmed.startsWith("/data/") || trimmed.includes("/app_flutter/") || trimmed.includes("veg_pos_images") || trimmed.startsWith("file://")) {
+        return null; // Don't persist private phone paths
+    }
+
+    // 2. If it's a base64 image (starts with data:image/ or is long base64 string)
+    if (trimmed.startsWith("data:image/") || (trimmed.length > 200 && !trimmed.startsWith("http") && !trimmed.startsWith("/"))) {
+        try {
+            const uploadDir = path.resolve(__dirname, "..", "public", "uploads", "veg_pos");
+            ensureDir(uploadDir);
+
+            let ext = ".jpg";
+            const match = trimmed.match(/^data:image\/(\w+);base64,/);
+            if (match && match[1]) {
+                const sub = match[1].toLowerCase();
+                ext = sub === "png" ? ".png" : sub === "webp" ? ".webp" : ".jpg";
+            }
+
+            const cleanBase64 = trimmed.includes(",") ? trimmed.split(",")[1] : trimmed;
+            const buffer = Buffer.from(cleanBase64, "base64");
+            const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
+            const targetPath = path.join(uploadDir, filename);
+
+            fs.writeFileSync(targetPath, buffer);
+            return `/uploads/veg_pos/${filename}`;
+        } catch (e) {
+            console.error(`[VEG_POS] Error saving base64 image:`, e.message);
+            // Return raw trimmed data URI so client can still render it
+            return trimmed;
+        }
+    }
+
+    // 3. Already a valid URL or relative path
+    return trimmed;
+}
+
 async function createProduct(data, userId = "system") {
     if (!data.name_en || data.price_per_kg === undefined) {
         throw new Error("Product English name and price per kg are required");
@@ -998,6 +1040,11 @@ async function createProduct(data, userId = "system") {
 
     const id = data.id || `veg_${Date.now()}`;
     const code = (data.code || id.slice(-6)).toUpperCase();
+
+    let finalImageUrl = saveBase64Image(data.image_url || data.image_base64, "veg");
+    if (!finalImageUrl) {
+        finalImageUrl = "/assets/images/veg/vegetable_default.jpg";
+    }
 
     const newProd = {
         id,
@@ -1014,7 +1061,7 @@ async function createProduct(data, userId = "system") {
         display_order: parseInt(data.display_order, 10) || 50,
         stock_qty: parseFloat(data.stock_qty || 100),
         min_stock_alert: parseFloat(data.min_stock_alert || 10),
-        image_url: data.image_url || "/assets/images/veg/vegetable_default.jpg",
+        image_url: finalImageUrl,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
     };
@@ -1049,12 +1096,21 @@ async function updateProduct(id, data, userId = "system") {
     if (idx === -1) throw new Error("Product not found");
 
     const prev = products[idx];
+    let finalImageUrl = prev.image_url;
+    if (data.image_url !== undefined || data.image_base64 !== undefined) {
+        const processed = saveBase64Image(data.image_url || data.image_base64, "veg");
+        if (processed) {
+            finalImageUrl = processed;
+        }
+    }
+
     const updated = {
         ...prev,
         ...data,
         price_per_kg: data.price_per_kg !== undefined ? parseFloat(data.price_per_kg) : prev.price_per_kg,
         stock_qty: data.stock_qty !== undefined ? parseFloat(data.stock_qty) : prev.stock_qty,
         min_stock_alert: data.min_stock_alert !== undefined ? parseFloat(data.min_stock_alert) : prev.min_stock_alert,
+        image_url: finalImageUrl,
         updated_at: new Date().toISOString()
     };
 
@@ -1085,7 +1141,7 @@ async function updateProduct(id, data, userId = "system") {
                     data.name_en, data.name_ta, data.category_id, data.price_per_kg,
                     data.unit, data.unit_type, data.is_available, data.is_active,
                     data.is_favorite, data.display_order, data.stock_qty,
-                    data.min_stock_alert, data.image_url, data.code, id
+                    data.min_stock_alert, finalImageUrl, data.code, id
                 ]
             );
         } catch (_) {}
@@ -1258,6 +1314,9 @@ async function createBill(billData, userOrDevice = {}) {
         amount_received: amountReceived,
         change_returned: changeReturned,
         upi_reference: billData.upi_reference || "",
+        customer_phone: billData.customer_phone || "",
+        customer_name: billData.customer_name || "",
+        invoice_status: billData.invoice_status || "completed",
         total_items: snapItems.length,
         total_weight_kg: totalWeightKg,
         items: snapItems,
@@ -1680,9 +1739,16 @@ async function getSettings() {
 
 async function updateSettings(newSettings, userId = "admin") {
     const current = readJsonFile("settings.json", DEFAULT_SETTINGS);
+    let upiQrImageUrl = newSettings.upi_qr_image_url !== undefined ? newSettings.upi_qr_image_url : current.upi_qr_image_url;
+    if (upiQrImageUrl) {
+        const processed = saveBase64Image(upiQrImageUrl, "qr");
+        if (processed) upiQrImageUrl = processed;
+    }
+
     const updated = {
         ...current,
         ...newSettings,
+        upi_qr_image_url: upiQrImageUrl,
         updated_at: new Date().toISOString()
     };
     writeJsonFile("settings.json", updated);

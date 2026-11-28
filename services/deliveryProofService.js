@@ -136,12 +136,32 @@ function saveProofImageToDisk(imageData, identifier = "delivery") {
 /**
  * Save delivery proof for a Product Order or Subscription Delivery and mark as completed
  */
-async function saveDeliveryProof({ orderId, subId, partnerId, imageBase64, file, remarks, latitude, longitude, markDelivered = true, cash_collected, cash_mismatch_reason }) {
+async function saveDeliveryProof(params) {
+    const orderId = params.orderId || params.order_id;
+    const subId = params.subId || params.sub_id;
+    const partnerId = params.partnerId || params.partner_id;
+    const imageBase64 = params.imageBase64 || params.image_base64 || params.proof_image;
+    const file = params.file;
+    const proofUrlInput = params.proof_url || params.proofUrl;
+    const remarks = params.remarks;
+    const latitude = params.latitude;
+    const longitude = params.longitude;
+    const markDelivered = params.markDelivered !== undefined ? params.markDelivered : (params.mark_delivered !== undefined ? params.mark_delivered : true);
+    const cash_collected = params.cash_collected !== undefined ? params.cash_collected : params.collected_amount;
+    const cash_mismatch_reason = params.cash_mismatch_reason || params.mismatch_reason || params.notes;
+
+    if (!orderId && !subId) {
+        throw new Error("Order ID or Subscription ID is required for delivery proof.");
+    }
+
     const isSub = Boolean(subId) || (orderId && orderId.toString().startsWith("SUB-"));
     const cleanId = isSub ? (subId || orderId.toString().replace("SUB-", "")).toString() : orderId.toString();
 
     const proofSource = file || imageBase64;
-    const proofUrl = saveProofImageToDisk(proofSource, cleanId);
+    let proofUrl = proofUrlInput || "";
+    if (proofSource) {
+        proofUrl = saveProofImageToDisk(proofSource, cleanId);
+    }
     if (!proofUrl) {
         throw new Error("Invalid photograph proof or image processing failed.");
     }
@@ -396,19 +416,29 @@ async function saveDeliveryProof({ orderId, subId, partnerId, imageBase64, file,
             } catch (_) {}
 
             // Module 6: Record COD Cash Collection if COD order
-            const isCod = (targetOrder.payment_method && targetOrder.payment_method.toLowerCase() === "cod") ||
-                          (targetOrder.payment_mode && targetOrder.payment_mode.toLowerCase() === "cod") ||
+            const isCod = (targetOrder.payment_method && targetOrder.payment_method.toLowerCase().includes("cod")) ||
+                          (targetOrder.payment_mode && targetOrder.payment_mode.toLowerCase().includes("cod")) ||
+                          String(targetOrder.payment_method || "").toLowerCase().includes("cash on delivery") ||
                           targetOrder.is_cod === true;
             if (isCod) {
                 try {
                     const { recordCodCashCollected } = require("./financialService");
+                    const orderAmt = Number(targetOrder.total_amount || targetOrder.total || targetOrder.total_price || targetOrder.totalPrice || 0);
+                    const finalCollected = cash_collected !== undefined ? Number(cash_collected) : orderAmt;
+                    const finalOrderNumber = targetOrder.order_number || targetOrder.orderNumber || cleanId;
+                    const finalMismatchReason = cash_mismatch_reason || remarks || "";
+
                     await recordCodCashCollected({
                         order_id: cleanId,
+                        order_number: finalOrderNumber,
                         partner_id: actualPartnerId,
-                        expected_amount: Number(targetOrder.total_amount || targetOrder.total || 0),
-                        collected_amount: cash_collected !== undefined ? Number(cash_collected) : Number(targetOrder.total_amount || targetOrder.total || 0),
-                        proof_url: proofUrl,
-                        notes: cash_mismatch_reason || remarks || "Collected upon delivery"
+                        expected_amount: orderAmt,
+                        cash_collected: finalCollected,
+                        collected_amount: finalCollected,
+                        mismatch_reason: finalMismatchReason,
+                        notes: finalMismatchReason,
+                        proof_image: proofUrl,
+                        proof_url: proofUrl
                     });
                 } catch (codErr) {
                     console.error(`[COD COLLECTION ERROR] Order #${cleanId}:`, codErr.message);

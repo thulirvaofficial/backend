@@ -2,419 +2,101 @@
   "1": {
     "product_id": 1,
     "highlights": [
-      "100% Raw Single-Origin Desi A2 Cow Milk",
-      "Zero preservatives, hormones, or chemical additives",
-      "Direct morning cold-chain delivery before 7:00 AM",
-      "Hygienic sterilized glass bottle packaging"
+      "Fresh cow milk",
+      "Everyday milk",
+      "Naturally creamy taste",
+      "Suitable for tea and coffee",
+      "Suitable for daily cooking",
+      "Available in 500 ml and 1 litre variants",
+      "Fresh supply"
     ],
     "ingredients": [
-      "100% Pure Farm-Fresh Desi Cow Milk"
+      "Pure Fresh Cow Milk"
     ],
     "nutritional_info": {
       "serving_size": "100ml",
       "energy": "62 kcal",
-      "protein": "3.4g",
+      "protein": "3.2g",
       "fat": "3.8g",
-      "carbohydrates": "4.8g",
-      "calcium": "124mg",
-      "added_sugar": "0g"
+      "carbohydrates": "4.7g",
+      "calcium": "120mg"
     },
-    "storage_instructions": "Store strictly under refrigeration between 2°C and 4°C. Consume within 48 hours of delivery.",
-    "usage_instructions": "Gentle boiling recommended. Ideal for authentic filter coffee, tea, homemade curd, and infant nutrition.",
+    "storage_instructions": "Keep chilled between 2°C and 4°C. Boil gently before consumption.",
+    "usage_instructions": "Boil gently before use. Suitable for daily consumption, tea, coffee, and cooking.",
     "refund_policy": {
       "is_refundable": true,
       "window_hours": 4,
-      "type": "Instant Replacement or Full Wallet Refund",
-      "condition": "Eligible if milk seal is broken, leaked, or sours upon initial delivery boil test.",
-      "return_required": false
+      "type": "Replacement or Refund",
+      "return_required": false,
+      "condition": "Spoilage or quality issue reported within 4 hours"
     },
     "shelf_life": "48 Hours Chilled",
-    "certification": "FSSAI Certified • Verified A2 Beta-Casein"
+    "certification": "FSSAI Certified"
   },
   "2": {
     "product_id": 2,
     "highlights": [
-      "1 Litre Family Glass Bottle chilled farm milk",
-      "Ethically milked from free-grazing native Indian cows",
-      "Delivered within 3 hours of morning milking",
-      "100% natural cream retention without homogenization"
+      "Fresh cow milk",
+      "Everyday milk",
+      "Naturally creamy taste",
+      "Suitable for tea and coffee",
+      "Suitable for daily cooking",
+      "Available in 500 ml and 1 litre variants",
+      "Fresh supply"
     ],
     "ingredients": [
-      "100% Pure Unadulterated Desi Cow Milk"
+      "Pure Fresh Cow Milk"
     ],
     "nutritional_info": {
       "serving_size": "100ml",
-      "energy": "64 kcal",
-      "protein": "3.5g",
-      "fat": "4.0g",
-      "carbohydrates": "4.8g",
-      "calcium": "126mg",
-      "added_sugar": "0g"
+      "energy": "62 kcal",
+      "protein": "3.2g",
+      "fat": "3.8g",
+      "carbohydrates": "4.7g",
+      "calcium": "120mg"
     },
-    "storage_instructions": "Keep chilled in refrigerator. Do not leave exposed to ambient room temperature.",
-    "usage_instructions": "Boil gently on medium flame. Great for whole family daily consumption, golden haldi doodh, and paneer.",
+    "storage_instructions": "Keep chilled between 2°C and 4°C. Boil gently before consumption.",
+    "usage_instructions": "Boil gently before use. Suitable for daily consumption, tea, coffee, and cooking.",
     "refund_policy": {
       "is_refundable": true,
       "window_hours": 4,
-      "type": "Instant Replacement or Full Wallet Refund",
-      "condition": "Bottle breakage during transit, broken seal, or curdling during first boil.",
-      "return_required": false
+      "type": "Replacement or Refund",
+      "return_required": false,
+      "condition": "Spoilage or quality issue reported within 4 hours"
     },
     "shelf_life": "48 Hours Chilled",
-    "certification": "FSSAI Certified • Cold Chain Monitored"
+    "certification": "FSSAI Certified"
   },
   "3": {
     "product_id": 3,
     "highlights": [
-      "Handmade Vedic Bilona method from cultured A2 curd",
-      "Granular golden texture and rich nutty aroma",
-      "Rich in fat-soluble vitamins A, D, E, and K2",
-      "Free from additives, colors, palm oil, or preservatives"
+      "Cow milk-derived ghee",
+      "Rich aroma",
+      "Golden colour",
+      "Traditional taste",
+      "Suitable for cooking",
+      "Suitable for traditional recipes"
     ],
     "ingredients": [
-      "100% Clarified Butter Fat from Desi Cow Milk Curd"
+      "Pure Clarified Butter (Cow Milk Ghee)"
     ],
     "nutritional_info": {
       "serving_size": "10g (1 tbsp)",
       "energy": "90 kcal",
       "protein": "0g",
       "fat": "10g",
-      "carbohydrates": "0g",
-      "cholesterol": "24mg",
-      "added_sugar": "0g"
-    },
-    "storage_instructions": "Store in a cool, dry place away from direct sunlight. Do not refrigerate.",
-    "usage_instructions": "Top over hot steaming rice, dosas, parathas, or enjoy 1 spoonful daily on an empty stomach for gut health.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 24,
-      "type": "Free Replacement",
-      "condition": "Damaged glass jar or broken tamper-evident neck seal upon delivery.",
-      "return_required": true
-    },
-    "shelf_life": "9 Months at Room Temperature",
-    "certification": "FSSAI Certified • Lab Tested Pure"
-  },
-  "4": {
-    "product_id": 4,
-    "highlights": [
-      "Crafted daily using fresh morning whole cow milk",
-      "Natural lemon-curdled, free of citric chemical acids",
-      "20% pure protein per serving for fitness & wellness",
-      "Soft texture that absorbs marinades and gravies effortlessly"
-    ],
-    "ingredients": [
-      "Pure Cow Milk",
-      "Natural Lemon Extract Starter"
-    ],
-    "nutritional_info": {
-      "serving_size": "100g",
-      "energy": "289 kcal",
-      "protein": "18.5g",
-      "fat": "22.0g",
-      "carbohydrates": "3.5g",
-      "calcium": "480mg",
-      "added_sugar": "0g"
-    },
-    "storage_instructions": "Submerge block in a bowl of fresh clean water inside the refrigerator. Change water daily.",
-    "usage_instructions": "Cut into cubes for palak paneer, tikka skewers, or shallow-fry gently with ghee and rock salt.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 6,
-      "type": "Instant Refund or Replacement",
-      "condition": "Sour smell or discoloration observed immediately upon unpacking.",
-      "return_required": false
-    },
-    "shelf_life": "4 Days Refrigerated",
-    "certification": "FSSAI Certified • Daily Batch Tested"
-  },
-  "5": {
-    "product_id": 5,
-    "highlights": [
-      "Probiotic natural set curd with live gut-friendly cultures",
-      "Natural thick consistency without starch or gelatin",
-      "Aids digestion, boosts immunity, and cools the body"
-    ],
-    "ingredients": [
-      "100% Pure Cow Milk",
-      "Active Lactic Starter Culture"
-    ],
-    "nutritional_info": {
-      "serving_size": "100g",
-      "energy": "65 kcal",
-      "protein": "3.8g",
-      "fat": "4.0g",
-      "carbohydrates": "4.5g",
-      "calcium": "145mg",
-      "added_sugar": "0g"
-    },
-    "storage_instructions": "Keep refrigerated at 2°C - 5°C. Consume within 72 hours.",
-    "usage_instructions": "Enjoy fresh with meals, churn into cooling buttermilk (chaas), or use for raitas.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 6,
-      "type": "Instant Replacement",
-      "condition": "Container damage or leakage upon arrival.",
-      "return_required": false
-    },
-    "shelf_life": "4 Days Refrigerated",
-    "certification": "FSSAI Certified"
-  },
-  "6": {
-    "product_id": 6,
-    "highlights": [
-      "Wood-pressed in artisanal Vaagai tree chekku",
-      "Cold extraction below 40°C protects natural nutrients",
-      "Unrefined, unbleached, and naturally sediment-filtered"
-    ],
-    "ingredients": [
-      "100% Native Sun-Dried Groundnuts"
-    ],
-    "nutritional_info": {
-      "serving_size": "15ml",
-      "energy": "120 kcal",
-      "protein": "0g",
-      "fat": "14g",
-      "carbohydrates": "0g",
-      "monounsaturated_fat": "7g"
-    },
-    "storage_instructions": "Store in a cool, dry place in an opaque container away from sunlight.",
-    "usage_instructions": "Ideal for sautéing, deep frying, South Indian curries, and tadkas.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 48,
-      "type": "Full Replacement",
-      "condition": "Bottle leakage or seal damage.",
-      "return_required": true
-    },
-    "shelf_life": "6 Months",
-    "certification": "FSSAI Certified • 100% Cold Pressed"
-  },
-  "7": {
-    "product_id": 7,
-    "highlights": [
-      "Artisanal wood-pressed black sesame oil with palm jaggery",
-      "Rich golden hue with traditional aromatic richness",
-      "Rich in natural antioxidants sesamol and sesamolin"
-    ],
-    "ingredients": [
-      "Black Sesame Seeds",
-      "Pure Organic Palm Jaggery"
-    ],
-    "nutritional_info": {
-      "serving_size": "15ml",
-      "energy": "120 kcal",
-      "protein": "0g",
-      "fat": "14g",
       "carbohydrates": "0g"
     },
-    "storage_instructions": "Store at ambient room temperature in a dry pantry.",
-    "usage_instructions": "Perfect for traditional dosas, idli podi mixing, sambar tempering, and oil pulling.",
+    "storage_instructions": "Store in a cool, dry place away from direct sunlight. Do not refrigerate.",
+    "usage_instructions": "Suitable for everyday cooking and traditional recipes.",
     "refund_policy": {
       "is_refundable": true,
       "window_hours": 48,
-      "type": "Full Replacement",
-      "condition": "Seal defect or container damage during transit.",
-      "return_required": true
+      "type": "Replacement or Refund",
+      "return_required": true,
+      "condition": "Damaged container or leakage reported within 48 hours"
     },
-    "shelf_life": "6 Months",
+    "shelf_life": "12 Months at Room Temperature",
     "certification": "FSSAI Certified"
-  },
-  "8": {
-    "product_id": 8,
-    "highlights": [
-      "Single-origin pure Salem agricultural farm turmeric",
-      "High natural curcumin percentage (>3.5%)",
-      "Stone ground without lead chromate or artificial yellow color"
-    ],
-    "ingredients": [
-      "100% Pure Sun-Dried Salem Turmeric Fingers"
-    ],
-    "nutritional_info": {
-      "serving_size": "5g",
-      "energy": "17 kcal",
-      "protein": "0.4g",
-      "carbohydrates": "3.2g",
-      "curcumin": "3.8%"
-    },
-    "storage_instructions": "Keep in an airtight jar away from moisture and direct light.",
-    "usage_instructions": "Use in daily cooking, golden milk, marinades, or traditional skincare masks.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 72,
-      "type": "Replacement",
-      "condition": "Pouch puncture or moisture ingress upon delivery.",
-      "return_required": false
-    },
-    "shelf_life": "12 Months",
-    "certification": "FSSAI Certified • Adulterant Free"
-  },
-  "9": {
-    "product_id": 9,
-    "highlights": [
-      "Laid by native free-range country hens roaming green pastures",
-      "Naturally rich in protein, lutein, and omega-3 fatty acids",
-      "Zero antibiotics, hormones, or commercial cage feed"
-    ],
-    "ingredients": [
-      "100% Natural Free-Range Country Hen Eggs"
-    ],
-    "nutritional_info": {
-      "serving_size": "1 Egg (50g)",
-      "energy": "74 kcal",
-      "protein": "6.3g",
-      "fat": "5.0g",
-      "carbohydrates": "0.4g"
-    },
-    "storage_instructions": "Refrigerate pointed end down between 4°C and 8°C.",
-    "usage_instructions": "Boiled, poached, half-boiled, or in fluffy omelettes.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 12,
-      "type": "Wallet Refund or Replacement",
-      "condition": "Cracked egg shell upon delivery.",
-      "return_required": false
-    },
-    "shelf_life": "21 Days Refrigerated",
-    "certification": "Farm Fresh • Free Range Inspected"
-  },
-  "10": {
-    "product_id": 10,
-    "highlights": [
-      "Raw unpasteurized multifloral honey from Eastern Ghats",
-      "Contains natural bee pollen, propolis, and live enzymes",
-      "Zero corn syrup, jaggery syrup, or artificial sweetness"
-    ],
-    "ingredients": [
-      "100% Pure Raw Wildflower Forest Honey"
-    ],
-    "nutritional_info": {
-      "serving_size": "20g (1 tbsp)",
-      "energy": "64 kcal",
-      "protein": "0.1g",
-      "fat": "0g",
-      "carbohydrates": "17g"
-    },
-    "storage_instructions": "Store at room temperature. Natural crystallization is proof of purity.",
-    "usage_instructions": "Drizzle over pancakes, mix in warm water with lemon, or consume raw.",
-    "refund_policy": {
-      "is_refundable": true,
-      "window_hours": 48,
-      "type": "Full Replacement",
-      "condition": "Bottle leakage or seal damage.",
-      "return_required": true
-    },
-    "shelf_life": "18 Months",
-    "certification": "FSSAI Certified • 100% Raw Forest Harvest"
-  },
-  "11": {
-    "product_id": 11,
-    "short_description": "Pure A2 Gir Cow raw whole milk fresh from pasture.",
-    "feature_badges": [
-      {
-        "icon": "🌿",
-        "text": "100% Raw A2 Vedic",
-        "enabled": true
-      },
-      {
-        "icon": "🛡️",
-        "text": "Preservative Free",
-        "enabled": false
-      },
-      {
-        "icon": "🐄",
-        "text": "Free Grazing Gir Cows",
-        "enabled": true
-      },
-      {
-        "icon": "❄️",
-        "text": "Chilled within 15 mins",
-        "enabled": true
-      },
-      {
-        "icon": "🥛",
-        "text": "Naturally Sweet Taste",
-        "enabled": true
-      }
-    ],
-    "highlights": [
-      {
-        "icon": "✓",
-        "text": "Natural golden cream layer with high Beta-Casein A2 protein"
-      },
-      {
-        "icon": "✓",
-        "text": "Zero adulteration, certified antibiotic & chemical free"
-      },
-      {
-        "icon": "✓",
-        "text": "Doorstep morning chilled delivery in glass packaging"
-      }
-    ],
-    "ingredients": [
-      {
-        "name": "Pure Raw Whole A2 Desi Cow Milk",
-        "note": "100% natural single origin"
-      }
-    ],
-    "storage_instructions": "Keep chilled between 2°C and 4°C. Consume within 48 hours.",
-    "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
-    "seo_title": "Pure A2 Vedic Desi Gir Cow Milk | THULIRVA Farms",
-    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram."
-  },
-  "12": {
-    "product_id": 12,
-    "short_description": "Pure A2 Gir Cow raw whole milk fresh from pasture.",
-    "feature_badges": [
-      {
-        "icon": "🌿",
-        "text": "100% Raw A2 Vedic",
-        "enabled": true
-      },
-      {
-        "icon": "🛡️",
-        "text": "Preservative Free",
-        "enabled": false
-      },
-      {
-        "icon": "🐄",
-        "text": "Free Grazing Gir Cows",
-        "enabled": true
-      },
-      {
-        "icon": "❄️",
-        "text": "Chilled within 15 mins",
-        "enabled": true
-      },
-      {
-        "icon": "🥛",
-        "text": "Naturally Sweet Taste",
-        "enabled": true
-      }
-    ],
-    "highlights": [
-      {
-        "icon": "✓",
-        "text": "Natural golden cream layer with high Beta-Casein A2 protein"
-      },
-      {
-        "icon": "✓",
-        "text": "Zero adulteration, certified antibiotic & chemical free"
-      },
-      {
-        "icon": "✓",
-        "text": "Doorstep morning chilled delivery in glass packaging"
-      }
-    ],
-    "ingredients": [
-      {
-        "name": "Pure Raw Whole A2 Desi Cow Milk",
-        "note": "100% natural single origin"
-      }
-    ],
-    "storage_instructions": "Keep chilled between 2°C and 4°C. Consume within 48 hours.",
-    "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
-    "seo_title": "Pure A2 Vedic Desi Gir Cow Milk | THULIRVA Farms",
-    "seo_description": "Order farm fresh pure raw A2 Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram."
   }
 }

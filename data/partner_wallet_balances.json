@@ -7,5 +7,14 @@
     "reserved_withdrawal_paise": 0,
     "pending_settlement_paise": 0,
     "updated_at": "2026-11-19T10:03:06.423Z"
+  },
+  {
+    "partner_id": "partner_test_cod",
+    "lifetime_earned_paise": 4000,
+    "total_settled_paise": 0,
+    "available_payable_paise": 4000,
+    "reserved_withdrawal_paise": 0,
+    "pending_settlement_paise": 0,
+    "updated_at": "2026-11-28T06:51:37.541Z"
   }
 ]

@@ -14,7 +14,8 @@
     "display_order": 1,
     "stock_qty": 150,
     "min_stock_alert": 20,
-    "image_url": "/assets/images/veg/tomato.jpg"
+    "image_url": "/assets/images/veg/tomato.jpg",
+    "updated_at": "2026-11-28T09:45:34.519Z"
   },
   {
     "id": "veg_oni_01",
@@ -31,7 +32,8 @@
     "display_order": 2,
     "stock_qty": 200,
     "min_stock_alert": 30,
-    "image_url": "/assets/images/veg/onion.jpg"
+    "image_url": "/assets/images/veg/onion.jpg",
+    "updated_at": "2026-11-28T09:45:34.524Z"
   },
   {
     "id": "veg_oni_02",
@@ -63,9 +65,10 @@
     "is_active": true,
     "is_favorite": true,
     "display_order": 4,
-    "stock_qty": 180,
+    "stock_qty": 178,
     "min_stock_alert": 25,
-    "image_url": "/assets/images/veg/potato.jpg"
+    "image_url": "/assets/images/veg/potato.jpg",
+    "updated_at": "2026-11-28T09:45:34.537Z"
   },
   {
     "id": "veg_car_01",
