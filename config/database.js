@@ -118,6 +118,8 @@ async function initializeDatabase() {
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS certification VARCHAR(150)",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS seo_title VARCHAR(255)",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS seo_description TEXT",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS veg_pos_id VARCHAR(100)",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS low_stock_threshold INTEGER DEFAULT 10",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
         ];
         for (const sql of productCols) {
@@ -278,6 +280,8 @@ async function initializeDatabase() {
                 is_archived = COALESCE(is_archived, false)
             WHERE quantity_config IS NULL OR delivery_slot_config IS NULL;
         `).catch(() => { });
+
+        // Note: Authoritative subscription plans synchronization runs in syncAuthoritativeData() at startup.
 
         // Note: Authoritative subscription plans synchronization runs in syncAuthoritativeData() at startup.
 
@@ -1475,82 +1479,25 @@ async function syncAuthoritativeData(customPool = pool) {
             await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
         }
 
-        // 2. Sync Products from products.json & product_content.json
+        // 2. Ensure Protected Products (Milk id=1,2; Ghee id=3; Paneer id=4) exist intact
         const prodFile = path.resolve(__dirname, "..", "data", "products.json");
-        const contFile = path.resolve(__dirname, "..", "data", "product_content.json");
-        let contentMap = {};
-        if (fs.existsSync(contFile)) {
-            try { contentMap = JSON.parse(fs.readFileSync(contFile, "utf-8")); } catch (_) {}
-        }
         if (fs.existsSync(prodFile)) {
             const rawProds = fs.readFileSync(prodFile, "utf-8");
             const prods = JSON.parse(rawProds);
-            for (const p of prods) {
+            const protectedIds = new Set([1, 2, 3, 4]);
+            for (const p of prods.filter(item => protectedIds.has(Number(item.id)))) {
                 try {
-                    const c = contentMap[p.id.toString()] || contentMap[p.id] || {};
-                    const shortDesc = p.short_description || c.short_description || "";
-                    const badges = JSON.stringify(p.feature_badges || c.feature_badges || []);
-                    const highlights = JSON.stringify(p.highlights || c.highlights || []);
-                    const ingredients = JSON.stringify(p.ingredients || c.ingredients || []);
-                    const storage = p.storage_instructions || c.storage_instructions || "";
-                    const usage = p.usage_instructions || c.usage_instructions || "";
-                    const seoTitle = p.seo_title || c.seo_title || "";
-                    const seoDesc = p.seo_description || c.seo_description || "";
-
                     await customPool.query(`
-                        INSERT INTO products (
-                            id, name, description, category_id, price, compare_price, sku, stock,
-                            weight, image, badge, status, short_description, feature_badges,
-                            highlights, ingredients, storage_instructions, usage_instructions,
-                            seo_title, seo_description, updated_at
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb, $17, $18, $19, $20, CURRENT_TIMESTAMP)
-                        ON CONFLICT (id) DO UPDATE SET
-                            name = EXCLUDED.name,
-                            description = EXCLUDED.description,
-                            category_id = EXCLUDED.category_id,
-                            price = EXCLUDED.price,
-                            compare_price = EXCLUDED.compare_price,
-                            sku = EXCLUDED.sku,
-                            stock = EXCLUDED.stock,
-                            weight = EXCLUDED.weight,
-                            image = EXCLUDED.image,
-                            badge = EXCLUDED.badge,
-                            status = EXCLUDED.status,
-                            short_description = COALESCE(EXCLUDED.short_description, products.short_description),
-                            feature_badges = COALESCE(EXCLUDED.feature_badges, products.feature_badges),
-                            highlights = COALESCE(EXCLUDED.highlights, products.highlights),
-                            ingredients = COALESCE(EXCLUDED.ingredients, products.ingredients),
-                            storage_instructions = COALESCE(EXCLUDED.storage_instructions, products.storage_instructions),
-                            usage_instructions = COALESCE(EXCLUDED.usage_instructions, products.usage_instructions),
-                            seo_title = COALESCE(EXCLUDED.seo_title, products.seo_title),
-                            seo_description = COALESCE(EXCLUDED.seo_description, products.seo_description),
-                            updated_at = CURRENT_TIMESTAMP
+                        INSERT INTO products (id, name, description, category_id, price, compare_price, sku, stock, weight, image, badge, status)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active')
+                        ON CONFLICT (id) DO NOTHING
                     `, [
-                        p.id,
-                        p.name,
-                        p.description || "",
-                        p.category_id,
-                        p.price,
-                        p.compare_price || null,
-                        p.sku || `SKU-${p.id}`,
-                        p.stock !== undefined ? p.stock : 100,
-                        p.weight || "1 Unit",
-                        p.image || null,
-                        p.badge || null,
-                        p.status || "active",
-                        shortDesc,
-                        badges,
-                        highlights,
-                        ingredients,
-                        storage,
-                        usage,
-                        seoTitle,
-                        seoDesc
+                        p.id, p.name, p.description || "", p.category_id, p.price,
+                        p.compare_price || null, p.sku || `SKU-${p.id}`, p.stock !== undefined ? p.stock : 100,
+                        p.weight || "1 Unit", p.image || null, p.badge || null
                     ]);
                     stats.products++;
-                } catch (prodErr) {
-                    console.warn(`[SYNC PRODUCT WARN] ${p.name} (id ${p.id}):`, prodErr.message);
-                }
+                } catch (_) {}
             }
             await customPool.query("SELECT setval('products_id_seq', (SELECT GREATEST(MAX(id), 1) FROM products))").catch(() => {});
         }
@@ -1625,7 +1572,18 @@ async function syncAuthoritativeData(customPool = pool) {
             await customPool.query("SELECT setval('subscription_plans_id_seq', (SELECT GREATEST(MAX(id), 1) FROM subscription_plans))").catch(() => {});
         }
 
-        console.log(`[+] Authoritative Data Sync complete: ${stats.categories} categories, ${stats.products} products, ${stats.plans} plans.`);
+        // 4. Sync Billing App (Veg POS) available vegetables -> Website & Customer App catalog
+        try {
+            const vegPosService = require("../services/vegPosService");
+            if (vegPosService && typeof vegPosService.syncVegPosToCatalog === "function") {
+                const vegStats = await vegPosService.syncVegPosToCatalog();
+                stats.veg_sync = vegStats;
+            }
+        } catch (vegSyncErr) {
+            console.warn("[SYNC VEG POS WARN]:", vegSyncErr.message);
+        }
+
+        console.log(`[+] Authoritative Data Sync complete: ${stats.categories} categories, ${stats.products} protected products, ${stats.plans} plans.`);
     } catch (syncErr) {
         console.error("[AUTHORITATIVE DATA SYNC ERROR]:", syncErr.message);
     }

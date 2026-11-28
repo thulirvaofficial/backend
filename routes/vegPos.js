@@ -1,10 +1,73 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const multer = require("multer");
 const vegPosService = require("../services/vegPosService");
-const { uploadProductImage } = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
+
+const VEG_POS_UPLOADS_DIR = path.resolve(__dirname, "..", "public", "uploads", "veg_pos");
+if (!fs.existsSync(VEG_POS_UPLOADS_DIR)) {
+    try { fs.mkdirSync(VEG_POS_UPLOADS_DIR, { recursive: true }); } catch (_) {}
+}
+
+const vegPosStorage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        if (!fs.existsSync(VEG_POS_UPLOADS_DIR)) {
+            try { fs.mkdirSync(VEG_POS_UPLOADS_DIR, { recursive: true }); } catch (_) {}
+        }
+        cb(null, VEG_POS_UPLOADS_DIR);
+    },
+    filename: (req, file, cb) => {
+        let ext = path.extname(file.originalname || "").toLowerCase();
+        if (![".jpg", ".jpeg", ".png", ".webp"].includes(ext)) {
+            const mime = (file.mimetype || "").toLowerCase();
+            ext = mime.includes("png") ? ".png" : mime.includes("webp") ? ".webp" : ".jpg";
+        }
+        const isQr = req.body?.image_type === "qr" || req.query?.type === "qr";
+        const prefix = isQr ? "qr" : "veg";
+        cb(null, `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`);
+    }
+});
+
+const uploadVegPosMulter = multer({
+    storage: vegPosStorage,
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const ext = path.extname(file.originalname || "").toLowerCase().replace(".", "");
+        const mime = (file.mimetype || "").toLowerCase();
+        if (/^(jpeg|jpg|png|webp)$/.test(ext) || mime.startsWith("image/")) {
+            cb(null, true);
+        } else {
+            cb(new Error("Invalid image format. Only JPG, JPEG, PNG, and WEBP files are allowed."));
+        }
+    }
+});
+
+const uploadVegPosImage = (req, res, next) => {
+    const ct = (req.headers["content-type"] || "").toLowerCase();
+    if (!ct.includes("multipart/form-data")) {
+        return next();
+    }
+    const handler = uploadVegPosMulter.fields([
+        { name: "image", maxCount: 1 },
+        { name: "qr_image", maxCount: 1 },
+        { name: "file", maxCount: 1 },
+        { name: "photo", maxCount: 1 }
+    ]);
+    handler(req, res, (err) => {
+        if (err) {
+            if (err.code === "LIMIT_FILE_SIZE") {
+                return res.status(400).json({ success: false, message: "Image exceeds 5 MB size limit." });
+            }
+            return res.status(400).json({ success: false, message: err.message || "Multipart image upload failed." });
+        }
+        if (req.files) {
+            req.file = req.files["image"]?.[0] || req.files["qr_image"]?.[0] || req.files["file"]?.[0] || req.files["photo"]?.[0];
+        }
+        next();
+    });
+};
 
 /**
  * Vegetable POS Admin Authorization Middleware
@@ -148,6 +211,45 @@ router.post("/bills/:id/cancel", async (req, res) => {
     }
 });
 
+// 7.1 Delete Bill (handles paid/synced bills safely with audit trail)
+router.delete("/bills/:id", async (req, res) => {
+    try {
+        const pin = req.headers["x-admin-pin"] || req.body?.pin || req.query?.pin;
+        if (pin) {
+            const isPinValid = await vegPosService.verifyAdminPin(pin);
+            if (!isPinValid) {
+                return res.status(403).json({ success: false, message: "Invalid administrator PIN" });
+            }
+        }
+        const reason = req.body?.reason || req.query?.reason || "Deleted from Billing App";
+        const userId = req.body?.user_id || "admin";
+        const result = await vegPosService.deleteBill(req.params.id, userId, reason);
+        return res.json({ success: true, ...result });
+    } catch (err) {
+        const status = err.message === "Bill not found" ? 404 : 400;
+        return res.status(status).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/bills/:id/delete", async (req, res) => {
+    try {
+        const pin = req.headers["x-admin-pin"] || req.body?.pin;
+        if (pin) {
+            const isPinValid = await vegPosService.verifyAdminPin(pin);
+            if (!isPinValid) {
+                return res.status(403).json({ success: false, message: "Invalid administrator PIN" });
+            }
+        }
+        const reason = req.body?.reason || "Deleted from Billing App";
+        const userId = req.body?.user_id || "admin";
+        const result = await vegPosService.deleteBill(req.params.id, userId, reason);
+        return res.json({ success: true, ...result });
+    } catch (err) {
+        const status = err.message === "Bill not found" ? 404 : 400;
+        return res.status(status).json({ success: false, message: err.message });
+    }
+});
+
 // 8. Offline Bills Batch Synchronization
 router.post("/sync", async (req, res) => {
     try {
@@ -258,50 +360,69 @@ router.delete("/admin/products/:id", authenticateVegAdmin, async (req, res) => {
     }
 });
 
-// 14.1 Admin Vegetable Image Upload (Supports Multipart and Base64)
-router.post("/admin/upload-image", authenticateVegAdmin, uploadProductImage, async (req, res) => {
+// 14.1 Admin Vegetable / QR Image Upload (Supports Multipart and Base64)
+router.post("/admin/upload-image", authenticateVegAdmin, uploadVegPosImage, async (req, res) => {
     try {
-        const uploadDir = path.resolve(__dirname, "..", "public", "uploads", "veg_pos");
-        if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
+        if (!fs.existsSync(VEG_POS_UPLOADS_DIR)) {
+            fs.mkdirSync(VEG_POS_UPLOADS_DIR, { recursive: true, mode: 0o775 });
         }
 
-        // Case 1: Uploaded via multipart file
+        // Case 1: Uploaded via multipart/form-data (already saved into VEG_POS_UPLOADS_DIR by multer)
         if (req.file) {
-            const ext = path.extname(req.file.originalname).toLowerCase() || ".jpg";
-            const cleanExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".jpg";
-            const isQr = req.body?.image_type === "qr" || req.query?.type === "qr";
-            const prefix = isQr ? "qr" : "veg";
-            const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
-            const targetPath = path.join(uploadDir, filename);
-
-            if (fs.existsSync(req.file.path)) {
-                fs.copyFileSync(req.file.path, targetPath);
-            }
+            try { fs.chmodSync(req.file.path, 0o664); } catch (_) {}
+            const filename = req.file.filename;
             const imageUrl = `/uploads/veg_pos/${filename}`;
-            return res.json({ success: true, image_url: imageUrl, filename });
+            return res.json({
+                success: true,
+                message: "Image uploaded successfully",
+                image_url: imageUrl,
+                url: imageUrl,
+                filename
+            });
         }
 
         // Case 2: Uploaded via base64 JSON payload
-        const { image_base64, image_name, image_type } = req.body;
-        if (!image_base64) {
+        const { image_base64, image_name, image_type } = req.body || {};
+        if (!image_base64 || typeof image_base64 !== "string") {
             return res.status(400).json({ success: false, message: "No image payload provided (multipart file or image_base64 required)" });
         }
 
-        const ext = (image_name && path.extname(image_name)) || ".jpg";
-        const cleanExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext.toLowerCase()) ? ext.toLowerCase() : ".jpg";
+        let ext = (image_name && path.extname(image_name).toLowerCase()) || "";
+        const mimeMatch = image_base64.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,/);
+        if (![".jpg", ".jpeg", ".png", ".webp"].includes(ext)) {
+            const sub = (mimeMatch && mimeMatch[1] || "").toLowerCase();
+            ext = sub.includes("png") ? ".png" : sub.includes("webp") ? ".webp" : ".jpg";
+        }
         const isQr = image_type === "qr" || req.query?.type === "qr";
         const prefix = isQr ? "qr" : "veg";
-        const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${cleanExt}`;
-        const filePath = path.join(uploadDir, filename);
+        const filename = `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
+        const filePath = path.join(VEG_POS_UPLOADS_DIR, filename);
 
-        // Strip data:image/...;base64, prefix if present
-        const base64Data = image_base64.replace(/^data:image\/\w+;base64,/, "");
+        const base64Data = image_base64.includes(",") ? image_base64.split(",")[1] : image_base64;
         const buffer = Buffer.from(base64Data, "base64");
-        fs.writeFileSync(filePath, buffer);
+        if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+            return res.status(400).json({ success: false, message: "Invalid image size (must be > 0 bytes and <= 5 MB)" });
+        }
+        fs.writeFileSync(filePath, buffer, { mode: 0o664 });
 
         const imageUrl = `/uploads/veg_pos/${filename}`;
-        return res.json({ success: true, image_url: imageUrl, filename });
+        return res.json({
+            success: true,
+            message: "Image uploaded successfully",
+            image_url: imageUrl,
+            url: imageUrl,
+            filename
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 14.1.b Manual Trigger to Sync Veg POS Catalog to Website & Customer App
+router.post("/admin/sync-to-catalog", authenticateVegAdmin, async (req, res) => {
+    try {
+        const stats = await vegPosService.syncVegPosToCatalog();
+        return res.json({ success: true, message: "Vegetable catalogue synchronized to Website & Customer App", stats });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }

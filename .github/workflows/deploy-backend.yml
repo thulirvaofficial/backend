@@ -38,7 +38,7 @@ jobs:
             npm install --omit=dev
 
             # Ensure upload directories and permissions exist
-            mkdir -p public/uploads/profiles public/uploads/partners public/uploads/delivery_proofs public/uploads/attendance public/uploads/announcements public/uploads/apks
+            mkdir -p public/uploads/profiles public/uploads/partners public/uploads/delivery_proofs public/uploads/attendance public/uploads/announcements public/uploads/apks public/uploads/veg_pos
             chmod -R 775 public/uploads 2>/dev/null || true
 
             # Configure Nginx client_max_body_size 150M to allow APK uploads

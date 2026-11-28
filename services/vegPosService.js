@@ -1087,20 +1087,38 @@ async function createProduct(data, userId = "system") {
     writeJsonFile("products.json", products);
 
     await recordAuditLog("create", "product", id, userId, null, newProd);
+    syncVegPosToCatalog().catch(() => {});
     return newProd;
 }
 
 async function updateProduct(id, data, userId = "system") {
     const products = readJsonFile("products.json", DEFAULT_PRODUCTS);
-    const idx = products.findIndex(p => p.id === id);
-    if (idx === -1) throw new Error("Product not found");
+    let idx = products.findIndex(p => p.id === id);
+    let prev = idx !== -1 ? products[idx] : null;
 
-    const prev = products[idx];
+    if (!prev && isDbOnline()) {
+        try {
+            const dbRes = await pool.query("SELECT * FROM veg_pos_products WHERE id = $1", [id]);
+            if (dbRes.rows.length > 0) {
+                prev = {
+                    ...dbRes.rows[0],
+                    price_per_kg: parseFloat(dbRes.rows[0].price_per_kg),
+                    stock_qty: parseFloat(dbRes.rows[0].stock_qty || 0),
+                    min_stock_alert: parseFloat(dbRes.rows[0].min_stock_alert || 5)
+                };
+            }
+        } catch (_) {}
+    }
+
+    if (!prev) throw new Error("Product not found");
+
     let finalImageUrl = prev.image_url;
     if (data.image_url !== undefined || data.image_base64 !== undefined) {
         const processed = saveBase64Image(data.image_url || data.image_base64, "veg");
         if (processed) {
             finalImageUrl = processed;
+        } else if (data.image_url === "") {
+            finalImageUrl = "";
         }
     }
 
@@ -1114,7 +1132,11 @@ async function updateProduct(id, data, userId = "system") {
         updated_at: new Date().toISOString()
     };
 
-    products[idx] = updated;
+    if (idx !== -1) {
+        products[idx] = updated;
+    } else {
+        products.push(updated);
+    }
     writeJsonFile("products.json", products);
 
     if (isDbOnline()) {
@@ -1148,6 +1170,7 @@ async function updateProduct(id, data, userId = "system") {
     }
 
     await recordAuditLog("update", "product", id, userId, null, { before: prev, after: updated });
+    syncVegPosToCatalog().catch(() => {});
     return updated;
 }
 
@@ -1163,6 +1186,7 @@ async function deleteProduct(id, userId = "system") {
     }
 
     await recordAuditLog("delete", "product", id, userId, null, { id });
+    syncVegPosToCatalog().catch(() => {});
     return { success: true };
 }
 
@@ -1429,13 +1453,61 @@ async function adjustStockInternal(productId, changeQty, movementType, refId, us
 async function getBills(options = {}) {
     const { date_from, date_to, search, payment_method, status = "all", limit = 50, offset = 0 } = options;
 
-    let bills = readJsonFile("bills.json", []);
+    let bills = [];
+    if (isDbOnline()) {
+        try {
+            const billsRes = await pool.query(`
+                SELECT b.*,
+                       COALESCE(
+                           json_agg(
+                               json_build_object(
+                                   'product_id', bi.product_id,
+                                   'name_en', bi.name_en,
+                                   'name_ta', bi.name_ta,
+                                   'unit', bi.unit,
+                                   'unit_type', bi.unit_type,
+                                   'input_value', bi.input_value,
+                                   'weight_in_grams', bi.weight_in_grams,
+                                   'normalized_weight_kg', bi.normalized_weight_kg,
+                                   'price_per_unit', bi.price_per_unit,
+                                   'item_total', bi.item_total
+                               )
+                           ) FILTER (WHERE bi.id IS NOT NULL),
+                           '[]'::json
+                       ) AS items
+                FROM veg_pos_bills b
+                LEFT JOIN veg_pos_bill_items bi ON bi.bill_id = b.id
+                GROUP BY b.id
+                ORDER BY b.created_at DESC
+                LIMIT 500
+            `);
+            if (billsRes.rows && billsRes.rows.length > 0) {
+                bills = billsRes.rows.map(r => ({
+                    ...r,
+                    bill_date: r.bill_date instanceof Date ? r.bill_date.toISOString().slice(0, 10) : String(r.bill_date || "").slice(0, 10),
+                    subtotal: parseFloat(r.subtotal || 0),
+                    discount_amount: parseFloat(r.discount_amount || 0),
+                    discount_value: parseFloat(r.discount_value || 0),
+                    grand_total: parseFloat(r.grand_total || 0),
+                    amount_received: parseFloat(r.amount_received || 0),
+                    change_returned: parseFloat(r.change_returned || 0),
+                    total_weight_kg: parseFloat(r.total_weight_kg || 0)
+                }));
+            }
+        } catch (err) {
+            console.warn("[VEG_POS] DB getBills fallback to JSON:", err.message);
+        }
+    }
+
+    if (bills.length === 0) {
+        bills = readJsonFile("bills.json", []);
+    }
 
     if (status && status !== "all") {
         bills = bills.filter(b => b.status === status);
     }
     if (payment_method && payment_method !== "all") {
-        bills = bills.filter(b => b.payment_method === payment_method.toLowerCase());
+        bills = bills.filter(b => (b.payment_method || "").toLowerCase() === payment_method.toLowerCase());
     }
     if (date_from) {
         bills = bills.filter(b => b.bill_date >= date_from);
@@ -1448,7 +1520,7 @@ async function getBills(options = {}) {
         bills = bills.filter(b =>
             (b.bill_number && b.bill_number.toLowerCase().includes(s)) ||
             (b.cashier_name && b.cashier_name.toLowerCase().includes(s)) ||
-            (b.items && b.items.some(i => i.name_en.toLowerCase().includes(s) || i.name_ta.includes(s)))
+            (b.items && b.items.some(i => (i.name_en || "").toLowerCase().includes(s) || (i.name_ta || "").includes(s)))
         );
     }
 
@@ -1464,8 +1536,104 @@ async function getBills(options = {}) {
 }
 
 async function getBillById(id) {
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query(`
+                SELECT b.*,
+                       COALESCE(
+                           json_agg(
+                               json_build_object(
+                                   'product_id', bi.product_id,
+                                   'name_en', bi.name_en,
+                                   'name_ta', bi.name_ta,
+                                   'unit', bi.unit,
+                                   'unit_type', bi.unit_type,
+                                   'input_value', bi.input_value,
+                                   'weight_in_grams', bi.weight_in_grams,
+                                   'normalized_weight_kg', bi.normalized_weight_kg,
+                                   'price_per_unit', bi.price_per_unit,
+                                   'item_total', bi.item_total
+                               )
+                           ) FILTER (WHERE bi.id IS NOT NULL),
+                           '[]'::json
+                       ) AS items
+                FROM veg_pos_bills b
+                LEFT JOIN veg_pos_bill_items bi ON bi.bill_id = b.id
+                WHERE b.id = $1 OR b.bill_number = $1
+                GROUP BY b.id
+            `, [id]);
+            if (res.rows.length > 0) return res.rows[0];
+        } catch (_) {}
+    }
     const bills = readJsonFile("bills.json", []);
     return bills.find(b => b.id === id || b.bill_number === id) || null;
+}
+
+async function deleteBill(id, userId = "admin", reason = "Deleted from Billing App") {
+    const bills = readJsonFile("bills.json", []);
+    const idx = bills.findIndex(b => b.id === id || b.bill_number === id || b.offline_id === id);
+    let targetBill = idx !== -1 ? bills[idx] : null;
+
+    if (!targetBill && isDbOnline()) {
+        targetBill = await getBillById(id);
+    }
+
+    if (!targetBill) {
+        throw new Error("Bill not found");
+    }
+
+    // Restore stock if the bill was not already cancelled and stock tracking is enabled
+    const settings = await getSettings();
+    if (targetBill.status !== "cancelled" && settings.stock_tracking_enabled !== false && Array.isArray(targetBill.items)) {
+        for (const item of targetBill.items) {
+            if (item.product_id) {
+                await adjustStockInternal(
+                    item.product_id,
+                    Number(item.normalized_weight_kg || item.input_value || 0),
+                    "bill_deletion",
+                    targetBill.bill_number || id,
+                    userId
+                ).catch(() => {});
+            }
+        }
+    }
+
+    // Remove from JSON
+    const remaining = bills.filter(b => b.id !== targetBill.id && b.bill_number !== targetBill.bill_number && b.offline_id !== id);
+    writeJsonFile("bills.json", remaining);
+
+    // Remove from PostgreSQL (cascade deletes veg_pos_bill_items)
+    if (isDbOnline()) {
+        try {
+            await pool.query(
+                "DELETE FROM veg_pos_bills WHERE id = $1 OR bill_number = $2",
+                [targetBill.id, targetBill.bill_number || id]
+            );
+        } catch (err) {
+            console.warn("[VEG_POS] DB deleteBill warn:", err.message);
+        }
+    }
+
+    // Record full audit snapshot so paid/synced bill deletion is safely audited
+    await recordAuditLog("delete", "bill", targetBill.bill_number || targetBill.id, userId, targetBill.device_id, {
+        reason,
+        deleted_bill_snapshot: {
+            id: targetBill.id,
+            bill_number: targetBill.bill_number,
+            grand_total: targetBill.grand_total,
+            payment_method: targetBill.payment_method,
+            status: targetBill.status,
+            sync_status: targetBill.sync_status,
+            bill_date: targetBill.bill_date,
+            items_count: Array.isArray(targetBill.items) ? targetBill.items.length : targetBill.total_items
+        }
+    });
+
+    return {
+        message: "Bill deleted successfully",
+        deleted_id: targetBill.id,
+        bill_number: targetBill.bill_number
+    };
 }
 
 async function cancelBill(id, reason, userId = "admin") {
@@ -1734,11 +1902,35 @@ async function getSalesReport(options = {}) {
 ============================================================ */
 
 async function getSettings() {
-    return readJsonFile("settings.json", DEFAULT_SETTINGS);
+    let settings = readJsonFile("settings.json", DEFAULT_SETTINGS);
+
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query("SELECT value FROM veg_pos_settings WHERE key = 'shop_settings'");
+            if (res.rows.length > 0 && res.rows[0].value) {
+                const dbVal = typeof res.rows[0].value === "string" ? JSON.parse(res.rows[0].value) : res.rows[0].value;
+                settings = { ...settings, ...dbVal };
+            }
+        } catch (_) {}
+
+        // Website store_settings is the Single Source of Truth for the business/store address
+        try {
+            const storeRes = await pool.query("SELECT value FROM store_settings WHERE key = 'store_config'");
+            if (storeRes.rows.length > 0 && storeRes.rows[0].value) {
+                const storeCfg = typeof storeRes.rows[0].value === "string" ? JSON.parse(storeRes.rows[0].value) : storeRes.rows[0].value;
+                if (storeCfg.store_address && String(storeCfg.store_address).trim().length > 0) {
+                    settings.address = String(storeCfg.store_address).trim();
+                    settings.website_address = settings.address;
+                }
+            }
+        } catch (_) {}
+    }
+
+    return settings;
 }
 
 async function updateSettings(newSettings, userId = "admin") {
-    const current = readJsonFile("settings.json", DEFAULT_SETTINGS);
+    const current = await getSettings();
     let upiQrImageUrl = newSettings.upi_qr_image_url !== undefined ? newSettings.upi_qr_image_url : current.upi_qr_image_url;
     if (upiQrImageUrl) {
         const processed = saveBase64Image(upiQrImageUrl, "qr");
@@ -1748,20 +1940,18 @@ async function updateSettings(newSettings, userId = "admin") {
     const updated = {
         ...current,
         ...newSettings,
-        upi_qr_image_url: upiQrImageUrl,
+        upi_qr_image_url: upiQrImageUrl || "",
         updated_at: new Date().toISOString()
     };
     writeJsonFile("settings.json", updated);
 
     if (isDbOnline()) {
-        try {
-            await pool.query(
-                `INSERT INTO veg_pos_settings (key, value, updated_at)
-                 VALUES ('shop_settings', $1, NOW())
-                 ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()`,
-                [JSON.stringify(updated)]
-            );
-        } catch (_) {}
+        await pool.query(
+            `INSERT INTO veg_pos_settings (key, value, updated_at)
+             VALUES ('shop_settings', $1, NOW())
+             ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()`,
+            [JSON.stringify(updated)]
+        );
     }
 
     await recordAuditLog("update", "settings", "shop_settings", userId, null, newSettings);
@@ -1918,6 +2108,161 @@ async function recordAuditLog(action, entity, entityId, userId = "system", devic
     }
 }
 
+/**
+ * Synchronize Billing App (Veg POS) available vegetables to the Website & Customer App catalog (`products` table).
+ * - Preserves Milk, Ghee, and Paneer intact.
+ * - Upserts currently available & active Veg POS vegetables without creating duplicates.
+ * - Archives outdated/unavailable vegetables and unwanted non-protected products.
+ */
+function resolveWebsiteVegImage(vp) {
+    const raw = (vp.image_url || "").trim();
+    if (raw.startsWith("/uploads/") || raw.startsWith("http://") || raw.startsWith("https://")) {
+        return raw;
+    }
+    const productsImgDir = path.resolve(__dirname, "..", "..", "website", "website", "assets", "images", "products");
+    const n = (vp.name_en || "").toLowerCase();
+    const map = [
+        ["tomato", "prod_vegetables_tomato.png"],
+        ["small onion", "prod_vegetables_small_onion_shallots.png"],
+        ["shallot", "prod_vegetables_small_onion_shallots.png"],
+        ["onion", "prod_vegetables_onion.png"],
+        ["sweet potato", "prod_vegetables_sweet_potato.png"],
+        ["potato", "prod_vegetables_potato.png"],
+        ["carrot", "prod_vegetables_carrot.png"],
+        ["beetroot", "prod_vegetables_beetroot.png"],
+        ["drumstick", "prod_vegetables_drumstick.png"],
+        ["ladies finger", "prod_vegetables_ladies_finger.png"],
+        ["bhindi", "prod_vegetables_ladies_finger.png"],
+        ["brinjal", "prod_vegetables_brinjal.png"],
+        ["kathirikai", "prod_vegetables_brinjal.png"],
+        ["green chilli", "prod_vegetables_green_chilli.png"],
+        ["ginger", "prod_vegetables_ginger.png"],
+        ["garlic", "prod_vegetables_garlic.png"],
+        ["coriander", "prod_leafy_greens_coriander_leaves.png"],
+        ["mint", "prod_leafy_greens_mint_leaves.png"],
+        ["pudina", "prod_leafy_greens_mint_leaves.png"],
+        ["curry leaves", "prod_leafy_greens_curry_leaves.png"],
+        ["spinach", "prod_leafy_greens_arai_keerai.png"],
+        ["palak", "prod_leafy_greens_arai_keerai.png"],
+        ["cabbage", "prod_vegetables_cabbage.png"],
+        ["cauliflower", "prod_vegetables_cauliflower.png"],
+        ["corn", "prod_vegetables_corn.png"],
+        ["cucumber", "prod_vegetables_cucumber.png"],
+        ["coconut", "prod_fruits_coconut.png"],
+        ["lemon", "prod_vegetables_lemon.png"],
+        ["beans", "prod_vegetables_beans.png"],
+        ["surakai", "prod_vegetables_bottle_gourd.png"],
+        ["pirkangai", "prod_vegetables_ridge_gourd.png"],
+        ["pudalankai", "prod_vegetables_snake_gourd.png"],
+        ["green peas", "prod_vegetables_green_peas.png"],
+        ["vazhai kai", "prod_vegetables_raw_banana.png"],
+        ["radish", "prod_vegetables_radish.png"],
+        ["chow chow", "prod_vegetables_chow_chow.png"]
+    ];
+    for (const [kw, file] of map) {
+        if (n.includes(kw) && fs.existsSync(path.join(productsImgDir, file))) {
+            return `/assets/images/products/${file}`;
+        }
+    }
+    if (vp.category_id === "cat_greens") return "/assets/images/products/cat_leafy_greens.png";
+    if (vp.category_id === "cat_fruits") return "/assets/images/products/cat_fruits.png";
+    return "/assets/images/products/cat_vegetables.png";
+}
+
+function mapVegCategoryIdToCatalog(vegCatId) {
+    if (vegCatId === "cat_greens") return 9; // Leafy Greens
+    if (vegCatId === "cat_fruits") return 10; // Fresh Fruits
+    return 8; // Vegetables
+}
+
+async function syncVegPosToCatalog() {
+    const stats = { synced_vegetables: 0, archived_others: 0, protected_kept: 0 };
+    try {
+        const allVegProds = await getProducts({ active_only: false });
+        const availableVegProds = allVegProds.filter(p => p.is_active !== false && p.is_available !== false);
+
+        if (isDbOnline()) {
+            await pool.query("ALTER TABLE products ADD COLUMN IF NOT EXISTS veg_pos_id VARCHAR(100)").catch(() => {});
+
+            // 1. Ensure protected categories (Milk=1, Ghee=2, Paneer=3, Vegetables=8, Leafy Greens=9, Fresh Fruits=10)
+            const hasFruits = availableVegProds.some(v => mapVegCategoryIdToCatalog(v.category_id) === 10);
+            const activeCatIds = [1, 2, 3, 8, 9, ...(hasFruits ? [10] : [])];
+            await pool.query(
+                `UPDATE categories SET is_active = CASE WHEN id = ANY($1::int[]) THEN true ELSE false END, updated_at = CURRENT_TIMESTAMP`,
+                [activeCatIds]
+            ).catch(() => {});
+
+            // 2. Ensure Protected Products (Milk id=1,2; Ghee id=3; Paneer id=4) stay active & untouched
+            const protectedIds = [1, 2, 3, 4];
+            await pool.query(
+                `UPDATE products SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ANY($1::int[])`,
+                [protectedIds]
+            ).catch(() => {});
+            stats.protected_kept = protectedIds.length;
+
+            // 3. Upsert currently available Billing App vegetables without duplicates
+            const syncedCatalogIds = new Set(protectedIds);
+            const existingRows = (await pool.query("SELECT id, name, sku, veg_pos_id FROM products WHERE id != ALL($1::int[])", [protectedIds])).rows;
+
+            for (const vp of availableVegProds) {
+                const catId = mapVegCategoryIdToCatalog(vp.category_id);
+                const sku = `VEGPOS-${vp.id}`;
+                const weight = `1 ${vp.unit || "kg"}`;
+                const price = Number(vp.price_per_kg) || 0;
+                const stock = Math.max(0, Math.round(Number(vp.stock_qty) || 0));
+                const image = resolveWebsiteVegImage(vp);
+                const desc = vp.name_ta ? `${vp.name_en} (${vp.name_ta}) — Fresh farm produce.` : `${vp.name_en} — Fresh farm produce.`;
+
+                // Match by veg_pos_id, sku, or normalized name
+                const normName = (vp.name_en || "").trim().toLowerCase();
+                let match = existingRows.find(r => r.veg_pos_id === vp.id || r.sku === sku);
+                if (!match) {
+                    match = existingRows.find(r => (r.name || "").trim().toLowerCase() === normName && !syncedCatalogIds.has(r.id));
+                }
+
+                if (match) {
+                    await pool.query(
+                        `UPDATE products
+                         SET name = $1, description = COALESCE(NULLIF(description, ''), $2), category_id = $3,
+                             price = $4, sku = $5, stock = $6, weight = $7, image = $8,
+                             status = 'active', veg_pos_id = $9, updated_at = CURRENT_TIMESTAMP
+                         WHERE id = $10`,
+                        [vp.name_en, desc, catId, price, sku, stock, weight, image, vp.id, match.id]
+                    );
+                    syncedCatalogIds.add(match.id);
+                } else {
+                    const ins = await pool.query(
+                        `INSERT INTO products (name, description, category_id, price, sku, stock, weight, image, status, veg_pos_id)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9)
+                         RETURNING id`,
+                        [vp.name_en, desc, catId, price, sku, stock, weight, image, vp.id]
+                    );
+                    if (ins.rows[0]) syncedCatalogIds.add(ins.rows[0].id);
+                }
+                stats.synced_vegetables++;
+            }
+
+            // 4. Archive all other unwanted/outdated/unavailable products
+            const keepArray = Array.from(syncedCatalogIds);
+            const archRes = await pool.query(
+                `UPDATE products SET status = 'archived', updated_at = CURRENT_TIMESTAMP
+                 WHERE id != ALL($1::int[]) AND status != 'archived'`,
+                [keepArray]
+            );
+            stats.archived_others = archRes.rowCount || 0;
+
+            // 5. Refresh local data/products.json & data/categories.json snapshot for offline fallback
+            const finalProds = (await pool.query("SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id ORDER BY p.id ASC")).rows;
+            const mainDataDir = path.resolve(__dirname, "..", "data");
+            fs.writeFileSync(path.join(mainDataDir, "products.json"), JSON.stringify(finalProds, null, 2), "utf8");
+        }
+        console.log(`[VEG_POS -> CATALOG SYNC] Synced ${stats.synced_vegetables} vegetables, kept ${stats.protected_kept} protected, archived ${stats.archived_others} outdated/unwanted.`);
+    } catch (err) {
+        console.error("[VEG_POS -> CATALOG SYNC ERROR]:", err.message);
+    }
+    return stats;
+}
+
 module.exports = {
     initializeVegPosDb,
     interpretSmartWeight,
@@ -1933,12 +2278,14 @@ module.exports = {
     createProduct,
     updateProduct,
     deleteProduct,
+    syncVegPosToCatalog,
     // Bills & Sales
     generateBillNumber,
     createBill,
     getBills,
     getBillById,
     cancelBill,
+    deleteBill,
     syncOfflineBills,
     // Inventory
     getInventory,
