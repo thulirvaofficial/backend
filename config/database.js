@@ -82,25 +82,7 @@ async function initializeDatabase() {
             await pool.query(sql).catch(e => console.warn("Category migration warn:", e.message));
         }
 
-        // Seed official categories if empty
-        const catCheck = await pool.query("SELECT COUNT(*) FROM categories");
-        if (Number(catCheck.rows[0].count) === 0) {
-            const defaultCats = [
-                ["Milk", "Fresh Cow Milk", "🥛", "Fresh cow milk supplied for everyday use, with a naturally creamy taste and suitable for daily consumption, tea, coffee, and cooking.", "/assets/images/products/fresh_cow_milk.jpg"],
-                ["Ghee", "Fresh Cow Ghee", "🧈", "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.", "/assets/images/products/pure_cow_ghee.jpg"],
-                ["Vegetables", "Fresh Vegetables", "🥕", "Farm-fresh everyday vegetables, sourced fresh for daily cooking and wholesome family nutrition.", "/assets/images/products/cat_vegetables.png"],
-                ["Leafy Greens", "Leafy Greens / Keerai", "🥬", "Nutritious traditional Tamil Nadu greens and herbs, harvested fresh for daily lunch preparations.", "/assets/images/products/cat_leafy_greens.png"],
-                ["Fresh Fruits", "Fresh Fruits", "🍎", "Hand-picked fresh seasonal and everyday fruits, rich in natural vitamins and refreshing taste.", "/assets/images/products/cat_fruits.png"],
-                ["Groceries", "Essential Groceries", "🌾", "Staple cooking pulses, grains, quality flours, spices, and unadulterated cold-pressed cooking oils.", "/assets/images/products/cat_groceries.png"],
-                ["Daily Essentials", "Daily Essentials", "🍞", "Daily breakfast essentials including fresh bread, farm eggs, rich curd, paneer, tea, and filter coffee powder.", "/assets/images/products/cat_daily_essentials.png"]
-            ];
-            for (const [name, display_name, emoji, desc, img] of defaultCats) {
-                await pool.query(
-                    "INSERT INTO categories (name, display_name, emoji, description, image) VALUES ($1,$2,$3,$4,$5)",
-                    [name, display_name, emoji, desc, img]
-                );
-            }
-        }
+        // Note: Authoritative categories synchronization runs in syncAuthoritativeData() at startup.
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS products (
@@ -130,6 +112,10 @@ async function initializeDatabase() {
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS ingredients JSONB DEFAULT '[]'::jsonb",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS storage_instructions TEXT",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS usage_instructions TEXT",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS nutritional_info JSONB",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS refund_policy JSONB",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS shelf_life VARCHAR(100)",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS certification VARCHAR(150)",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS seo_title VARCHAR(255)",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS seo_description TEXT",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
@@ -138,28 +124,7 @@ async function initializeDatabase() {
             await pool.query(sql).catch(e => console.warn("Product migration warn:", e.message));
         }
 
-        // Seed products from local authoritative products.json if table is empty
-        try {
-            const prodCheck = await pool.query("SELECT COUNT(*) FROM products");
-            if (Number(prodCheck.rows[0].count) === 0) {
-                const fs = require("fs");
-                const path = require("path");
-                const pFile = path.resolve(__dirname, "..", "data", "products.json");
-                if (fs.existsSync(pFile)) {
-                    const seedProds = JSON.parse(fs.readFileSync(pFile, "utf-8"));
-                    for (const p of seedProds) {
-                        if (p.status !== "active") continue;
-                        await pool.query(
-                            `INSERT INTO products (id, name, description, category_id, price, compare_price, sku, stock, weight, image, badge, status)
-                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-                             ON CONFLICT (id) DO NOTHING`,
-                            [p.id, p.name, p.description, p.category_id, p.price, p.compare_price, p.sku, p.stock || 100, p.weight, p.image, p.badge, p.status || 'active']
-                        ).catch(() => {});
-                    }
-                    await pool.query("SELECT setval('products_id_seq', (SELECT MAX(id) FROM products))").catch(() => {});
-                }
-            }
-        } catch (_) {}
+        // Note: Authoritative products synchronization runs in syncAuthoritativeData() at startup.
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS addresses (
@@ -314,27 +279,7 @@ async function initializeDatabase() {
             WHERE quantity_config IS NULL OR delivery_slot_config IS NULL;
         `).catch(() => { });
 
-        // Seed subscription plans from local authoritative subscription_plans.json if table is empty
-        try {
-            const planCheck = await pool.query("SELECT COUNT(*) FROM subscription_plans");
-            if (Number(planCheck.rows[0]?.count || 0) === 0) {
-                const fs = require("fs");
-                const path = require("path");
-                const plFile = path.resolve(__dirname, "..", "data", "subscription_plans.json");
-                if (fs.existsSync(plFile)) {
-                    const seedPlans = JSON.parse(fs.readFileSync(plFile, "utf-8"));
-                    for (const pl of seedPlans) {
-                        await pool.query(
-                            `INSERT INTO subscription_plans (id, product_id, product_name, product_image, time_period, frequency, duration_days, price, original_price, discount_percent, description, badge, status, is_active, is_archived)
-                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-                             ON CONFLICT (id) DO NOTHING`,
-                            [pl.id, pl.product_id, pl.product_name, pl.product_image, pl.time_period, pl.frequency, pl.duration_days, pl.price, pl.original_price, pl.discount_percent || 0, pl.description, pl.badge, pl.status, pl.is_active !== false, pl.is_archived === true]
-                        ).catch(() => {});
-                    }
-                    await pool.query("SELECT setval('subscription_plans_id_seq', (SELECT MAX(id) FROM subscription_plans))").catch(() => {});
-                }
-            }
-        } catch (_) {}
+        // Note: Authoritative subscription plans synchronization runs in syncAuthoritativeData() at startup.
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS subscriptions (
@@ -1463,10 +1408,228 @@ async function initializeDatabase() {
 
         // Ensure delivery_partners table exists without injecting fake mock data
         console.log("[+] Database tables ready");
+        await syncAuthoritativeData(pool);
     } catch (error) {
         isDatabaseConnected = false;
         console.error("[DATABASE ERROR]", error.message);
     }
+}
+
+async function syncAuthoritativeData(customPool = pool) {
+    const stats = { categories: 0, products: 0, plans: 0 };
+    try {
+        const fs = require("fs");
+        const path = require("path");
+
+        // 1. Sync Categories from categories.json
+        const catFile = path.resolve(__dirname, "..", "data", "categories.json");
+        if (fs.existsSync(catFile)) {
+            const rawCats = fs.readFileSync(catFile, "utf-8");
+            const cats = JSON.parse(rawCats);
+            for (const c of cats) {
+                try {
+                    await customPool.query(`
+                        INSERT INTO categories (
+                            id, name, display_name, emoji, category_icon, description,
+                            category_description, image, category_image, website_image,
+                            mobile_image, slug, category_key, is_active, display_order, updated_at
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP)
+                        ON CONFLICT (id) DO UPDATE SET
+                            name = EXCLUDED.name,
+                            display_name = EXCLUDED.display_name,
+                            emoji = EXCLUDED.emoji,
+                            category_icon = EXCLUDED.category_icon,
+                            description = EXCLUDED.description,
+                            category_description = EXCLUDED.category_description,
+                            image = EXCLUDED.image,
+                            category_image = EXCLUDED.category_image,
+                            website_image = EXCLUDED.website_image,
+                            mobile_image = EXCLUDED.mobile_image,
+                            slug = EXCLUDED.slug,
+                            category_key = EXCLUDED.category_key,
+                            is_active = EXCLUDED.is_active,
+                            display_order = EXCLUDED.display_order,
+                            updated_at = CURRENT_TIMESTAMP
+                    `, [
+                        c.id,
+                        c.name || c.category_name,
+                        c.display_name || c.displayName || c.name,
+                        c.emoji || c.category_icon || "🥛",
+                        c.category_icon || c.emoji || "🥛",
+                        c.description || c.category_description || null,
+                        c.category_description || c.description || null,
+                        c.image || c.category_image || null,
+                        c.category_image || c.image || null,
+                        c.website_image || c.image || null,
+                        c.mobile_image || c.image || null,
+                        c.slug || c.category_key || c.name.toLowerCase(),
+                        c.category_key || c.slug || c.name.toLowerCase(),
+                        c.is_active !== false,
+                        c.display_order || c.id || 1
+                    ]);
+                    stats.categories++;
+                } catch (catErr) {
+                    console.warn(`[SYNC CATEGORY WARN] ${c.name}:`, catErr.message);
+                }
+            }
+            await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
+        }
+
+        // 2. Sync Products from products.json & product_content.json
+        const prodFile = path.resolve(__dirname, "..", "data", "products.json");
+        const contFile = path.resolve(__dirname, "..", "data", "product_content.json");
+        let contentMap = {};
+        if (fs.existsSync(contFile)) {
+            try { contentMap = JSON.parse(fs.readFileSync(contFile, "utf-8")); } catch (_) {}
+        }
+        if (fs.existsSync(prodFile)) {
+            const rawProds = fs.readFileSync(prodFile, "utf-8");
+            const prods = JSON.parse(rawProds);
+            for (const p of prods) {
+                try {
+                    const c = contentMap[p.id.toString()] || contentMap[p.id] || {};
+                    const shortDesc = p.short_description || c.short_description || "";
+                    const badges = JSON.stringify(p.feature_badges || c.feature_badges || []);
+                    const highlights = JSON.stringify(p.highlights || c.highlights || []);
+                    const ingredients = JSON.stringify(p.ingredients || c.ingredients || []);
+                    const storage = p.storage_instructions || c.storage_instructions || "";
+                    const usage = p.usage_instructions || c.usage_instructions || "";
+                    const seoTitle = p.seo_title || c.seo_title || "";
+                    const seoDesc = p.seo_description || c.seo_description || "";
+
+                    await customPool.query(`
+                        INSERT INTO products (
+                            id, name, description, category_id, price, compare_price, sku, stock,
+                            weight, image, badge, status, short_description, feature_badges,
+                            highlights, ingredients, storage_instructions, usage_instructions,
+                            seo_title, seo_description, updated_at
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb, $17, $18, $19, $20, CURRENT_TIMESTAMP)
+                        ON CONFLICT (id) DO UPDATE SET
+                            name = EXCLUDED.name,
+                            description = EXCLUDED.description,
+                            category_id = EXCLUDED.category_id,
+                            price = EXCLUDED.price,
+                            compare_price = EXCLUDED.compare_price,
+                            sku = EXCLUDED.sku,
+                            stock = EXCLUDED.stock,
+                            weight = EXCLUDED.weight,
+                            image = EXCLUDED.image,
+                            badge = EXCLUDED.badge,
+                            status = EXCLUDED.status,
+                            short_description = COALESCE(EXCLUDED.short_description, products.short_description),
+                            feature_badges = COALESCE(EXCLUDED.feature_badges, products.feature_badges),
+                            highlights = COALESCE(EXCLUDED.highlights, products.highlights),
+                            ingredients = COALESCE(EXCLUDED.ingredients, products.ingredients),
+                            storage_instructions = COALESCE(EXCLUDED.storage_instructions, products.storage_instructions),
+                            usage_instructions = COALESCE(EXCLUDED.usage_instructions, products.usage_instructions),
+                            seo_title = COALESCE(EXCLUDED.seo_title, products.seo_title),
+                            seo_description = COALESCE(EXCLUDED.seo_description, products.seo_description),
+                            updated_at = CURRENT_TIMESTAMP
+                    `, [
+                        p.id,
+                        p.name,
+                        p.description || "",
+                        p.category_id,
+                        p.price,
+                        p.compare_price || null,
+                        p.sku || `SKU-${p.id}`,
+                        p.stock !== undefined ? p.stock : 100,
+                        p.weight || "1 Unit",
+                        p.image || null,
+                        p.badge || null,
+                        p.status || "active",
+                        shortDesc,
+                        badges,
+                        highlights,
+                        ingredients,
+                        storage,
+                        usage,
+                        seoTitle,
+                        seoDesc
+                    ]);
+                    stats.products++;
+                } catch (prodErr) {
+                    console.warn(`[SYNC PRODUCT WARN] ${p.name} (id ${p.id}):`, prodErr.message);
+                }
+            }
+            await customPool.query("SELECT setval('products_id_seq', (SELECT GREATEST(MAX(id), 1) FROM products))").catch(() => {});
+        }
+
+        // 3. Sync Subscription Plans from subscription_plans.json
+        const planFile = path.resolve(__dirname, "..", "data", "subscription_plans.json");
+        if (fs.existsSync(planFile)) {
+            const rawPlans = fs.readFileSync(planFile, "utf-8");
+            const plans = JSON.parse(rawPlans);
+            const activePlanIds = [];
+            for (const pl of plans) {
+                try {
+                    activePlanIds.push(pl.id);
+                    await customPool.query(`
+                        INSERT INTO subscription_plans (
+                            id, product_id, product_name, product_image, time_period, frequency,
+                            duration_days, price, original_price, discount_percent, description,
+                            badge, status, is_active, is_archived, quantity_config, delivery_slot_config,
+                            start_date_config, schedule_config, pricing_config, updated_at
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17::jsonb, $18::jsonb, $19::jsonb, $20::jsonb, CURRENT_TIMESTAMP)
+                        ON CONFLICT (id) DO UPDATE SET
+                            product_id = EXCLUDED.product_id,
+                            product_name = EXCLUDED.product_name,
+                            product_image = EXCLUDED.product_image,
+                            time_period = EXCLUDED.time_period,
+                            frequency = EXCLUDED.frequency,
+                            duration_days = EXCLUDED.duration_days,
+                            price = EXCLUDED.price,
+                            original_price = EXCLUDED.original_price,
+                            discount_percent = EXCLUDED.discount_percent,
+                            description = EXCLUDED.description,
+                            badge = EXCLUDED.badge,
+                            status = EXCLUDED.status,
+                            is_active = EXCLUDED.is_active,
+                            is_archived = EXCLUDED.is_archived,
+                            quantity_config = COALESCE(EXCLUDED.quantity_config, subscription_plans.quantity_config),
+                            delivery_slot_config = COALESCE(EXCLUDED.delivery_slot_config, subscription_plans.delivery_slot_config),
+                            start_date_config = COALESCE(EXCLUDED.start_date_config, subscription_plans.start_date_config),
+                            schedule_config = COALESCE(EXCLUDED.schedule_config, subscription_plans.schedule_config),
+                            pricing_config = COALESCE(EXCLUDED.pricing_config, subscription_plans.pricing_config),
+                            updated_at = CURRENT_TIMESTAMP
+                    `, [
+                        pl.id,
+                        pl.product_id,
+                        pl.product_name,
+                        pl.product_image,
+                        pl.time_period,
+                        pl.frequency,
+                        pl.duration_days || 30,
+                        pl.price,
+                        pl.original_price || pl.price,
+                        pl.discount_percent || 0,
+                        pl.description || "",
+                        pl.badge || "Popular",
+                        pl.status || "active",
+                        pl.is_active !== false,
+                        pl.is_archived === true,
+                        pl.quantity_config ? JSON.stringify(pl.quantity_config) : JSON.stringify({ enabled: true, minimum: 1, maximum: 5, unit: "Packet" }),
+                        pl.delivery_slot_config ? JSON.stringify(pl.delivery_slot_config) : JSON.stringify({ enabled: true, slots: [] }),
+                        pl.start_date_config ? JSON.stringify(pl.start_date_config) : JSON.stringify({ enabled: true, allow_immediate_start: false, allow_future_dates: true }),
+                        pl.schedule_config ? JSON.stringify(pl.schedule_config) : JSON.stringify({ enabled_schedules: ["Daily", "Weekly", "Monthly"] }),
+                        pl.pricing_config ? JSON.stringify(pl.pricing_config) : JSON.stringify({ base_price: pl.price })
+                    ]);
+                    stats.plans++;
+                } catch (planErr) {
+                    console.warn(`[SYNC PLAN WARN] ${pl.product_name} (id ${pl.id}):`, planErr.message);
+                }
+            }
+            if (activePlanIds.length > 0) {
+                await customPool.query(`UPDATE subscription_plans SET is_archived = true, is_active = false, status = 'archived' WHERE id NOT IN (${activePlanIds.join(",")})`).catch(() => {});
+            }
+            await customPool.query("SELECT setval('subscription_plans_id_seq', (SELECT GREATEST(MAX(id), 1) FROM subscription_plans))").catch(() => {});
+        }
+
+        console.log(`[+] Authoritative Data Sync complete: ${stats.categories} categories, ${stats.products} products, ${stats.plans} plans.`);
+    } catch (syncErr) {
+        console.error("[AUTHORITATIVE DATA SYNC ERROR]:", syncErr.message);
+    }
+    return stats;
 }
 
 function isDbOnline() {
@@ -1476,5 +1639,6 @@ function isDbOnline() {
 module.exports = {
     pool,
     initializeDatabase,
-    isDbOnline
+    isDbOnline,
+    syncAuthoritativeData
 };

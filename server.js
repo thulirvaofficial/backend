@@ -6,7 +6,8 @@ const cors = require("cors");
 require("dotenv").config();
 
 const {
-    initializeDatabase
+    initializeDatabase,
+    syncAuthoritativeData
 } = require("./config/database");
 
 const {
@@ -234,6 +235,22 @@ app.use(
     "/api/admin/subscriptions",
     subscriptionRoutes
 );
+
+// Authoritative Production Catalogue & Plans Synchronization Endpoint
+app.all(["/api/sync-catalogue", "/api/admin/sync-catalogue"], async (req, res) => {
+    try {
+        const stats = await syncAuthoritativeData();
+        return res.json({
+            success: true,
+            message: "Production catalogue and subscription plans synchronized successfully.",
+            stats,
+            timestamp: new Date().toISOString()
+        });
+    } catch (err) {
+        console.error("Catalogue sync error:", err);
+        return res.status(500).json({ success: false, error: err.message });
+    }
+});
 
 app.use(
     "/api/locations",
