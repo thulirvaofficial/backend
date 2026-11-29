@@ -94,13 +94,14 @@ let MOCK_COUPONS = [
 
 /* GET ACTIVE COUPONS (Public for cart & website) */
 router.get("/", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
     try {
         const result = await pool.query(
             "SELECT * FROM coupons WHERE status = 'active' ORDER BY id ASC"
         );
-        if (result.rows.length) {
-            return res.json({ success: true, coupons: result.rows });
-        }
+        return res.json({ success: true, coupons: result.rows || [] });
     } catch {}
 
     const activeCoupons = MOCK_COUPONS.filter(c => c.status === "active");
@@ -112,11 +113,10 @@ router.get("/", async (req, res) => {
 
 /* GET ALL COUPONS (Admin view) */
 router.get("/admin", authenticateToken, adminOnly, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     try {
         const result = await pool.query("SELECT * FROM coupons ORDER BY id ASC");
-        if (result.rows.length) {
-            return res.json({ success: true, coupons: result.rows });
-        }
+        return res.json({ success: true, coupons: result.rows || [] });
     } catch {}
 
     res.json({
@@ -140,17 +140,19 @@ router.post("/validate", async (req, res) => {
     let coupon = null;
 
     // Check DB
+    let dbChecked = false;
     try {
         const result = await pool.query(
             "SELECT * FROM coupons WHERE UPPER(code) = $1 AND status = 'active' LIMIT 1",
             [cleanCode]
         );
+        dbChecked = true;
         if (result.rows.length) {
             coupon = result.rows[0];
         }
     } catch {}
 
-    if (!coupon) {
+    if (!dbChecked && !coupon) {
         coupon = MOCK_COUPONS.find(c => c.code.toUpperCase() === cleanCode && c.status === "active");
     }
 
@@ -374,9 +376,8 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     const id = parseInt(req.params.id);
     try {
         await pool.query("DELETE FROM coupons WHERE id = $1", [id]);
-    } catch {
-        MOCK_COUPONS = MOCK_COUPONS.filter(c => c.id !== id);
-    }
+    } catch (_) {}
+    MOCK_COUPONS = MOCK_COUPONS.filter(c => c.id !== id);
     res.json({ success: true, message: "Coupon removed" });
 });
 
