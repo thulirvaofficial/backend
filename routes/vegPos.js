@@ -194,6 +194,18 @@ router.get("/bills/:id", async (req, res) => {
     }
 });
 
+// 6.1 Update / Edit Bill Products & Totals
+router.put("/bills/:id", async (req, res) => {
+    try {
+        const userId = req.body?.user_id || req.vegUser?.username || "admin";
+        const result = await vegPosService.updateBill(req.params.id, req.body, userId);
+        return res.json({ success: true, ...result });
+    } catch (err) {
+        const status = err.message === "Bill not found" ? 404 : 400;
+        return res.status(status).json({ success: false, message: err.message });
+    }
+});
+
 // 7. Cancel Bill
 router.post("/bills/:id/cancel", async (req, res) => {
     try {

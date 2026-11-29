@@ -1632,6 +1632,191 @@ async function deleteBill(id, userId = "admin", reason = "Deleted from Billing A
     };
 }
 
+async function updateBill(id, billData, userId = "admin") {
+    const items = billData.items || [];
+    if (!Array.isArray(items) || items.length === 0) {
+        throw new Error("Cannot update bill: At least one product is required.");
+    }
+
+    const bills = readJsonFile("bills.json", []);
+    const idx = bills.findIndex(b => b.id === id || b.bill_number === id || b.offline_id === id);
+    let existingBill = idx !== -1 ? bills[idx] : null;
+    if (!existingBill) {
+        existingBill = await getBillById(id);
+    }
+    if (!existingBill) {
+        throw new Error("Bill not found");
+    }
+    if (existingBill.status === "cancelled") {
+        throw new Error("Cancelled bills cannot be edited");
+    }
+
+    const settings = await getSettings();
+    const products = await getProducts({ active_only: false });
+    const prodMap = new Map(products.map(p => [p.id, p]));
+
+    // 1. Restore stock for previous items
+    if (settings.stock_tracking_enabled !== false && Array.isArray(existingBill.items)) {
+        for (const prevItem of existingBill.items) {
+            if (prevItem.product_id) {
+                await adjustStockInternal(
+                    prevItem.product_id,
+                    Number(prevItem.normalized_weight_kg || prevItem.input_value || 0),
+                    "bill_edit_restore",
+                    existingBill.bill_number || id,
+                    userId
+                ).catch(() => {});
+            }
+        }
+    }
+
+    // 2. Recalculate new items snapshot & totals
+    let subtotal = 0.0;
+    let totalWeightKg = 0.0;
+    const snapItems = [];
+
+    for (const item of items) {
+        const prod = prodMap.get(item.product_id) || {};
+        const unit = item.unit || prod.unit || "kg";
+        const unitType = item.unit_type || prod.unit_type || "weight";
+        const pricePerUnit = parseFloat(item.price_per_unit ?? prod.price_per_kg ?? 0);
+
+        const manualOverride = item.manual_unit || (item.is_manual ? item.unit : null);
+        const interpretation = interpretSmartWeight(
+            item.input_value ?? item.normalized_weight_kg ?? item.weight ?? item.quantity,
+            unitType,
+            manualOverride
+        );
+
+        const normalizedQty = unitType === "quantity"
+            ? (interpretation.normalizedQty || Number(item.normalized_weight_kg) || 1)
+            : (interpretation.normalizedKg || Number(item.normalized_weight_kg) || 0.1);
+
+        const itemTotal = calculateItemAmount(pricePerUnit, normalizedQty);
+        subtotal += itemTotal;
+        if (unitType === "weight") {
+            totalWeightKg += normalizedQty;
+        }
+
+        snapItems.push({
+            product_id: item.product_id,
+            name_en: item.name_en || prod.name_en || "Vegetable",
+            name_ta: item.name_ta || prod.name_ta || "",
+            unit,
+            unit_type: unitType,
+            input_value: interpretation.inputValue || normalizedQty,
+            weight_in_grams: interpretation.weightInGrams || Math.round(normalizedQty * 1000),
+            normalized_weight_kg: normalizedQty,
+            price_per_unit: pricePerUnit,
+            item_total: itemTotal
+        });
+    }
+
+    subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+    totalWeightKg = Math.round(totalWeightKg * 1000) / 1000;
+
+    // 3. Discount & Grand Total
+    let discountAmount = 0.0;
+    const discountType = billData.discount_type !== undefined ? billData.discount_type : (existingBill.discount_type || "none");
+    const discountValue = billData.discount_value !== undefined ? parseFloat(billData.discount_value || 0) : parseFloat(existingBill.discount_value || 0);
+    if (discountType === "percentage" && discountValue > 0) {
+        discountAmount = Math.round((subtotal * (discountValue / 100.0) + Number.EPSILON) * 100) / 100;
+    } else if (discountType === "fixed" && discountValue > 0) {
+        discountAmount = discountValue;
+    }
+    if (discountAmount > subtotal) discountAmount = subtotal;
+    const grandTotal = Math.round((subtotal - discountAmount + Number.EPSILON) * 100) / 100;
+
+    const paymentMethod = (billData.payment_method || existingBill.payment_method || "cash").toLowerCase();
+    const amountReceived = billData.amount_received !== undefined
+        ? parseFloat(billData.amount_received)
+        : (paymentMethod === "cash" ? grandTotal : grandTotal);
+    const changeReturned = (paymentMethod === "cash" && amountReceived >= grandTotal)
+        ? Math.round((amountReceived - grandTotal + Number.EPSILON) * 100) / 100
+        : 0.0;
+
+    // 4. Deduct stock for updated items
+    if (settings.stock_tracking_enabled !== false) {
+        for (const newItem of snapItems) {
+            if (newItem.product_id) {
+                await adjustStockInternal(
+                    newItem.product_id,
+                    -Number(newItem.normalized_weight_kg || 0),
+                    "bill_edit_sale",
+                    existingBill.bill_number || id,
+                    userId
+                ).catch(() => {});
+            }
+        }
+    }
+
+    const updatedBill = {
+        ...existingBill,
+        subtotal,
+        discount_amount: discountAmount,
+        discount_type: discountType,
+        discount_value: discountValue,
+        grand_total: grandTotal,
+        payment_method: paymentMethod,
+        amount_received: amountReceived,
+        change_returned: changeReturned,
+        upi_reference: billData.upi_reference !== undefined ? billData.upi_reference : (existingBill.upi_reference || ""),
+        total_items: snapItems.length,
+        total_weight_kg: totalWeightKg,
+        items: snapItems,
+        updated_at: new Date().toISOString()
+    };
+
+    if (idx !== -1) {
+        bills[idx] = updatedBill;
+    } else {
+        bills.unshift(updatedBill);
+    }
+    writeJsonFile("bills.json", bills);
+
+    try {
+        await pool.query(
+            `UPDATE veg_pos_bills
+             SET subtotal = $1, discount_amount = $2, discount_type = $3, discount_value = $4,
+                 grand_total = $5, payment_method = $6, amount_received = $7, change_returned = $8,
+                 upi_reference = $9, total_items = $10, total_weight_kg = $11
+             WHERE id = $12`,
+            [
+                subtotal, discountAmount, discountType, discountValue,
+                grandTotal, paymentMethod, amountReceived, changeReturned,
+                updatedBill.upi_reference, snapItems.length, totalWeightKg, existingBill.id
+            ]
+        );
+        await pool.query("DELETE FROM veg_pos_bill_items WHERE bill_id = $1", [existingBill.id]);
+        for (const it of snapItems) {
+            await pool.query(
+                `INSERT INTO veg_pos_bill_items
+                 (bill_id, product_id, name_en, name_ta, unit, unit_type, input_value, weight_in_grams, normalized_weight_kg, price_per_unit, item_total)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+                [
+                    existingBill.id, it.product_id, it.name_en, it.name_ta, it.unit, it.unit_type,
+                    it.input_value, it.weight_in_grams, it.normalized_weight_kg, it.price_per_unit, it.item_total
+                ]
+            );
+        }
+    } catch (err) {
+        console.warn("[VEG_POS] DB updateBill warn:", err.message);
+    }
+
+    await recordAuditLog("update", "bill", existingBill.bill_number || existingBill.id, userId, existingBill.device_id, {
+        previous_total: existingBill.grand_total,
+        new_total: grandTotal,
+        previous_items: existingBill.total_items,
+        new_items: snapItems.length
+    });
+
+    return {
+        bill: updatedBill,
+        data: updatedBill,
+        message: "Bill updated successfully"
+    };
+}
+
 async function cancelBill(id, reason, userId = "admin") {
     if (!reason || reason.trim().length < 3) {
         throw new Error("A valid cancellation reason is required (min 3 characters)");
@@ -2279,6 +2464,7 @@ module.exports = {
     getBills,
     getBillById,
     cancelBill,
+    updateBill,
     deleteBill,
     syncOfflineBills,
     // Inventory
