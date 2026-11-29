@@ -438,6 +438,43 @@ router.delete("/variants/:variantId", authenticateToken, adminOnly, async (req, 
     res.json({ success: true, message: "Variant deleted" });
 });
 
+/* VALIDATE CATEGORY HELPER */
+async function resolveAndValidateCategory(category_id, category_name) {
+    if (category_id !== undefined && category_id !== null && category_id !== "") {
+        const cid = parseInt(category_id, 10);
+        if (isNaN(cid) || cid <= 0) {
+            return { valid: false, error: "Invalid category_id provided." };
+        }
+        try {
+            const dbCat = await pool.query("SELECT id, name FROM categories WHERE id = $1", [cid]);
+            if (dbCat.rows.length > 0) {
+                return { valid: true, category_id: dbCat.rows[0].id, category_name: dbCat.rows[0].name };
+            }
+            return { valid: false, error: "Selected category no longer exists. Please choose a valid category." };
+        } catch (_) {
+            // DB offline fallback
+            const catFile = path.resolve(__dirname, "..", "data", "categories.json");
+            if (fs.existsSync(catFile)) {
+                const cats = JSON.parse(fs.readFileSync(catFile, "utf-8"));
+                const found = cats.find(c => Number(c.id) === cid);
+                if (found) return { valid: true, category_id: found.id, category_name: found.name };
+                return { valid: false, error: "Selected category no longer exists." };
+            }
+            return { valid: true, category_id: cid, category_name: category_name || null };
+        }
+    }
+    if (category_name && typeof category_name === "string" && category_name.trim()) {
+        const cname = category_name.trim();
+        try {
+            const dbCat = await pool.query("SELECT id, name FROM categories WHERE LOWER(name) = LOWER($1) LIMIT 1", [cname]);
+            if (dbCat.rows.length > 0) {
+                return { valid: true, category_id: dbCat.rows[0].id, category_name: dbCat.rows[0].name };
+            }
+        } catch (_) {}
+    }
+    return { valid: false, error: "A valid category is required." };
+}
+
 /* CREATE PRODUCT */
 router.post("/", authenticateToken, adminOnly, async (req, res) => {
     try {
@@ -447,6 +484,13 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
             seo_title, seo_description
         } = req.body;
+
+        const catCheck = await resolveAndValidateCategory(category_id, category);
+        if (!catCheck.valid) {
+            return res.status(400).json({ success: false, message: catCheck.error });
+        }
+        const resolvedCatId = catCheck.category_id;
+        const resolvedCatName = catCheck.category_name || category;
         const savedImage = saveBase64Image(image);
         let newProd = null;
 
@@ -457,7 +501,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         try {
             const result = await pool.query(`
                 INSERT INTO products (
-                    name, description, short_description, category_id, price, compare_price,
+                    name, description, short_description, resolvedCatId, price, compare_price,
                     sku, stock, weight, image, badge, status,
                     feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
                     seo_title, seo_description
@@ -468,7 +512,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 name || "Product",
                 description || "",
                 short_description || "",
-                category_id || null,
+                resolvedCatId,
                 Number(price) || 0,
                 compare_price ? Number(compare_price) : null,
                 sku || null,
@@ -568,6 +612,17 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
         const savedImage = saveBase64Image(image);
         let updatedProd = null;
 
+        let resolvedCatId = null;
+        let resolvedCatName = category;
+        if (category_id !== undefined || (category !== undefined && category !== "")) {
+            const catCheck = await resolveAndValidateCategory(category_id, category);
+            if (!catCheck.valid) {
+                return res.status(400).json({ success: false, message: catCheck.error });
+            }
+            resolvedCatId = catCheck.category_id;
+            resolvedCatName = catCheck.category_name || category;
+        }
+
         const featureBadgesJson = feature_badges !== undefined ? JSON.stringify(feature_badges) : null;
         const highlightsJson = highlights !== undefined ? JSON.stringify(highlights) : null;
         const ingredientsJson = ingredients !== undefined ? JSON.stringify(ingredients) : null;
@@ -598,7 +653,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 WHERE id=$20
                 RETURNING *
             `, [
-                name, description, short_description, category_id,
+                name, description, short_description, resolvedCatId,
                 price !== undefined ? Number(price) : null,
                 compare_price !== undefined ? Number(compare_price) : null,
                 sku, stock !== undefined ? Number(stock) : null,

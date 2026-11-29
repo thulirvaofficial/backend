@@ -525,7 +525,28 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         try {
+            // Safely unassign affected products without deleting or assigning a default category
+            await pool.query("UPDATE products SET category_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE category_id = $1", [id]);
             await pool.query("DELETE FROM categories WHERE id=$1", [id]);
+        } catch (_) {}
+
+        // Also update local products.json so affected products become Uncategorized (preserving all other fields)
+        try {
+            const prodsFile = path.resolve(__dirname, "..", "data", "products.json");
+            if (fs.existsSync(prodsFile)) {
+                const prods = JSON.parse(fs.readFileSync(prodsFile, "utf-8"));
+                let changed = false;
+                const nextProds = prods.map(p => {
+                    if (Number(p.category_id) === id) {
+                        changed = true;
+                        return { ...p, category_id: null, category: null, category_name: null };
+                    }
+                    return p;
+                });
+                if (changed) {
+                    fs.writeFileSync(prodsFile, JSON.stringify(nextProds, null, 2), "utf-8");
+                }
+            }
         } catch (_) {}
 
         const local = loadLocalCategories();

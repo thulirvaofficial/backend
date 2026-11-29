@@ -344,13 +344,33 @@ async function getMonitoredCustomers({ search = "", status = "ALL", page = 1, li
     const startIndex = (page - 1) * limit;
     const paginated = list.slice(startIndex, startIndex + limit);
 
-    // Summary KPIs
+    // Summary KPIs + Real COD Order Stats
+    let ordersList = orders;
+    try {
+        const dbOrders = await pool.query("SELECT id, payment_method, order_status, payment_status, total, user_id FROM orders");
+        if (dbOrders.rows && dbOrders.rows.length > 0) {
+            ordersList = dbOrders.rows;
+        }
+    } catch (_) {}
+
+    const codOrders = ordersList.filter(o => (o.payment_method || "").toLowerCase().includes("cod") || (o.payment_method || "").toLowerCase().includes("cash"));
+    const pendingCodOrders = codOrders.filter(o => !["delivered", "completed", "cancelled", "rejected", "failed"].includes((o.order_status || "").toLowerCase())).length;
+    const completedCodOrders = codOrders.filter(o => ["delivered", "completed"].includes((o.order_status || "").toLowerCase())).length;
+    const cancelledCodOrders = codOrders.filter(o => ["cancelled", "rejected", "failed"].includes((o.order_status || "").toLowerCase())).length;
+    const restrictedIds = new Set(list.filter(c => c.cod_eligible === false).map(c => String(c.id)));
+    const highRiskOrders = codOrders.filter(o => restrictedIds.has(String(o.user_id)) || ["cancelled", "failed", "rejected"].includes((o.order_status || "").toLowerCase())).length;
+
     const allCustomers = users.filter(u => u.role !== "admin" && u.role !== "super_admin");
     const summary = {
         total_customers: allCustomers.length,
         cod_restricted: allCustomers.filter(c => c.cod_eligible === false).length,
         at_risk_warned: allCustomers.filter(c => c.cod_refusal_count === 1 && c.cod_eligible !== false).length,
-        healthy_cod: allCustomers.filter(c => (c.cod_refusal_count || 0) === 0 && c.cod_eligible !== false).length
+        healthy_cod: allCustomers.filter(c => (c.cod_refusal_count || 0) === 0 && c.cod_eligible !== false).length,
+        total_cod_orders: codOrders.length,
+        pending_cod_orders: pendingCodOrders,
+        completed_cod_orders: completedCodOrders,
+        cancelled_cod_orders: cancelledCodOrders,
+        high_risk_orders: highRiskOrders
     };
 
     return {
