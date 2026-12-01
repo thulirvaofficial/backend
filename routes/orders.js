@@ -266,12 +266,7 @@ router.post("/", async (req, res) => {
             return [];
         })();
 
-        const loyaltyService = require("../services/loyaltyService");
-        const curdPotService = require("../services/curdPotService");
-        const potConfig = await curdPotService.getConfig().catch(() => ({ is_enabled: true, default_deposit_amount: 20 }));
-
         let subtotal = 0;
-        let pot_deposit_total = 0;
         for (const item of items) {
             const pId = Number(item.id || item.product_id);
             const reqQty = Math.max(1, parseInt(item.quantity) || 1);
@@ -309,55 +304,18 @@ router.post("/", async (req, res) => {
                     });
                 }
 
-                // Authoritative server-side price enforcement (check product_variants table first!)
+                // Authoritative server-side price enforcement
                 let authoritativePrice = Number(productRecord.price || 0);
                 const vId = Number(item.variant_id || item.variantId);
-                const weightStr = String(item.weight || item.selected_weight || item.variant_name || "").trim();
-                let matchedVariant = null;
+                const weightStr = String(item.weight || item.selected_weight || "").toLowerCase();
 
-                try {
-                    if (!isNaN(vId) && vId > 0) {
-                        const vRes = await pool.query(
-                            "SELECT * FROM product_variants WHERE id = $1 AND product_id = $2 AND is_active = true",
-                            [vId, pId]
-                        );
-                        if (vRes.rows.length > 0) matchedVariant = vRes.rows[0];
-                    }
-                    if (!matchedVariant && weightStr) {
-                        const vRes2 = await pool.query(
-                            "SELECT * FROM product_variants WHERE product_id = $1 AND LOWER(name) = LOWER($2) AND is_active = true LIMIT 1",
-                            [pId, weightStr]
-                        );
-                        if (vRes2.rows.length > 0) matchedVariant = vRes2.rows[0];
-                    }
-                } catch (_) {}
-
-                if (matchedVariant) {
-                    authoritativePrice = Number(matchedVariant.price);
-                    item.variant_id = matchedVariant.id;
-                    item.variant_name = matchedVariant.name;
-                    item.weight = matchedVariant.name;
-                } else {
-                    const wLow = weightStr.toLowerCase();
-                    if (vId === 501 || (wLow.includes("500") && productRecord.name.toLowerCase().includes("milk"))) {
-                        authoritativePrice = 44;
-                    } else if (vId === 502 || (wLow.includes("1") && wLow.includes("l") && productRecord.name.toLowerCase().includes("milk"))) {
-                        authoritativePrice = 82;
-                    } else if (productRecord.name.toLowerCase().includes("ghee") && authoritativePrice <= 0) {
-                        authoritativePrice = 1200;
-                    }
+                if (vId === 501 || (weightStr.includes("500") && productRecord.name.toLowerCase().includes("milk"))) {
+                    authoritativePrice = 44;
+                } else if (vId === 502 || (weightStr.includes("1") && weightStr.includes("l") && productRecord.name.toLowerCase().includes("milk"))) {
+                    authoritativePrice = 82;
+                } else if (productRecord.name.toLowerCase().includes("ghee")) {
+                    authoritativePrice = 1200;
                 }
-
-                // Curd Pot Deposit Calculation (kept separate from product price)
-                let potDepositPerUnit = 0;
-                if (potConfig.is_enabled !== false && (productRecord.is_pot_product || Number(productRecord.pot_deposit_amount || 0) > 0)) {
-                    potDepositPerUnit = Number(productRecord.pot_deposit_amount || 0) > 0
-                        ? Number(productRecord.pot_deposit_amount)
-                        : Number(potConfig.default_deposit_amount || 20);
-                }
-                item.pot_deposit_per_unit = potDepositPerUnit;
-                item.pot_deposit_total = Number((potDepositPerUnit * reqQty).toFixed(2));
-                pot_deposit_total += item.pot_deposit_total;
 
                 item.price = authoritativePrice;
                 item.name = item.name || productRecord.name;
@@ -369,60 +327,6 @@ router.post("/", async (req, res) => {
             }
 
             subtotal += Number(item.price) * reqQty;
-        }
-        pot_deposit_total = Number(pot_deposit_total.toFixed(2));
-
-        // Server-side validation of loyalty points redemption & reward coupon code
-        let loyalty_points_redeemed = 0;
-        let loyalty_discount = 0;
-        let reward_redemption_id = null;
-        let reward_free_delivery = false;
-        const requestedLoyaltyPts = Math.max(0, parseInt(req.body.loyalty_points_to_redeem || 0, 10) || 0);
-        const rewardCode = String(req.body.reward_coupon_code || "").trim();
-
-        if (authenticatedUserId && requestedLoyaltyPts > 0) {
-            const lCfg = await loyaltyService.getConfig();
-            if (lCfg.is_enabled) {
-                const lSum = await loyaltyService.getCustomerSummary(authenticatedUserId);
-                const availPts = Number(lSum.account.available_points || 0);
-                if (availPts < requestedLoyaltyPts) {
-                    return res.status(400).json({ success: false, message: `Insufficient loyalty points (available: ${availPts}).` });
-                }
-                if (requestedLoyaltyPts < Number(lCfg.min_redeem_points || 0)) {
-                    return res.status(400).json({ success: false, message: `Minimum ${lCfg.min_redeem_points} points required to redeem.` });
-                }
-                const maxDisc = (subtotal * Number(lCfg.max_redeem_percent || 50)) / 100;
-                const rawDisc = requestedLoyaltyPts * Number(lCfg.point_value_inr || 1);
-                loyalty_discount = Number(Math.min(maxDisc, rawDisc, subtotal).toFixed(2));
-                loyalty_points_redeemed = requestedLoyaltyPts;
-            }
-        }
-
-        if (authenticatedUserId && rewardCode) {
-            const rRes = await pool.query(
-                `SELECT rr.*, rc.min_order_value, rc.max_discount
-                 FROM reward_redemptions rr
-                 LEFT JOIN rewards_catalog rc ON rc.id = rr.reward_id
-                 WHERE rr.user_id = $1 AND UPPER(rr.coupon_code) = UPPER($2) AND rr.status = 'active'`,
-                [authenticatedUserId, rewardCode]
-            ).catch(() => ({ rows: [] }));
-            if (rRes.rows.length > 0) {
-                const red = rRes.rows[0];
-                if (!red.expires_at || new Date(red.expires_at) >= new Date()) {
-                    if (subtotal >= Number(red.min_order_value || 0)) {
-                        reward_redemption_id = red.id;
-                        if (red.reward_type === "free_delivery") {
-                            reward_free_delivery = true;
-                        } else if (red.reward_type === "discount_percent") {
-                            let d = (subtotal * Number(red.discount_value || 0)) / 100;
-                            if (Number(red.max_discount || 0) > 0) d = Math.min(d, Number(red.max_discount));
-                            loyalty_discount = Number((loyalty_discount + Math.min(subtotal, d)).toFixed(2));
-                        } else if (red.reward_type === "discount_fixed" || red.reward_type === "custom") {
-                            loyalty_discount = Number((loyalty_discount + Math.min(subtotal, Number(red.discount_value || 0))).toFixed(2));
-                        }
-                    }
-                }
-            }
         }
 
         // 1. Delivery Availability Check (Morning, Evening, 24/7 or Temporarily Disabled)
@@ -444,8 +348,8 @@ router.post("/", async (req, res) => {
             zone: delivery_zone,
             distance_km: req.body.distance_km || null
         });
-        const delivery = reward_free_delivery ? 0 : chargeCalc.delivery_fee;
-        const total = Math.max(0, Number((subtotal + pot_deposit_total + delivery - discount_amount - loyalty_discount + tip_amount).toFixed(2)));
+        const delivery = chargeCalc.delivery_fee;
+        const total = Math.max(0, subtotal + delivery - discount_amount + tip_amount);
 
         const savedProof = saveBase64Image(payment_proof);
         const order_number = generateUniqueOrderNumber();
@@ -508,9 +412,8 @@ router.post("/", async (req, res) => {
                         order_number, user_id, customer_name, customer_phone, customer_email,
                         address, city, state, pincode, subtotal, delivery_charge, discount_amount, coupon_code, total,
                         payment_method, payment_status, order_status, transaction_id, payment_proof,
-                        delivery_type, delivery_zone, pickup_location_id, pickup_location_name, pickup_slot, tip_amount,
-                        pot_deposit_total, loyalty_points_redeemed, loyalty_discount, reward_redemption_id
-                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
+                        delivery_type, delivery_zone, pickup_location_id, pickup_location_name, pickup_slot, tip_amount
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
                     RETURNING *`,
                     [
                         order_number, validUserId, customer_name, customer_phone, customer_email,
@@ -524,8 +427,7 @@ router.post("/", async (req, res) => {
                         "pending",
                         transaction_id, savedProof || "",
                         order_type, delivery_zone,
-                        pickup_location_id, pickup_location_name, pickup_slot, tip_amount,
-                        pot_deposit_total, loyalty_points_redeemed, loyalty_discount, reward_redemption_id
+                        pickup_location_id, pickup_location_name, pickup_slot, tip_amount
                     ]
                 );
 
@@ -547,14 +449,9 @@ router.post("/", async (req, res) => {
                     const itmTot = qty * prc;
 
                     await client.query(
-                        `INSERT INTO order_items (order_id, product_id, product_name, quantity, price, total, variant_id, variant_name, weight, image, pot_deposit_per_unit, pot_deposit_total)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-                        [
-                            createdOrderId, validProdId, prodName, qty, prc, itmTot,
-                            item.variant_id || null, item.variant_name || null,
-                            item.weight || "", item.image || "",
-                            Number(item.pot_deposit_per_unit || 0), Number(item.pot_deposit_total || 0)
-                        ]
+                        `INSERT INTO order_items (order_id, product_id, product_name, quantity, price, total, weight, image)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                        [createdOrderId, validProdId, prodName, qty, prc, itmTot, item.weight || "", item.image || ""]
                     );
 
                     // Automatic stock reduction
@@ -584,63 +481,6 @@ router.post("/", async (req, res) => {
                      VALUES ($1, 'pending', 'Order placed by customer')`,
                     [createdOrderId]
                 );
-
-                // Record Curd Pot Deposits (if any)
-                if (validUserId && pot_deposit_total > 0) {
-                    await curdPotService.recordOrderDeposits({
-                        orderId: createdOrderId,
-                        orderNumber: order_number,
-                        userId: validUserId,
-                        customerName: customer_name,
-                        customerPhone: customer_phone,
-                        items: items.map(it => ({ ...it, product_id: it.id || it.product_id })),
-                        client
-                    });
-                }
-
-                // Deduct redeemed loyalty points & mark reward redemption used
-                if (validUserId && loyalty_points_redeemed > 0) {
-                    await loyaltyService.redeemPoints({
-                        userId: validUserId,
-                        pointsToRedeem: loyalty_points_redeemed,
-                        idempotencyKey: `order_redeem_${order_number}`,
-                        referenceId: order_number,
-                        description: `Redeemed at checkout for order ${order_number}`,
-                        client
-                    });
-                }
-                if (validUserId && reward_redemption_id) {
-                    await client.query(
-                        `UPDATE reward_redemptions SET status = 'used', order_id = $1, used_at = NOW()
-                         WHERE id = $2 AND user_id = $3 AND status = 'active'`,
-                        [createdOrderId, reward_redemption_id, validUserId]
-                    );
-                }
-
-                // Award loyalty points for qualifying order
-                if (validUserId) {
-                    const lCfg = await loyaltyService.getConfig();
-                    if (lCfg.is_enabled && subtotal >= Number(lCfg.min_order_amount || 0)) {
-                        const rawPts = Math.floor(subtotal * Number(lCfg.points_per_rupee || 0.1)) + Number(lCfg.points_per_order || 0);
-                        const earnedPts = Math.round(rawPts * Number(lCfg.campaign_multiplier || 1));
-                        if (earnedPts > 0) {
-                            await loyaltyService.creditPoints({
-                                userId: validUserId,
-                                points: earnedPts,
-                                type: "earn",
-                                referenceId: order_number,
-                                idempotencyKey: `order_earn_${order_number}`,
-                                description: `Earned from order ${order_number}`,
-                                notify: true,
-                                client
-                            });
-                            await client.query(
-                                "UPDATE orders SET loyalty_points_earned = $1 WHERE id = $2",
-                                [earnedPts, createdOrderId]
-                            );
-                        }
-                    }
-                }
 
                 await client.query("COMMIT");
                 client.release();
@@ -704,11 +544,8 @@ router.post("/", async (req, res) => {
             delivery_instructions: req.body.delivery_instructions || req.body.instructions || "",
             serviceable_area_id: serviceableAreaId,
             subtotal,
-            pot_deposit_total,
             delivery_charge: delivery,
             discount_amount,
-            loyalty_points_redeemed,
-            loyalty_discount,
             coupon_code,
             total,
             total_price: total,

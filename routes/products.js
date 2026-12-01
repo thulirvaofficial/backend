@@ -59,7 +59,7 @@ async function attachVariantsToProducts(products) {
     for (const p of products) {
         try {
             const res = await pool.query(
-                "SELECT * FROM product_variants WHERE product_id = $1 AND is_active = true ORDER BY sort_order ASC, price ASC",
+                "SELECT * FROM product_variants WHERE product_id = $1 AND is_active = true ORDER BY price ASC",
                 [p.id]
             );
             if (res.rows.length > 0) {
@@ -74,33 +74,6 @@ async function attachVariantsToProducts(products) {
         }
     }
     return products;
-}
-
-async function upsertProductVariants(productId, variants) {
-    if (!Array.isArray(variants)) return;
-    await pool.query("DELETE FROM product_variants WHERE product_id = $1", [productId]);
-    for (let i = 0; i < variants.length; i++) {
-        const v = variants[i];
-        if (!v || !v.name || v.price === undefined) continue;
-        await pool.query(
-            `INSERT INTO product_variants (product_id, name, variant_type, weight_value, unit, price, compare_price, stock, is_default, is_active, sort_order)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-            [
-                productId,
-                String(v.name).trim(),
-                v.variant_type || (/ml|l|litre|liter/i.test(v.unit || v.name) ? "volume" : "weight"),
-                v.weight_value || v.name,
-                v.unit || "g",
-                Number(v.price),
-                v.compare_price ? Number(v.compare_price) : null,
-                v.stock !== undefined ? Number(v.stock) : 50,
-                Boolean(v.is_default || i === 0),
-                v.is_active !== false,
-                v.sort_order !== undefined ? Number(v.sort_order) : i
-            ]
-        );
-    }
-    await pool.query("UPDATE products SET has_variants = $1 WHERE id = $2", [variants.length > 0, productId]).catch(() => {});
 }
 
 const PRODUCTS_JSON_PATH = path.resolve(__dirname, "..", "data", "products.json");
@@ -386,7 +359,7 @@ router.get("/:id/variants", async (req, res) => {
 
 router.post("/:id/variants", authenticateToken, adminOnly, async (req, res) => {
     const productId = parseInt(req.params.id);
-    const { name, variant_type, weight_value, unit, price, compare_price, stock, is_default, is_active, sort_order } = req.body;
+    const { name, weight_value, unit, price, compare_price, stock, is_default, is_active } = req.body;
 
     if (!name || price === undefined) {
         return res.status(400).json({ success: false, message: "Variant name and price are required" });
@@ -394,17 +367,10 @@ router.post("/:id/variants", authenticateToken, adminOnly, async (req, res) => {
 
     try {
         const result = await pool.query(`
-            INSERT INTO product_variants (product_id, name, variant_type, weight_value, unit, price, compare_price, stock, is_default, is_active, sort_order)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
-        `, [
-            productId, name, variant_type || (/ml|l|litre|liter/i.test(unit || name) ? "volume" : "weight"),
-            weight_value || name, unit || 'g', Number(price),
-            compare_price ? Number(compare_price) : null,
-            stock !== undefined ? Number(stock) : 50,
-            Boolean(is_default), is_active !== false, Number(sort_order || 0)
-        ]);
-        await pool.query("UPDATE products SET has_variants = true WHERE id = $1", [productId]).catch(() => {});
+        `, [productId, name, weight_value || name, unit || 'g', Number(price), compare_price ? Number(compare_price) : null, stock ? Number(stock) : 50, Boolean(is_default), is_active !== false]);
         return res.json({ success: true, variant: result.rows[0] });
     } catch {
         const newId = Date.now();
@@ -516,7 +482,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
             name, description, short_description, category, category_id,
             price, compare_price, sku, stock, weight, image, badge, status,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description, is_pot_product, pot_deposit_amount, variants
+            seo_title, seo_description
         } = req.body;
 
         const catCheck = await resolveAndValidateCategory(category_id, category);
@@ -535,12 +501,12 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         try {
             const result = await pool.query(`
                 INSERT INTO products (
-                    name, description, short_description, category_id, price, compare_price,
+                    name, description, short_description, resolvedCatId, price, compare_price,
                     sku, stock, weight, image, badge, status,
                     feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-                    seo_title, seo_description, is_pot_product, pot_deposit_amount
+                    seo_title, seo_description
                 )
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
                 RETURNING *
             `, [
                 name || "Product",
@@ -561,16 +527,8 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 storage_instructions || "",
                 usage_instructions || "",
                 seo_title || null,
-                seo_description || null,
-                Boolean(is_pot_product),
-                Number(pot_deposit_amount || 0)
+                seo_description || null
             ]);
-            if (result.rows.length > 0) {
-                newProd = result.rows[0];
-                if (Array.isArray(variants) && variants.length > 0) {
-                    await upsertProductVariants(newProd.id, variants);
-                }
-            }
             newProd = result.rows[0];
         } catch (dbErr) {
             console.warn("[CREATE PRODUCT DB WARN]:", dbErr.message);
@@ -649,7 +607,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
             name, description, short_description, category, category_id,
             price, compare_price, sku, stock, weight, image, status, badge,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description, is_pot_product, pot_deposit_amount, variants
+            seo_title, seo_description
         } = req.body;
         const savedImage = saveBase64Image(image);
         let updatedProd = null;
@@ -691,10 +649,8 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                     usage_instructions=COALESCE($17, usage_instructions),
                     seo_title=COALESCE($18, seo_title),
                     seo_description=COALESCE($19, seo_description),
-                    is_pot_product=COALESCE($20, is_pot_product),
-                    pot_deposit_amount=COALESCE($21, pot_deposit_amount),
                     updated_at=CURRENT_TIMESTAMP
-                WHERE id=$22
+                WHERE id=$20
                 RETURNING *
             `, [
                 name, description, short_description, resolvedCatId,
@@ -705,14 +661,9 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 featureBadgesJson, highlightsJson, ingredientsJson,
                 storage_instructions, usage_instructions,
                 seo_title, seo_description,
-                is_pot_product !== undefined ? Boolean(is_pot_product) : null,
-                pot_deposit_amount !== undefined ? Number(pot_deposit_amount) : null,
                 id
             ]);
             if (result.rows.length > 0) updatedProd = result.rows[0];
-            if (Array.isArray(variants)) {
-                await upsertProductVariants(id, variants);
-            }
         } catch (dbErr) {
             console.warn("[UPDATE PRODUCT DB WARN]:", dbErr.message);
         }
