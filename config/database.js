@@ -171,7 +171,29 @@ async function initializeDatabase() {
                 metadata JSONB DEFAULT '{}'::jsonb,
                 escalated_ticket_id VARCHAR(100),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )`
+            )`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS subtitle VARCHAR(200)`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS mobile_image VARCHAR(500)`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS bottle_image VARCHAR(500)`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS cta_secondary_label VARCHAR(100) DEFAULT 'Explore Our Story'`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS cta_secondary_destination VARCHAR(200) DEFAULT '/pages/about.html'`,
+            `ALTER TABLE banners ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+            `ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS variant_type VARCHAR(30) DEFAULT 'weight'`,
+            `ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS sort_order INTEGER DEFAULT 0`,
+            `ALTER TABLE products ADD COLUMN IF NOT EXISTS has_variants BOOLEAN DEFAULT false`,
+            `ALTER TABLE products ADD COLUMN IF NOT EXISTS pot_deposit_amount NUMERIC(10,2) DEFAULT 0`,
+            `ALTER TABLE products ADD COLUMN IF NOT EXISTS is_pot_product BOOLEAN DEFAULT false`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_id INTEGER`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_name VARCHAR(100)`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS weight VARCHAR(50)`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS image VARCHAR(500)`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS pot_deposit_per_unit NUMERIC(10,2) DEFAULT 0`,
+            `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS pot_deposit_total NUMERIC(10,2) DEFAULT 0`,
+            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS pot_deposit_total NUMERIC(10,2) DEFAULT 0`,
+            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS loyalty_points_earned INTEGER DEFAULT 0`,
+            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS loyalty_points_redeemed INTEGER DEFAULT 0`,
+            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS loyalty_discount NUMERIC(10,2) DEFAULT 0`,
+            `ALTER TABLE orders ADD COLUMN IF NOT EXISTS reward_redemption_id VARCHAR(100)`
         ];
         for (const sql of upgradeStatements) {
             try { await pool.query(sql); } catch (upErr) { console.error("[UPGRADE TABLE ERR]", upErr.message); }
