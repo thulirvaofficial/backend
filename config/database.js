@@ -35,6 +35,150 @@ async function initializeDatabase() {
             );
         `);
 
+        const upgradeStatements = [
+            `CREATE TABLE IF NOT EXISTS loyalty_config (
+                id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
+                is_enabled BOOLEAN DEFAULT true,
+                points_per_rupee NUMERIC(10,4) DEFAULT 0.1,
+                points_per_order INTEGER DEFAULT 0,
+                min_order_amount NUMERIC(10,2) DEFAULT 50,
+                point_value_inr NUMERIC(10,4) DEFAULT 1.0,
+                min_redeem_points INTEGER DEFAULT 10,
+                max_redeem_percent INTEGER DEFAULT 50,
+                new_customer_bonus INTEGER DEFAULT 25,
+                subscription_bonus_points INTEGER DEFAULT 50,
+                points_expiry_days INTEGER DEFAULT 365,
+                campaign_multiplier NUMERIC(10,2) DEFAULT 1.0,
+                campaign_name VARCHAR(150) DEFAULT '',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `INSERT INTO loyalty_config (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`,
+            `CREATE TABLE IF NOT EXISTS loyalty_accounts (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                available_points INTEGER NOT NULL DEFAULT 0,
+                lifetime_earned INTEGER NOT NULL DEFAULT 0,
+                lifetime_redeemed INTEGER NOT NULL DEFAULT 0,
+                store_credit_balance NUMERIC(10,2) NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `CREATE TABLE IF NOT EXISTS loyalty_transactions (
+                id VARCHAR(100) PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                type VARCHAR(30) NOT NULL,
+                points INTEGER NOT NULL DEFAULT 0,
+                credit_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+                balance_after INTEGER NOT NULL DEFAULT 0,
+                credit_after NUMERIC(10,2) NOT NULL DEFAULT 0,
+                reference_id VARCHAR(120),
+                idempotency_key VARCHAR(150) UNIQUE,
+                description TEXT,
+                reason TEXT,
+                admin_id VARCHAR(100),
+                expires_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `CREATE TABLE IF NOT EXISTS rewards_catalog (
+                id VARCHAR(100) PRIMARY KEY,
+                name VARCHAR(200) NOT NULL,
+                description TEXT,
+                image VARCHAR(500),
+                points_required INTEGER NOT NULL DEFAULT 50,
+                reward_type VARCHAR(40) NOT NULL DEFAULT 'discount_fixed',
+                discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
+                max_discount NUMERIC(10,2) DEFAULT 0,
+                min_order_value NUMERIC(10,2) DEFAULT 0,
+                valid_from TIMESTAMP,
+                valid_until TIMESTAMP,
+                total_limit INTEGER DEFAULT 0,
+                per_customer_limit INTEGER DEFAULT 1,
+                used_count INTEGER DEFAULT 0,
+                applicable_products JSONB DEFAULT '[]'::jsonb,
+                applicable_categories JSONB DEFAULT '[]'::jsonb,
+                is_active BOOLEAN DEFAULT true,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `CREATE TABLE IF NOT EXISTS reward_redemptions (
+                id VARCHAR(100) PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                reward_id VARCHAR(100) NOT NULL REFERENCES rewards_catalog(id) ON DELETE CASCADE,
+                reward_name VARCHAR(200) NOT NULL,
+                points_spent INTEGER NOT NULL DEFAULT 0,
+                reward_type VARCHAR(40) NOT NULL,
+                discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
+                coupon_code VARCHAR(80) UNIQUE NOT NULL,
+                status VARCHAR(30) NOT NULL DEFAULT 'active',
+                order_id INTEGER,
+                expires_at TIMESTAMP,
+                redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                used_at TIMESTAMP
+            )`,
+            `CREATE TABLE IF NOT EXISTS curd_pot_config (
+                id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
+                is_enabled BOOLEAN DEFAULT true,
+                default_deposit_amount NUMERIC(10,2) DEFAULT 20.0,
+                return_method VARCHAR(30) DEFAULT 'store_credit',
+                points_per_rupee_deposit NUMERIC(10,2) DEFAULT 1.0,
+                require_verification BOOLEAN DEFAULT true,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `INSERT INTO curd_pot_config (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`,
+            `CREATE TABLE IF NOT EXISTS curd_pot_deposits (
+                id VARCHAR(100) PRIMARY KEY,
+                pot_reference VARCHAR(120) UNIQUE NOT NULL,
+                order_id INTEGER,
+                order_number VARCHAR(100),
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                customer_name VARCHAR(150),
+                customer_phone VARCHAR(30),
+                product_id INTEGER,
+                product_name VARCHAR(200),
+                quantity INTEGER NOT NULL DEFAULT 1,
+                deposit_per_pot NUMERIC(10,2) NOT NULL DEFAULT 20,
+                total_deposit NUMERIC(10,2) NOT NULL DEFAULT 20,
+                status VARCHAR(30) NOT NULL DEFAULT 'issued',
+                return_requested_at TIMESTAMP,
+                verified_by VARCHAR(100),
+                verified_at TIMESTAMP,
+                rejected_reason TEXT,
+                credited_amount NUMERIC(10,2) DEFAULT 0,
+                credited_points INTEGER DEFAULT 0,
+                credit_method VARCHAR(30),
+                loyalty_tx_id VARCHAR(100),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `CREATE TABLE IF NOT EXISTS ai_assistant_config (
+                id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
+                is_enabled BOOLEAN DEFAULT true,
+                assistant_name VARCHAR(100) DEFAULT 'Thulirva Care AI',
+                welcome_message TEXT DEFAULT 'Vanakkam! Ask me about fresh milk volumes, vegetable weights, prices, your orders, loyalty points, or curd pot deposits.',
+                system_knowledge TEXT DEFAULT '',
+                support_policies TEXT DEFAULT '100% farm fresh guarantee. Reusable curd pot deposits are credited to your reward balance once returned and verified.',
+                escalation_enabled BOOLEAN DEFAULT true,
+                max_messages_per_hour INTEGER DEFAULT 40,
+                suggested_questions JSONB DEFAULT '["What are today''s milk volumes & prices?","What vegetable weights do you offer?","Check my order status","How do curd pot deposits work?","Check my loyalty points & rewards"]'::jsonb,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`,
+            `INSERT INTO ai_assistant_config (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`,
+            `CREATE TABLE IF NOT EXISTS ai_conversations (
+                id VARCHAR(100) PRIMARY KEY,
+                session_id VARCHAR(120) NOT NULL,
+                user_id INTEGER,
+                user_name VARCHAR(150),
+                role VARCHAR(20) NOT NULL,
+                message TEXT NOT NULL,
+                metadata JSONB DEFAULT '{}'::jsonb,
+                escalated_ticket_id VARCHAR(100),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )`
+        ];
+        for (const sql of upgradeStatements) {
+            try { await pool.query(sql); } catch (upErr) { console.error("[UPGRADE TABLE ERR]", upErr.message); }
+        }
+        await pool.query(`
+        `);
+
         // Ensure all required columns exist on users
         const userCols = [
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30)",
