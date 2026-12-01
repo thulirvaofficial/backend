@@ -769,7 +769,7 @@ async function initializeDatabase() {
                 INSERT INTO announcements (title, message, badge, target_role, is_published)
                 VALUES (
                     '🌾 Fresh Morning Milking Dispatched Daily',
-                    'Direct from our Kanchipuram pasture farms to your doorstep every morning by 7:00 AM. 100% pure, unadulterated & chilled A2 milk.',
+                    'Direct from our Kanchipuram pasture farms to your doorstep every morning by 7:00 AM. 100% pure, unadulterated & chilled fresh cow milk.',
                     'Farm Update',
                     'all',
                     true
@@ -877,7 +877,7 @@ async function initializeDatabase() {
                 INSERT INTO banners (title, description, image, button_label, destination, is_active, sort_order)
                 VALUES (
                     'Pure Goodness from Our Farms',
-                    'Farm fresh A2 milk, hand-churned ghee and organic dairy directly to your doorstep.',
+                    'Farm fresh cow milk, hand-churned ghee and organic dairy directly to your doorstep.',
                     '/assets/images/home_clean_bg.png',
                     'Shop Now',
                     '/shop',
