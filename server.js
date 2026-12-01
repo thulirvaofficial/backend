@@ -455,6 +455,12 @@ app.use("/api/admin/app/releases", adminAppReleaseRoutes);
 
 // Isolated Vegetable Shop POS & In-App Admin Module
 app.use("/api/veg-pos", vegPosRoutes);
+
+// Loyalty, Rewards, Curd Pot Deposits & AI Assistant
+app.use("/api/loyalty", require("./routes/loyalty"));
+app.use("/api/rewards", require("./routes/rewards"));
+app.use("/api/curd-pots", require("./routes/curdPots"));
+app.use("/api/ai", require("./routes/aiAssistant"));
 app.use("/api/health", require("./routes/v1/health"));
 app.use("/api/earnings-v1", require("./routes/v1/earnings"));
 app.use("/api/bank-accounts", require("./routes/v1/bankAccounts"));
