@@ -190,7 +190,8 @@ router.get(["/", "/all", "/list"], async (req, res) => {
         // Market Fresh is automatically hidden outside Friday and Sunday (Asia/Kolkata)
         const { isMarketFreshDay, isMarketFreshCategory } = require("../utils/marketFreshSchedule");
         const marketDay = isMarketFreshDay();
-        const includeInactive = req.query.all === "true" || req.query.include_inactive === "true";
+        const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
+        const includeInactive = isAdminEndpoint || req.query.all === "true" || req.query.include_inactive === "true";
 
         const enriched = categories.map(c => {
             if (isMarketFreshCategory(c)) {
@@ -542,37 +543,45 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
     }
 });
 
-// DELETE CATEGORY (Admin Only)
+// DELETE CATEGORY (Admin Only — cascade-deletes all products under that category)
 router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
+        const local = loadLocalCategories();
+        const toDelete = local.find(c => Number(c.id) === id || Number(c.category_id) === id) || null;
+        let catName = toDelete ? (toDelete.name || toDelete.display_name || "") : "";
+
         try {
-            // Safely unassign affected products without deleting or assigning a default category
-            await pool.query("UPDATE products SET category_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE category_id = $1", [id]);
+            if (!catName) {
+                const cRes = await pool.query("SELECT name FROM categories WHERE id = $1 LIMIT 1", [id]);
+                if (cRes.rows[0]) catName = cRes.rows[0].name || "";
+            }
+            // Delete all products under this category (by category_id or category name)
+            await pool.query(
+                "DELETE FROM products WHERE category_id = $1 OR ($2 <> '' AND LOWER(COALESCE(category, '')) = LOWER($2))",
+                [id, catName]
+            );
             await pool.query("DELETE FROM categories WHERE id=$1", [id]);
         } catch (_) {}
 
-        // Also update local products.json so affected products become Uncategorized (preserving all other fields)
+        // Also delete matching products from local products.json
+        let deletedProductsCount = 0;
         try {
             const prodsFile = path.resolve(__dirname, "..", "data", "products.json");
             if (fs.existsSync(prodsFile)) {
                 const prods = JSON.parse(fs.readFileSync(prodsFile, "utf-8"));
-                let changed = false;
-                const nextProds = prods.map(p => {
-                    if (Number(p.category_id) === id) {
-                        changed = true;
-                        return { ...p, category_id: null, category: null, category_name: null };
-                    }
-                    return p;
+                const nextProds = prods.filter(p => {
+                    const matchId = Number(p.category_id) === id;
+                    const matchName = catName && String(p.category || p.category_name || "").toLowerCase().trim() === catName.toLowerCase().trim();
+                    return !(matchId || matchName);
                 });
-                if (changed) {
+                deletedProductsCount = prods.length - nextProds.length;
+                if (deletedProductsCount > 0) {
                     fs.writeFileSync(prodsFile, JSON.stringify(nextProds, null, 2), "utf-8");
                 }
             }
         } catch (_) {}
 
-        const local = loadLocalCategories();
-        const toDelete = local.find(c => Number(c.id) === id || Number(c.category_id) === id);
         const updated = local.filter(c => Number(c.id) !== id && Number(c.category_id) !== id);
         saveLocalCategories(updated);
 
@@ -583,9 +592,13 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
             if (img2 && img2 !== img1) cleanupOldCategoryImage(img2, null, id);
         }
 
-        broadcastCategoryUpdate(req, { action: "delete", id });
+        broadcastCategoryUpdate(req, { action: "delete", id, deleted_products: deletedProductsCount });
 
-        return res.json({ success: true, message: "Category deleted successfully" });
+        return res.json({
+            success: true,
+            message: `Category deleted along with ${deletedProductsCount} product(s) under it.`,
+            deleted_products: deletedProductsCount
+        });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
