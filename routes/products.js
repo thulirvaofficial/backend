@@ -84,16 +84,19 @@ async function getInactiveCategorySet() {
     const { isMarketFreshDay, isMarketFreshCategory } = require("../utils/marketFreshSchedule");
     const marketDay = isMarketFreshDay();
     const inactive = new Set();
+    const addInactive = (c) => {
+        if (c.name) inactive.add(String(c.name).toLowerCase().trim());
+        if (c.display_name) inactive.add(String(c.display_name).toLowerCase().trim());
+        if (c.slug) inactive.add(String(c.slug).toLowerCase().trim());
+        if (c.category_key) inactive.add(String(c.category_key).toLowerCase().trim());
+        if (c.id !== undefined && c.id !== null) inactive.add(String(c.id));
+    };
     try {
-        const res = await pool.query("SELECT id, name, slug, is_active FROM categories");
+        const res = await pool.query("SELECT id, name, display_name, slug, category_key, is_active FROM categories");
         if (res.rows && res.rows.length > 0) {
             for (const c of res.rows) {
                 const effInactive = (c.is_active === false) || (isMarketFreshCategory(c) && !marketDay);
-                if (effInactive) {
-                    if (c.name) inactive.add(c.name.toLowerCase().trim());
-                    if (c.slug) inactive.add(c.slug.toLowerCase().trim());
-                    if (c.id !== undefined) inactive.add(String(c.id));
-                }
+                if (effInactive) addInactive(c);
             }
             return inactive;
         }
@@ -104,11 +107,7 @@ async function getInactiveCategorySet() {
             if (Array.isArray(cats)) {
                 for (const c of cats) {
                     const effInactive = (c.is_active === false) || (isMarketFreshCategory(c) && !marketDay);
-                    if (effInactive) {
-                        if (c.name) inactive.add(String(c.name).toLowerCase().trim());
-                        if (c.slug) inactive.add(String(c.slug).toLowerCase().trim());
-                        if (c.id !== undefined) inactive.add(String(c.id));
-                    }
+                    if (effInactive) addInactive(c);
                 }
             }
         }
@@ -286,6 +285,15 @@ router.get("/:id", async (req, res) => {
 
         if (!product) {
             return res.status(404).json({ success: false, message: "Product not found" });
+        }
+
+        if (req.query.include_inactive !== "true") {
+            const inactiveSet = await getInactiveCategorySet();
+            const catName = String(product.category || product.category_name || "").toLowerCase().trim();
+            const catId = product.category_id !== undefined && product.category_id !== null ? String(product.category_id) : "";
+            if (product.status !== "active" || product.is_active === false || inactiveSet.has(catName) || (catId && inactiveSet.has(catId))) {
+                return res.status(404).json({ success: false, message: "Product not available" });
+            }
         }
         const withVariants = await attachVariantsToProducts([product]);
         const enriched = attachContentToProducts(withVariants);
