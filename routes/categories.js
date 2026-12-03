@@ -556,13 +556,35 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
                 const cRes = await pool.query("SELECT name FROM categories WHERE id = $1 LIMIT 1", [id]);
                 if (cRes.rows[0]) catName = cRes.rows[0].name || "";
             }
-            // Delete all products under this category (by category_id or category name)
+
+            // Find all products under this category in DB
+            const pRows = await pool.query(
+                "SELECT id FROM products WHERE category_id = $1 OR ($2 <> '' AND LOWER(COALESCE(category, '')) = LOWER($2))",
+                [id, catName]
+            ).catch(() => ({ rows: [] }));
+
+            for (const pr of (pRows.rows || [])) {
+                try {
+                    await pool.query("DELETE FROM product_variants WHERE product_id = $1", [pr.id]).catch(() => {});
+                    await pool.query("DELETE FROM products WHERE id = $1", [pr.id]);
+                } catch (_) {
+                    // If product is referenced by historical order_items/subscriptions, detach & soft-delete it so category can still be deleted
+                    await pool.query(
+                        "UPDATE products SET category_id = NULL, category = NULL, status = 'deleted', is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+                        [pr.id]
+                    ).catch(() => {});
+                }
+            }
+
+            // Delete category itself (by id or name)
+            await pool.query("UPDATE products SET category_id = NULL WHERE category_id = $1", [id]).catch(() => {});
             await pool.query(
-                "DELETE FROM products WHERE category_id = $1 OR ($2 <> '' AND LOWER(COALESCE(category, '')) = LOWER($2))",
+                "DELETE FROM categories WHERE id = $1 OR ($2 <> '' AND LOWER(name) = LOWER($2))",
                 [id, catName]
             );
-            await pool.query("DELETE FROM categories WHERE id=$1", [id]);
-        } catch (_) {}
+        } catch (dbErr) {
+            console.warn("[DELETE CATEGORY DB WARN]", dbErr.message);
+        }
 
         // Also delete matching products from local products.json
         let deletedProductsCount = 0;
