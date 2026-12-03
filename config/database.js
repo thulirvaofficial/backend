@@ -1410,6 +1410,24 @@ async function initializeDatabase() {
             try { await pool.query(idxSql); } catch { }
         }
 
+        // Rewards, Loyalty, Cashback, Deposit Rewards, Wallet, AI Support & Audit Logs
+        try {
+            const fsMig = require("fs");
+            const pathMig = require("path");
+            const migPath = pathMig.resolve(__dirname, "..", "migrations", "002_create_ai_loyalty_wallet_tables.sql");
+            if (fsMig.existsSync(migPath)) {
+                const migSql = fsMig.readFileSync(migPath, "utf-8");
+                await pool.query(migSql);
+            }
+            const mig3Path = pathMig.resolve(__dirname, "..", "migrations", "003_market_fresh_prepaid_pickup.sql");
+            if (fsMig.existsSync(mig3Path)) {
+                const mig3Sql = fsMig.readFileSync(mig3Path, "utf-8");
+                await pool.query(mig3Sql);
+            }
+        } catch (migErr) {
+            console.warn("[MIGRATION 002 WARN]", migErr.message);
+        }
+
         // Ensure delivery_partners table exists without injecting fake mock data
         console.log("[+] Database tables ready");
         await syncAuthoritativeData(pool);

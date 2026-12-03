@@ -96,6 +96,12 @@ const { tipRouter, adminTipRouter } =
 const { codRouter, adminCodRouter } =
     require("./routes/codManagement");
 
+const { customerRouter: rewardsRouter, adminRouter: adminRewardsRouter } =
+    require("./routes/rewards");
+
+const { publicRouter: aiRouter, adminRouter: adminAiRouter } =
+    require("./routes/aiAssistant");
+
 const { publicRouter: appReleaseRoutes, adminRouter: adminAppReleaseRoutes } =
     require("./routes/appReleases");
 
@@ -455,6 +461,10 @@ app.use("/api/admin/app/releases", adminAppReleaseRoutes);
 
 // Isolated Vegetable Shop POS & In-App Admin Module
 app.use("/api/veg-pos", vegPosRoutes);
+app.use("/api/rewards", rewardsRouter);
+app.use("/api/admin/rewards", adminRewardsRouter);
+app.use("/api/ai", aiRouter);
+app.use("/api/admin/ai", adminAiRouter);
 app.use("/api/health", require("./routes/v1/health"));
 app.use("/api/earnings-v1", require("./routes/v1/earnings"));
 app.use("/api/bank-accounts", require("./routes/v1/bankAccounts"));

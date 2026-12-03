@@ -183,9 +183,68 @@ router.post("/", async (req, res) => {
         // Otherwise proceed with ONLY normal product items
         items = normalOrderItems;
 
+        // Enforce category visibility & product stock validation on backend
+        try {
+            const fsOrderCat = require("fs");
+            const pathOrderCat = require("path");
+            const catFile = pathOrderCat.resolve(__dirname, "..", "data", "categories.json");
+            const prodFile = pathOrderCat.resolve(__dirname, "..", "data", "products.json");
+            let allCats = [];
+            let allProds = [];
+            try {
+                const cRes = await pool.query("SELECT id, name, slug, is_active FROM categories");
+                if (cRes.rows && cRes.rows.length) allCats = cRes.rows;
+            } catch (_) {}
+            if (!allCats.length && fsOrderCat.existsSync(catFile)) {
+                allCats = JSON.parse(fsOrderCat.readFileSync(catFile, "utf-8"));
+            }
+            try {
+                const pRes = await pool.query("SELECT id, name, category, category_id, stock, status FROM products");
+                if (pRes.rows && pRes.rows.length) allProds = pRes.rows;
+            } catch (_) {}
+            if (!allProds.length && fsOrderCat.existsSync(prodFile)) {
+                allProds = JSON.parse(fsOrderCat.readFileSync(prodFile, "utf-8"));
+            }
+
+            const inactiveSet = new Set();
+            for (const c of allCats) {
+                if (c.is_active === false) {
+                    if (c.name) inactiveSet.add(String(c.name).toLowerCase().trim());
+                    if (c.slug) inactiveSet.add(String(c.slug).toLowerCase().trim());
+                    if (c.id !== undefined) inactiveSet.add(String(c.id));
+                }
+            }
+
+            for (const it of items) {
+                const prod = allProds.find(p => String(p.id) === String(it.product_id || it.id));
+                const catName = String((prod && (prod.category || prod.category_name)) || it.category || "").toLowerCase().trim();
+                const catId = prod && prod.category_id !== undefined ? String(prod.category_id) : "";
+                if (inactiveSet.has(catName) || (catId && inactiveSet.has(catId))) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Category '${(prod && prod.category) || it.category || "Market Fresh"}' is currently unavailable for new orders.`
+                    });
+                }
+                if (prod && prod.stock !== undefined && prod.stock !== null && Number(prod.stock) < Number(it.quantity || 1)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Insufficient stock for ${prod.name || it.name}. Available: ${prod.stock}`
+                    });
+                }
+            }
+        } catch (catValErr) {
+            console.warn("[ORDER CATEGORY/STOCK CHECK WARN]", catValErr.message);
+        }
+
         // Strict Master Switch Check: Cash on Delivery (COD) Validation (Module 4)
         const isCodOrder = String(payment_method || "").toLowerCase().includes("cod") || 
                            String(payment_method || "").toLowerCase().includes("cash on delivery");
+        if (isCodOrder && (req.body.is_prepaid_pickup === true || req.body.prepaid_pickup === true)) {
+            return res.status(400).json({
+                success: false,
+                message: "Prepaid Pickup orders require online payment (COD is not allowed for Prepaid Pickup)."
+            });
+        }
         if (isCodOrder) {
             const { getDeliveryConfig } = require("../services/businessConfigService");
             const bConfig = await getDeliveryConfig();
@@ -349,7 +408,41 @@ router.post("/", async (req, res) => {
             distance_km: req.body.distance_km || null
         });
         const delivery = chargeCalc.delivery_fee;
-        const total = Math.max(0, subtotal + delivery - discount_amount + tip_amount);
+        let total = Math.max(0, subtotal + delivery - discount_amount + tip_amount);
+
+        // Server-side Loyalty Points & Wallet Validation (Never trust frontend amounts)
+        const rewardsService = require("../services/rewardsService");
+        const rewardActorId = user_id || null;
+        let loyalty_points_redeemed = 0;
+        let loyalty_discount = 0;
+        let wallet_used = 0;
+
+        if (rewardActorId && Number(req.body.redeem_loyalty_points || 0) > 0) {
+            try {
+                const lp = await rewardsService.previewLoyaltyRedemption(rewardActorId, req.body.redeem_loyalty_points, total);
+                if (lp.eligible && lp.discount_amount > 0) {
+                    loyalty_points_redeemed = lp.points;
+                    loyalty_discount = lp.discount_amount;
+                    total = Math.max(0, total - loyalty_discount);
+                }
+            } catch (lpErr) {
+                console.warn("[LOYALTY PREVIEW WARN]", lpErr.message);
+            }
+        }
+
+        if (rewardActorId && Number(req.body.use_wallet_amount || 0) > 0) {
+            try {
+                const rSum = await rewardsService.getCustomerRewardsSummary(rewardActorId);
+                const availWal = Number(rSum.wallet?.available_balance || 0);
+                const reqWal = Math.max(0, Number(req.body.use_wallet_amount) || 0);
+                wallet_used = Math.round(Math.min(reqWal, availWal, total) * 100) / 100;
+                if (wallet_used > 0) {
+                    total = Math.max(0, Math.round((total - wallet_used) * 100) / 100);
+                }
+            } catch (wErr) {
+                console.warn("[WALLET CHECKOUT WARN]", wErr.message);
+            }
+        }
 
         const savedProof = saveBase64Image(payment_proof);
         const order_number = generateUniqueOrderNumber();
@@ -547,6 +640,9 @@ router.post("/", async (req, res) => {
             delivery_charge: delivery,
             discount_amount,
             coupon_code,
+            loyalty_points_redeemed,
+            loyalty_discount,
+            wallet_used,
             total,
             total_price: total,
             totalPrice: total,
@@ -575,6 +671,42 @@ router.post("/", async (req, res) => {
         };
 
         const curMocks = getMockOrders(); curMocks.unshift(orderData); saveOrdersToDisk(curMocks);
+
+        // Execute atomic wallet debit, loyalty redemption, and deposit record after order creation
+        const rewardUid = orderData.user_id;
+        if (rewardUid) {
+            if (loyalty_points_redeemed > 0) {
+                rewardsService.redeemLoyaltyPoints({
+                    userId: rewardUid,
+                    points: loyalty_points_redeemed,
+                    orderId: finalId,
+                    creditToWallet: false,
+                    idempotencyKey: `ORD_LOY_RED_${finalId}`
+                }).catch(e => console.warn("[LOYALTY REDEEM ORD ERR]", e.message));
+            }
+            if (wallet_used > 0) {
+                rewardsService.debitWallet({
+                    userId: rewardUid,
+                    amount: wallet_used,
+                    sourceType: "order_checkout",
+                    referenceId: String(finalId),
+                    idempotencyKey: `ORD_WAL_${finalId}`,
+                    description: `Used wallet on order #${order_number}`
+                }).catch(e => console.warn("[WALLET DEBIT ORD ERR]", e.message));
+            }
+            if (Number(req.body.deposit_amount_paid || 0) > 0) {
+                rewardsService.createDepositRecord({
+                    userId: rewardUid,
+                    orderId: finalId,
+                    productId: req.body.deposit_product_id || null,
+                    containerType: req.body.deposit_container_type || "glass_bottle_1l",
+                    depositAmountPaid: Number(req.body.deposit_amount_paid),
+                    referenceCode: `DEP_ORD_${finalId}`,
+                    status: "eligible",
+                    notes: `Container deposit on order #${order_number}`
+                }).catch(e => console.warn("[DEPOSIT RECORD ERR]", e.message));
+            }
+        }
 
         // Safely increment coupon usage count on successful order placement
         if (coupon_code) {
@@ -1235,6 +1367,25 @@ const updateOrderStatusHandler = async (req, res) => {
         notifyOrderStatusChange(order, normStatus).catch(e => {
             console.error("[NOTIFY STATUS CHANGE ERROR]", e.message);
         });
+        if (normStatus === "delivered" && order.user_id) {
+            const rewardsService = require("../services/rewardsService");
+            const amt = Number(order.subtotal || order.total || 0);
+            rewardsService.awardCashbackForOrder({
+                userId: order.user_id,
+                orderId: order.id,
+                orderAmount: amt,
+                items: order.items || [],
+                trigger: "on_delivery"
+            }).catch(() => {});
+            if (String(order.payment_status || "").toLowerCase() === "verified") {
+                rewardsService.awardLoyaltyPoints({
+                    userId: order.user_id,
+                    orderId: order.id,
+                    orderAmount: amt,
+                    isPaid: true
+                }).catch(() => {});
+            }
+        }
     }
 
     res.json({ success: true, message: "Order updated successfully", order });
@@ -1284,12 +1435,24 @@ const verifyPaymentHandler = async (req, res) => {
         });
     }
 
-    const memOrder = getMockOrders().find(o => o.id == rawId || o.id == id || o.order_number == rawId);
+    const mockList = getMockOrders();
+    const memOrder = mockList.find(o => o.id == rawId || o.id == id || o.order_number == rawId);
+    const crypto = require("crypto");
+    const isPickupOrd = (memOrder && (memOrder.delivery_type === "pickup" || memOrder.is_pickup || memOrder.is_prepaid_pickup)) || false;
+    const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const generatedPickupId = `PKP-${todayStr}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
     if (memOrder) {
         memOrder.payment_status = "verified";
         memOrder.order_status = memOrder.delivery_type === "pickup" ? "ready_for_pickup" : "processing";
         memOrder.verified_at = new Date().toISOString();
         memOrder.verified_by = verifiedBy;
+        if (isPickupOrd && !memOrder.pickup_id) {
+            memOrder.pickup_id = generatedPickupId;
+            memOrder.pickup_generated_at = new Date().toISOString();
+            memOrder.pickup_expires_at = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+        }
+        saveOrdersToDisk(mockList);
     }
 
     const order = (await getOrderForNotification(id)) || memOrder;
@@ -1298,11 +1461,39 @@ const verifyPaymentHandler = async (req, res) => {
         order.order_status = order.delivery_type === "pickup" ? "ready_for_pickup" : "processing";
         order.verified_at = new Date().toISOString();
         order.verified_by = verifiedBy;
+        if ((order.delivery_type === "pickup" || order.is_pickup || order.is_prepaid_pickup) && !order.pickup_id) {
+            order.pickup_id = (memOrder && memOrder.pickup_id) || generatedPickupId;
+            order.pickup_generated_at = new Date().toISOString();
+            order.pickup_expires_at = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+            try {
+                await pool.query(
+                    "UPDATE orders SET pickup_id = COALESCE(pickup_id, $1), pickup_generated_at = COALESCE(pickup_generated_at, CURRENT_TIMESTAMP), pickup_expires_at = COALESCE(pickup_expires_at, CURRENT_TIMESTAMP + INTERVAL '48 hours') WHERE id = $2 OR order_number = $3",
+                    [order.pickup_id, id, rawId]
+                );
+            } catch (_) {}
+        }
         notifyOrderStatusChange(order, order.order_status).catch(e => {
             console.error("[NOTIFY PAYMENT VERIFIED ERROR]", e.message);
         });
         sendPaymentNotification({ orderOrSub: order, status: "verified", amount: order.total }).catch(() => {});
         saveOrdersToDisk(getMockOrders());
+        if (order.user_id) {
+            const rewardsService = require("../services/rewardsService");
+            const amt = Number(order.subtotal || order.total || 0);
+            rewardsService.awardLoyaltyPoints({
+                userId: order.user_id,
+                orderId: order.id,
+                orderAmount: amt,
+                isPaid: true
+            }).catch(() => {});
+            rewardsService.awardCashbackForOrder({
+                userId: order.user_id,
+                orderId: order.id,
+                orderAmount: amt,
+                items: order.items || [],
+                trigger: "on_payment"
+            }).catch(() => {});
+        }
     }
 
     res.json({ success: true, message: "Payment verified successfully", order });
@@ -1411,7 +1602,16 @@ const cancelOrderHandler = async (req, res) => {
         console.error("Cancel order DB error:", err.message);
     }
 
-    const order = await getOrderForNotification(id);
+    const cancelMocks = getMockOrders();
+    const cancelMem = cancelMocks.find(o => o.id == id || o.id == req.params.id || o.order_number == req.params.id);
+    if (cancelMem) {
+        cancelMem.order_status = "cancelled";
+        cancelMem.cancellation_reason = reason;
+        cancelMem.stock_restored = true;
+        saveOrdersToDisk(cancelMocks);
+    }
+
+    const order = (await getOrderForNotification(id)) || cancelMem;
     if (order) {
         order.order_status = "cancelled";
         order.cancellation_reason = reason;
@@ -1426,6 +1626,20 @@ const cancelOrderHandler = async (req, res) => {
             targetId: order.id,
             forAdmin: true
         }).catch(() => {});
+        if (order.user_id) {
+            const rewardsService = require("../services/rewardsService");
+            rewardsService.reverseLoyaltyForOrder(order.user_id, order.id, reason).catch(() => {});
+            if (Number(order.wallet_used || 0) > 0) {
+                rewardsService.creditWallet({
+                    userId: order.user_id,
+                    amount: Number(order.wallet_used),
+                    sourceType: "refund",
+                    referenceId: String(order.id),
+                    idempotencyKey: `ORD_REFUND_${order.id}`,
+                    description: `Wallet refund for cancelled order #${order.order_number || order.id}`
+                }).catch(() => {});
+            }
+        }
     }
 
     res.json({ success: true, message: "Order cancelled successfully and stock restored.", order });
@@ -1440,7 +1654,16 @@ router.put("/:id/ready-pickup", authenticateToken, adminOnly, async (req, res) =
         await pool.query(`UPDATE orders SET order_status = 'ready_for_pickup', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
     } catch {}
 
-    const order = await getOrderForNotification(id);
+    const cancelMocks = getMockOrders();
+    const cancelMem = cancelMocks.find(o => o.id == id || o.id == req.params.id || o.order_number == req.params.id);
+    if (cancelMem) {
+        cancelMem.order_status = "cancelled";
+        cancelMem.cancellation_reason = reason;
+        cancelMem.stock_restored = true;
+        saveOrdersToDisk(cancelMocks);
+    }
+
+    const order = (await getOrderForNotification(id)) || cancelMem;
     if (order) {
         order.order_status = "ready_for_pickup";
         notifyOrderStatusChange(order, "ready_for_pickup").catch(e => {
@@ -1457,8 +1680,32 @@ router.put("/:id/ready-pickup", authenticateToken, adminOnly, async (req, res) =
 
 /* MARK PICKUP COLLECTED */
 router.put("/:id/collect-pickup", authenticateToken, adminOnly, async (req, res) => {
-    const id = parseInt(req.params.id);
-    const collectedBy = req.body.collected_by || req.body.staff_name || "Farm Store Staff";
+    const rawId = req.params.id;
+    const id = parseInt(rawId);
+    const collectedBy = req.body.collected_by || req.body.staff_name || req.user?.email || "Farm Store Staff";
+    const staffId = String(req.user?.id || "admin");
+
+    let targetOrder = null;
+    try {
+        const q = await pool.query("SELECT * FROM orders WHERE id = $1 OR order_number = $2 OR pickup_id = $2 LIMIT 1", [isNaN(id) ? -1 : id, rawId]);
+        if (q.rows[0]) targetOrder = q.rows[0];
+    } catch (_) {}
+    if (!targetOrder) {
+        targetOrder = getMockOrders().find(o => o.id == rawId || o.id == id || o.order_number == rawId || o.pickup_id == rawId) || null;
+    }
+
+    if (!targetOrder) {
+        return res.status(404).json({ success: false, message: "Pickup order not found." });
+    }
+    if (String(targetOrder.order_status || "").toLowerCase() === "collected") {
+        return res.status(409).json({ success: false, message: "Duplicate collection rejected: this pickup order has already been collected." });
+    }
+    if (["cancelled", "expired"].includes(String(targetOrder.order_status || "").toLowerCase())) {
+        return res.status(400).json({ success: false, message: `Cannot collect an order with status '${targetOrder.order_status}'.` });
+    }
+    if (String(targetOrder.payment_status || "").toLowerCase() !== "verified") {
+        return res.status(400).json({ success: false, message: "Unpaid order cannot be collected. Verify payment first." });
+    }
 
     try {
         await pool.query(
@@ -1466,17 +1713,28 @@ router.put("/:id/collect-pickup", authenticateToken, adminOnly, async (req, res)
                 order_status = 'collected',
                 pickup_collected_at = CURRENT_TIMESTAMP,
                 pickup_collected_by = $1,
+                pickup_collected_staff_id = $2,
                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = $2`,
-            [collectedBy, id]
+             WHERE id = $3 OR order_number = $4 OR pickup_id = $4`,
+            [collectedBy, staffId, isNaN(id) ? -1 : id, rawId]
         );
     } catch {}
 
-    const order = await getOrderForNotification(id);
+    const memOrd = getMockOrders().find(o => o.id == targetOrder.id);
+    if (memOrd) {
+        memOrd.order_status = "collected";
+        memOrd.pickup_collected_at = new Date().toISOString();
+        memOrd.pickup_collected_by = collectedBy;
+        memOrd.pickup_collected_staff_id = staffId;
+        saveOrdersToDisk(getMockOrders());
+    }
+
+    const order = (await getOrderForNotification(targetOrder.id)) || memOrd || targetOrder;
     if (order) {
         order.order_status = "collected";
         order.pickup_collected_at = new Date().toISOString();
         order.pickup_collected_by = collectedBy;
+        order.pickup_collected_staff_id = staffId;
         notifyOrderStatusChange(order, "collected").catch(e => {
             console.error("[NOTIFY COLLECTED ERROR]", e.message);
         });

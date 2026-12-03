@@ -274,5 +274,21 @@
     "display_order": 7,
     "itemCount": 10,
     "updated_at": "2026-11-28T10:10:42.936Z"
+  },
+  {
+    "id": 13,
+    "name": "Market Fresh",
+    "display_name": "Market Fresh",
+    "slug": "market-fresh",
+    "category_key": "market_fresh",
+    "emoji": "🥬",
+    "description": "Farm-fresh vegetables & daily market produce for prepaid store pickup or delivery",
+    "image": "/assets/images/products/cat_vegetables.png",
+    "website_image": "/assets/images/products/cat_vegetables.png",
+    "mobile_image": "/assets/images/products/cat_vegetables.png",
+    "is_active": true,
+    "display_order": 3,
+    "created_at": "2026-12-03T16:13:33.607Z",
+    "updated_at": "2026-12-03T16:34:00.943Z"
   }
 ]

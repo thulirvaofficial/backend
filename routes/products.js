@@ -77,7 +77,40 @@ async function attachVariantsToProducts(products) {
 }
 
 const PRODUCTS_JSON_PATH = path.resolve(__dirname, "..", "data", "products.json");
+const CATEGORIES_JSON_PATH = path.resolve(__dirname, "..", "data", "categories.json");
 const PRODUCT_CONTENT_PATH = path.resolve(__dirname, "..", "data", "product_content.json");
+
+async function getInactiveCategorySet() {
+    const inactive = new Set();
+    try {
+        const res = await pool.query("SELECT id, name, slug, is_active FROM categories");
+        if (res.rows && res.rows.length > 0) {
+            for (const c of res.rows) {
+                if (c.is_active === false) {
+                    if (c.name) inactive.add(c.name.toLowerCase().trim());
+                    if (c.slug) inactive.add(c.slug.toLowerCase().trim());
+                    if (c.id !== undefined) inactive.add(String(c.id));
+                }
+            }
+            return inactive;
+        }
+    } catch (_) {}
+    try {
+        if (fs.existsSync(CATEGORIES_JSON_PATH)) {
+            const cats = JSON.parse(fs.readFileSync(CATEGORIES_JSON_PATH, "utf-8"));
+            if (Array.isArray(cats)) {
+                for (const c of cats) {
+                    if (c.is_active === false) {
+                        if (c.name) inactive.add(String(c.name).toLowerCase().trim());
+                        if (c.slug) inactive.add(String(c.slug).toLowerCase().trim());
+                        if (c.id !== undefined) inactive.add(String(c.id));
+                    }
+                }
+            }
+        }
+    } catch (_) {}
+    return inactive;
+}
 
 function loadLocalProducts() {
     try {
@@ -186,7 +219,26 @@ router.get("/", async (req, res) => {
         } catch (_) { }
 
         if (!list.length) {
-            list = loadLocalProducts().filter(p => p.status === "active");
+            const allLocal = loadLocalProducts();
+            list = req.query.include_inactive === "true"
+                ? allLocal
+                : allLocal.filter(p => p.status === "active" && p.is_active !== false);
+        }
+
+        if (req.query.include_inactive !== "true") {
+            const inactiveSet = await getInactiveCategorySet();
+            if (inactiveSet.size > 0) {
+                list = list.filter(p => {
+                    const catName = String(p.category || p.category_name || "").toLowerCase().trim();
+                    const catId = p.category_id !== undefined && p.category_id !== null ? String(p.category_id) : "";
+                    return !inactiveSet.has(catName) && (!catId || !inactiveSet.has(catId));
+                });
+            }
+        }
+
+        if (req.query.category && String(req.query.category).toLowerCase() !== "all") {
+            const targetCat = String(req.query.category).toLowerCase().trim();
+            list = list.filter(p => String(p.category || p.category_name || "").toLowerCase().trim() === targetCat);
         }
 
         const productsWithVariants = await attachVariantsToProducts(list);
@@ -581,12 +633,12 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         saveProductContent(allContent);
 
         // Synchronize updated image with linked subscription plans
-        const finalImage = savedImage || (req.body.image && typeof req.body.image === 'string' && req.body.image.trim() ? req.body.image.trim() : (updatedProd ? updatedProd.image : null));
-        if (finalImage) {
+        const finalImage = savedImage || (req.body.image && typeof req.body.image === 'string' && req.body.image.trim() ? req.body.image.trim() : (newProd ? newProd.image : null));
+        if (finalImage && newProd && newProd.id) {
             try {
                 await pool.query(
                     "UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2",
-                    [finalImage, id]
+                    [finalImage, newProd.id]
                 );
             } catch (_) {}
         }

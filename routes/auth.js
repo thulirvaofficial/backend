@@ -227,7 +227,7 @@ router.post("/register", async (req, res) => {
             console.warn("[AUTH] Database unavailable, using fallback in-memory store:", dbErr.message);
 
             // 2. Fallback in-memory store
-            const existingMem = IN_MEMORY_USERS.find(u => u.email.toLowerCase() === cleanEmail);
+            const existingMem = IN_MEMORY_USERS.find(u => u.email && u.email.toLowerCase() === cleanEmail);
             if (existingMem) {
                 return res.status(400).json({
                     success: false,
