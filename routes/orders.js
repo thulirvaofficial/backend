@@ -206,9 +206,12 @@ router.post("/", async (req, res) => {
                 allProds = JSON.parse(fsOrderCat.readFileSync(prodFile, "utf-8"));
             }
 
+            const { isMarketFreshDay, isMarketFreshCategory } = require("../utils/marketFreshSchedule");
+            const marketDay = isMarketFreshDay();
             const inactiveSet = new Set();
             for (const c of allCats) {
-                if (c.is_active === false) {
+                const effInactive = (c.is_active === false) || (isMarketFreshCategory(c) && !marketDay);
+                if (effInactive) {
                     if (c.name) inactiveSet.add(String(c.name).toLowerCase().trim());
                     if (c.slug) inactiveSet.add(String(c.slug).toLowerCase().trim());
                     if (c.id !== undefined) inactiveSet.add(String(c.id));

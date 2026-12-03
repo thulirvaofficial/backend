@@ -81,12 +81,15 @@ const CATEGORIES_JSON_PATH = path.resolve(__dirname, "..", "data", "categories.j
 const PRODUCT_CONTENT_PATH = path.resolve(__dirname, "..", "data", "product_content.json");
 
 async function getInactiveCategorySet() {
+    const { isMarketFreshDay, isMarketFreshCategory } = require("../utils/marketFreshSchedule");
+    const marketDay = isMarketFreshDay();
     const inactive = new Set();
     try {
         const res = await pool.query("SELECT id, name, slug, is_active FROM categories");
         if (res.rows && res.rows.length > 0) {
             for (const c of res.rows) {
-                if (c.is_active === false) {
+                const effInactive = (c.is_active === false) || (isMarketFreshCategory(c) && !marketDay);
+                if (effInactive) {
                     if (c.name) inactive.add(c.name.toLowerCase().trim());
                     if (c.slug) inactive.add(c.slug.toLowerCase().trim());
                     if (c.id !== undefined) inactive.add(String(c.id));
@@ -100,7 +103,8 @@ async function getInactiveCategorySet() {
             const cats = JSON.parse(fs.readFileSync(CATEGORIES_JSON_PATH, "utf-8"));
             if (Array.isArray(cats)) {
                 for (const c of cats) {
-                    if (c.is_active === false) {
+                    const effInactive = (c.is_active === false) || (isMarketFreshCategory(c) && !marketDay);
+                    if (effInactive) {
                         if (c.name) inactive.add(String(c.name).toLowerCase().trim());
                         if (c.slug) inactive.add(String(c.slug).toLowerCase().trim());
                         if (c.id !== undefined) inactive.add(String(c.id));
