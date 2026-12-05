@@ -187,30 +187,12 @@ router.get(["/", "/all", "/list"], async (req, res) => {
         }
 
         // Public filter: only return active categories unless explicitly requested with ?all=true
-        // Market Fresh is automatically hidden outside Friday and Sunday (Asia/Kolkata)
-        const { isMarketFreshDay, isMarketFreshCategory } = require("../utils/marketFreshSchedule");
-        const marketDay = isMarketFreshDay();
         const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
         const includeInactive = isAdminEndpoint || req.query.all === "true" || req.query.include_inactive === "true";
 
-        const enriched = categories.map(c => {
-            if (isMarketFreshCategory(c)) {
-                return {
-                    ...c,
-                    is_market_fresh_day: marketDay,
-                    effective_is_active: (c.is_active !== false) && marketDay
-                };
-            }
-            return c;
-        });
-
         const filtered = includeInactive
-            ? enriched
-            : enriched.filter(c => {
-                if (c.is_active === false) return false;
-                if (isMarketFreshCategory(c) && !marketDay) return false;
-                return true;
-            });
+            ? categories
+            : categories.filter(c => c.is_active !== false);
 
         // Ensure sorted by display_order ASC
         filtered.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
@@ -218,7 +200,6 @@ router.get(["/", "/all", "/list"], async (req, res) => {
         return res.json({
             success: true,
             total: filtered.length,
-            is_market_fresh_day: marketDay,
             categories: filtered
         });
     } catch (err) {
