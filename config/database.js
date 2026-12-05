@@ -1578,15 +1578,25 @@ async function syncAuthoritativeData(customPool = pool) {
             await customPool.query("SELECT setval('subscription_plans_id_seq', (SELECT GREATEST(MAX(id), 1) FROM subscription_plans))").catch(() => {});
         }
 
-        // 4. Sync Billing App (Veg POS) available vegetables -> Website & Customer App catalog
+        // 4. Remove any previously auto-synced Veg POS products from catalog DB
         try {
-            const vegPosService = require("../services/vegPosService");
-            if (vegPosService && typeof vegPosService.syncVegPosToCatalog === "function") {
-                const vegStats = await vegPosService.syncVegPosToCatalog();
-                stats.veg_sync = vegStats;
+            const vegRows = await customPool.query(
+                "SELECT id FROM products WHERE veg_pos_id IS NOT NULL OR sku LIKE 'VEGPOS-%'"
+            );
+            for (const row of (vegRows.rows || [])) {
+                try {
+                    await customPool.query("DELETE FROM product_variants WHERE product_id = $1", [row.id]).catch(() => {});
+                    await customPool.query("DELETE FROM products WHERE id = $1", [row.id]);
+                } catch (_) {
+                    await customPool.query(
+                        "UPDATE products SET status = 'deleted', veg_pos_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+                        [row.id]
+                    ).catch(() => {});
+                }
             }
-        } catch (vegSyncErr) {
-            console.warn("[SYNC VEG POS WARN]:", vegSyncErr.message);
+            stats.veg_cleaned = (vegRows.rows || []).length;
+        } catch (vegCleanErr) {
+            console.warn("[CLEANUP VEG POS WARN]:", vegCleanErr.message);
         }
 
         console.log(`[+] Authoritative Data Sync complete: ${stats.categories} categories, ${stats.products} protected products, ${stats.plans} plans.`);

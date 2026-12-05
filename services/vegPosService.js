@@ -1085,7 +1085,6 @@ async function createProduct(data, userId = "system") {
     writeJsonFile("products.json", products);
 
     await recordAuditLog("create", "product", id, userId, null, newProd);
-    syncVegPosToCatalog().catch(() => {});
     return newProd;
 }
 
@@ -1168,7 +1167,6 @@ async function updateProduct(id, data, userId = "system") {
     }
 
     await recordAuditLog("update", "product", id, userId, null, { before: prev, after: updated });
-    syncVegPosToCatalog().catch(() => {});
     return updated;
 }
 
@@ -1184,7 +1182,6 @@ async function deleteProduct(id, userId = "system") {
     }
 
     await recordAuditLog("delete", "product", id, userId, null, { id });
-    syncVegPosToCatalog().catch(() => {});
     return { success: true };
 }
 
@@ -2355,91 +2352,13 @@ function mapVegCategoryIdToCatalog(vegCatId) {
 }
 
 async function syncVegPosToCatalog() {
-    const stats = { synced_vegetables: 0, archived_others: 0, protected_kept: 0 };
-    try {
-        const allVegProds = await getProducts({ active_only: false });
-        const availableVegProds = allVegProds.filter(p => p.is_active !== false && p.is_available !== false);
-
-        {
-            await pool.query("ALTER TABLE products ADD COLUMN IF NOT EXISTS veg_pos_id VARCHAR(100)").catch(() => {});
-
-            // 1. Ensure protected categories (Milk=1, Ghee=2, Paneer=3, Vegetables=8, Leafy Greens=9, Fresh Fruits=10)
-            const hasFruits = availableVegProds.some(v => mapVegCategoryIdToCatalog(v.category_id) === 10);
-            const activeCatIds = [1, 2, 3, 8, 9, ...(hasFruits ? [10] : [])];
-            await pool.query(
-                `UPDATE categories SET is_active = CASE WHEN id = ANY($1::int[]) THEN true ELSE false END, updated_at = CURRENT_TIMESTAMP`,
-                [activeCatIds]
-            ).catch(() => {});
-
-            // 2. Ensure Protected Products (Milk id=1,2; Ghee id=3; Paneer id=4) stay active & untouched
-            const protectedIds = [1, 2, 3, 4];
-            await pool.query(
-                `UPDATE products SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ANY($1::int[])`,
-                [protectedIds]
-            ).catch(() => {});
-            stats.protected_kept = protectedIds.length;
-
-            // 3. Upsert currently available Billing App vegetables without duplicates
-            const syncedCatalogIds = new Set(protectedIds);
-            const existingRows = (await pool.query("SELECT id, name, sku, veg_pos_id FROM products WHERE id != ALL($1::int[])", [protectedIds])).rows;
-
-            for (const vp of availableVegProds) {
-                const catId = mapVegCategoryIdToCatalog(vp.category_id);
-                const sku = `VEGPOS-${vp.id}`;
-                const weight = `1 ${vp.unit || "kg"}`;
-                const price = Number(vp.price_per_kg) || 0;
-                const stock = Math.max(0, Math.round(Number(vp.stock_qty) || 0));
-                const image = resolveWebsiteVegImage(vp);
-                const desc = vp.name_ta ? `${vp.name_en} (${vp.name_ta}) — Fresh farm produce.` : `${vp.name_en} — Fresh farm produce.`;
-
-                // Match by veg_pos_id, sku, or normalized name
-                const normName = (vp.name_en || "").trim().toLowerCase();
-                let match = existingRows.find(r => r.veg_pos_id === vp.id || r.sku === sku);
-                if (!match) {
-                    match = existingRows.find(r => (r.name || "").trim().toLowerCase() === normName && !syncedCatalogIds.has(r.id));
-                }
-
-                if (match) {
-                    await pool.query(
-                        `UPDATE products
-                         SET name = $1, description = COALESCE(NULLIF(description, ''), $2), category_id = $3,
-                             price = $4, sku = $5, stock = $6, weight = $7, image = $8,
-                             status = 'active', veg_pos_id = $9, updated_at = CURRENT_TIMESTAMP
-                         WHERE id = $10`,
-                        [vp.name_en, desc, catId, price, sku, stock, weight, image, vp.id, match.id]
-                    );
-                    syncedCatalogIds.add(match.id);
-                } else {
-                    const ins = await pool.query(
-                        `INSERT INTO products (name, description, category_id, price, sku, stock, weight, image, status, veg_pos_id)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9)
-                         RETURNING id`,
-                        [vp.name_en, desc, catId, price, sku, stock, weight, image, vp.id]
-                    );
-                    if (ins.rows[0]) syncedCatalogIds.add(ins.rows[0].id);
-                }
-                stats.synced_vegetables++;
-            }
-
-            // 4. Archive all other unwanted/outdated/unavailable products
-            const keepArray = Array.from(syncedCatalogIds);
-            const archRes = await pool.query(
-                `UPDATE products SET status = 'archived', updated_at = CURRENT_TIMESTAMP
-                 WHERE id != ALL($1::int[]) AND status != 'archived'`,
-                [keepArray]
-            );
-            stats.archived_others = archRes.rowCount || 0;
-
-            // 5. Refresh local data/products.json & data/categories.json snapshot for offline fallback
-            const finalProds = (await pool.query("SELECT p.*, c.name AS category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id ORDER BY p.id ASC")).rows;
-            const mainDataDir = path.resolve(__dirname, "..", "data");
-            fs.writeFileSync(path.join(mainDataDir, "products.json"), JSON.stringify(finalProds, null, 2), "utf8");
-        }
-        console.log(`[VEG_POS -> CATALOG SYNC] Synced ${stats.synced_vegetables} vegetables, kept ${stats.protected_kept} protected, archived ${stats.archived_others} outdated/unwanted.`);
-    } catch (err) {
-        console.error("[VEG_POS -> CATALOG SYNC ERROR]:", err.message);
-    }
-    return stats;
+    return {
+        skipped: true,
+        synced_vegetables: 0,
+        archived_others: 0,
+        protected_kept: 0,
+        message: "Veg POS auto-sync into website/app products is disabled."
+    };
 }
 
 module.exports = {
