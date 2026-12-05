@@ -28,3 +28,4 @@ function isMarketFreshCategory(catOrName) {
 }
 
 module.exports = { isMarketFreshDay, isMarketFreshCategory };
+

@@ -1443,9 +1443,12 @@ async function syncAuthoritativeData(customPool = pool) {
         const fs = require("fs");
         const path = require("path");
 
-        // 1. Sync Categories from categories.json
+        // 1. Seed Categories from categories.json ONLY when categories table is empty
+        // Never overwrite or resurrect admin-edited/deleted categories on restart.
+        const catCountRes = await customPool.query("SELECT COUNT(*)::int AS cnt FROM categories").catch(() => ({ rows: [{ cnt: 0 }] }));
+        const existingCatCount = catCountRes.rows?.[0]?.cnt || 0;
         const catFile = path.resolve(__dirname, "..", "data", "categories.json");
-        if (fs.existsSync(catFile)) {
+        if (existingCatCount === 0 && fs.existsSync(catFile)) {
             const rawCats = fs.readFileSync(catFile, "utf-8");
             const cats = JSON.parse(rawCats);
             for (const c of cats) {
@@ -1456,22 +1459,7 @@ async function syncAuthoritativeData(customPool = pool) {
                             category_description, image, category_image, website_image,
                             mobile_image, slug, category_key, is_active, display_order, updated_at
                         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP)
-                        ON CONFLICT (id) DO UPDATE SET
-                            name = EXCLUDED.name,
-                            display_name = EXCLUDED.display_name,
-                            emoji = EXCLUDED.emoji,
-                            category_icon = EXCLUDED.category_icon,
-                            description = EXCLUDED.description,
-                            category_description = EXCLUDED.category_description,
-                            image = EXCLUDED.image,
-                            category_image = EXCLUDED.category_image,
-                            website_image = EXCLUDED.website_image,
-                            mobile_image = EXCLUDED.mobile_image,
-                            slug = EXCLUDED.slug,
-                            category_key = EXCLUDED.category_key,
-                            is_active = EXCLUDED.is_active,
-                            display_order = EXCLUDED.display_order,
-                            updated_at = CURRENT_TIMESTAMP
+                        ON CONFLICT (id) DO NOTHING
                     `, [
                         c.id,
                         c.name || c.category_name,
@@ -1494,8 +1482,8 @@ async function syncAuthoritativeData(customPool = pool) {
                     console.warn(`[SYNC CATEGORY WARN] ${c.name}:`, catErr.message);
                 }
             }
-            await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
         }
+        await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
 
         // 2. Ensure Protected Products (Milk id=1,2; Ghee id=3; Paneer id=4) exist intact
         const prodFile = path.resolve(__dirname, "..", "data", "products.json");

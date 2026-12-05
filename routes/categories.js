@@ -405,13 +405,21 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
         const now = new Date().toISOString();
 
         const local = loadLocalCategories();
-        const idx = local.findIndex(c => Number(c.id) === id || Number(c.category_id) === id);
+        let idx = local.findIndex(c => Number(c.id) === id || Number(c.category_id) === id);
+        let existing = idx !== -1 ? local[idx] : null;
 
-        if (idx === -1) {
-            return res.status(404).json({ success: false, message: `Category #${id} not found.` });
+        if (!existing) {
+            try {
+                const dbLookup = await pool.query("SELECT * FROM categories WHERE id = $1 LIMIT 1", [id]);
+                if (dbLookup.rows && dbLookup.rows.length > 0) {
+                    existing = normalizeCategory(dbLookup.rows[0]);
+                }
+            } catch (_) {}
         }
 
-        const existing = local[idx];
+        if (!existing) {
+            return res.status(404).json({ success: false, message: `Category #${id} not found.` });
+        }
 
         // Process fields explicitly so empty string ("") properly clears the description
         let updatedDescription = existing.description;
@@ -496,7 +504,7 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
         }
 
         // 2. Persist to disk
-        local[idx] = normalizeCategory({
+        const updatedNormalized = normalizeCategory({
             ...existing,
             id,
             category_id: id,
@@ -520,6 +528,12 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
             updated_at: now
         });
 
+        if (idx !== -1) {
+            local[idx] = updatedNormalized;
+        } else {
+            local.push(updatedNormalized);
+        }
+
         local.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
         saveLocalCategories(local);
 
@@ -531,12 +545,12 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
             cleanupOldCategoryImage(prevMobImg, savedMobImg);
         }
 
-        broadcastCategoryUpdate(req, { action: "update", category: local[idx] });
+        broadcastCategoryUpdate(req, { action: "update", category: updatedNormalized });
 
         return res.json({
             success: true,
             message: "Category updated successfully",
-            category: local[idx]
+            category: updatedNormalized
         });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });

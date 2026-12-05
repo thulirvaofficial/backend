@@ -209,26 +209,36 @@ router.get("/", async (req, res) => {
     res.setHeader("Expires", "0");
     res.setHeader("Surrogate-Control", "no-store");
     try {
+        const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
+        const includeInactive = isAdminEndpoint || req.query.include_inactive === "true";
         let list = [];
+        let dbSucceeded = false;
         try {
+            const whereClause = includeInactive ? "" : "WHERE p.status='active'";
             const result = await pool.query(`
-                SELECT p.*, c.name AS category_name
+                SELECT p.*,
+                       COALESCE(NULLIF(p.category, ''), c.name) AS category,
+                       c.name AS category_name,
+                       c.display_name AS category_display_name,
+                       c.slug AS category_slug,
+                       c.category_key AS category_key
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
-                WHERE p.status='active'
+                ${whereClause}
                 ORDER BY p.id DESC
             `);
             list = result.rows || [];
+            dbSucceeded = true;
         } catch (_) { }
 
-        if (!list.length) {
+        if (!dbSucceeded) {
             const allLocal = loadLocalProducts();
-            list = req.query.include_inactive === "true"
+            list = includeInactive
                 ? allLocal
                 : allLocal.filter(p => p.status === "active" && p.is_active !== false);
         }
 
-        if (req.query.include_inactive !== "true") {
+        if (!includeInactive) {
             const inactiveSet = await getInactiveCategorySet();
             if (inactiveSet.size > 0) {
                 list = list.filter(p => {
@@ -239,9 +249,24 @@ router.get("/", async (req, res) => {
             }
         }
 
+        if (req.query.category_id) {
+            const targetCatId = String(req.query.category_id).trim();
+            list = list.filter(p => String(p.category_id || "") === targetCatId);
+        }
+
         if (req.query.category && String(req.query.category).toLowerCase() !== "all") {
             const targetCat = String(req.query.category).toLowerCase().trim();
-            list = list.filter(p => String(p.category || p.category_name || "").toLowerCase().trim() === targetCat);
+            list = list.filter(p => {
+                const candidates = [
+                    p.category,
+                    p.category_name,
+                    p.category_display_name,
+                    p.category_slug,
+                    p.category_key,
+                    p.category_id !== undefined && p.category_id !== null ? String(p.category_id) : ""
+                ];
+                return candidates.some(v => v && String(v).toLowerCase().trim() === targetCat);
+            });
         }
 
         const productsWithVariants = await attachVariantsToProducts(list);
@@ -549,6 +574,11 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
             seo_title, seo_description
         } = req.body;
 
+        const trimmedName = (name || "").toString().trim();
+        if (!trimmedName) {
+            return res.status(400).json({ success: false, message: "Product name is required." });
+        }
+
         const catCheck = await resolveAndValidateCategory(category_id, category);
         if (!catCheck.valid) {
             return res.status(400).json({ success: false, message: catCheck.error });
@@ -565,7 +595,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         try {
             const result = await pool.query(`
                 INSERT INTO products (
-                    name, description, short_description, resolvedCatId, price, compare_price,
+                    name, description, short_description, category_id, price, compare_price,
                     sku, stock, weight, image, badge, status,
                     feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
                     seo_title, seo_description
@@ -573,7 +603,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
                 RETURNING *
             `, [
-                name || "Product",
+                trimmedName,
                 description || "",
                 short_description || "",
                 resolvedCatId,
@@ -593,7 +623,13 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 seo_title || null,
                 seo_description || null
             ]);
-            newProd = result.rows[0];
+            if (result.rows && result.rows[0]) {
+                newProd = {
+                    ...result.rows[0],
+                    category: resolvedCatName,
+                    category_name: resolvedCatName
+                };
+            }
         } catch (dbErr) {
             console.warn("[CREATE PRODUCT DB WARN]:", dbErr.message);
         }
@@ -603,12 +639,12 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         if (!newProd) {
             newProd = {
                 id: nextId,
-                name: name || "Product",
+                name: trimmedName,
                 description: description || "",
                 short_description: short_description || "",
-                category: category || "General",
-                category_name: category || "General",
-                category_id: category_id || 1,
+                category: resolvedCatName || "General",
+                category_name: resolvedCatName || "General",
+                category_id: resolvedCatId,
                 price: Number(price) || 0,
                 compare_price: compare_price ? Number(compare_price) : null,
                 weight: weight || "1 Unit",
@@ -727,7 +763,13 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 seo_title, seo_description,
                 id
             ]);
-            if (result.rows.length > 0) updatedProd = result.rows[0];
+            if (result.rows.length > 0) {
+                updatedProd = {
+                    ...result.rows[0],
+                    category: resolvedCatName || result.rows[0].category,
+                    category_name: resolvedCatName || result.rows[0].category_name
+                };
+            }
         } catch (dbErr) {
             console.warn("[UPDATE PRODUCT DB WARN]:", dbErr.message);
         }
@@ -739,8 +781,9 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 name: name !== undefined ? name : localList[idx].name,
                 description: description !== undefined ? description : localList[idx].description,
                 short_description: short_description !== undefined ? short_description : localList[idx].short_description,
-                category: category !== undefined ? category : localList[idx].category,
-                category_name: category !== undefined ? category : localList[idx].category_name,
+                category_id: resolvedCatId !== null ? resolvedCatId : localList[idx].category_id,
+                category: resolvedCatName !== undefined ? resolvedCatName : localList[idx].category,
+                category_name: resolvedCatName !== undefined ? resolvedCatName : localList[idx].category_name,
                 price: price !== undefined ? Number(price) : localList[idx].price,
                 compare_price: compare_price !== undefined ? Number(compare_price) : localList[idx].compare_price,
                 weight: weight !== undefined ? weight : localList[idx].weight,
@@ -756,7 +799,10 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 seo_title: seo_title !== undefined ? seo_title : localList[idx].seo_title,
                 seo_description: seo_description !== undefined ? seo_description : localList[idx].seo_description
             });
-            updatedProd = localList[idx];
+            if (!updatedProd) updatedProd = localList[idx];
+            saveLocalProducts(localList);
+        } else if (updatedProd) {
+            localList.unshift(updatedProd);
             saveLocalProducts(localList);
         }
 
