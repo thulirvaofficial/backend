@@ -210,7 +210,7 @@ router.get("/", async (req, res) => {
         let list = [];
         let dbSucceeded = false;
         try {
-            const whereClause = includeInactive ? "" : "WHERE p.status='active'";
+            const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted'" : "WHERE p.status='active'";
             const result = await pool.query(`
                 SELECT p.*,
                        COALESCE(NULLIF(p.category, ''), c.name) AS category,
@@ -230,7 +230,7 @@ router.get("/", async (req, res) => {
         if (!dbSucceeded) {
             const allLocal = loadLocalProducts();
             list = includeInactive
-                ? allLocal
+                ? allLocal.filter(p => p.status !== "deleted")
                 : allLocal.filter(p => p.status === "active" && p.is_active !== false);
         }
 

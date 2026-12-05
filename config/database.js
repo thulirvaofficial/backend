@@ -1578,15 +1578,24 @@ async function syncAuthoritativeData(customPool = pool) {
             await customPool.query("SELECT setval('subscription_plans_id_seq', (SELECT GREATEST(MAX(id), 1) FROM subscription_plans))").catch(() => {});
         }
 
-        // 4. Remove any unwanted auto-synced Veg POS / legacy vegetable products from catalog DB
-        // Preserves Market Fresh, Milk, Ghee, Paneer, Dairy, and existing order history.
+        // 4. Remove any unwanted auto-synced Veg POS / dummy seeded products from catalog DB
+        // Preserves Market Fresh, Oyster Mushroom, Milk, Ghee, Paneer, Dairy, and existing order history.
         try {
             const vegRows = await customPool.query(
                 `SELECT p.id FROM products p
                  LEFT JOIN categories c ON p.category_id = c.id
-                 WHERE p.veg_pos_id IS NOT NULL
-                    OR p.sku LIKE 'VEGPOS-%'
-                    OR LOWER(COALESCE(c.name, '')) IN ('vegetables', 'leafy greens')`
+                 WHERE LOWER(COALESCE(p.name, '')) NOT LIKE '%oyster mushroom%'
+                   AND LOWER(COALESCE(c.name, '')) <> 'market fresh'
+                   AND (
+                       p.veg_pos_id IS NOT NULL
+                       OR p.sku LIKE 'VEGPOS-%'
+                       OR p.sku LIKE 'THU-VEG-%'
+                       OR p.sku LIKE 'THU-LFY-%'
+                       OR p.sku LIKE 'THU-FRT-%'
+                       OR p.sku LIKE 'THU-GRO-%'
+                       OR p.sku LIKE 'THU-ESS-%'
+                       OR LOWER(COALESCE(c.name, '')) IN ('vegetables', 'leafy greens', 'fresh fruits', 'groceries', 'daily essentials')
+                   )`
             );
             for (const row of (vegRows.rows || [])) {
                 try {
