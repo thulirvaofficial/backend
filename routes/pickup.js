@@ -227,4 +227,189 @@ router.get("/slots", async (req, res) => {
     res.json({ success: true, slots: DEFAULT_SLOTS });
 });
 
+/* ============================================================
+   APARTMENT STALL – PICKUP ORDER MANAGEMENT & 4-DIGIT VERIFY
+============================================================ */
+const pickupVerifyAttempts = new Map();
+function checkPickupVerifyRateLimit(key) {
+    const now = Date.now();
+    const entry = pickupVerifyAttempts.get(key) || { count: 0, resetAt: now + 60000 };
+    if (now > entry.resetAt) {
+        entry.count = 0;
+        entry.resetAt = now + 60000;
+    }
+    entry.count += 1;
+    pickupVerifyAttempts.set(key, entry);
+    return entry.count <= 5;
+}
+
+// Staff / Admin: List eligible pickup orders (filter by location_id, status, search/last4)
+router.get("/orders", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const { location_id, status, search } = req.query;
+        const conditions = ["LOWER(COALESCE(o.order_type, '')) = 'pickup'"];
+        const params = [];
+
+        if (location_id && !isNaN(Number(location_id))) {
+            params.push(Number(location_id));
+            conditions.push(`o.pickup_location_id = $${params.length}`);
+        }
+        if (status && status !== "all") {
+            params.push(String(status).toLowerCase());
+            conditions.push(`LOWER(COALESCE(o.order_status, '')) = $${params.length}`);
+        }
+        if (search && String(search).trim()) {
+            const q = String(search).trim();
+            params.push(`%${q}%`);
+            conditions.push(`(COALESCE(o.order_number, o.id::text) ILIKE $${params.length} OR COALESCE(o.customer_name, '') ILIKE $${params.length})`);
+        }
+
+        const sql = `
+            SELECT o.*,
+                   COALESCE(
+                       json_agg(
+                           json_build_object(
+                               'id', oi.id,
+                               'product_id', oi.product_id,
+                               'product_name', oi.product_name,
+                               'quantity', oi.quantity,
+                               'price', oi.price,
+                               'total', oi.total,
+                               'weight', oi.weight
+                           )
+                       ) FILTER (WHERE oi.id IS NOT NULL), '[]'::json
+                   ) AS items
+            FROM orders o
+            LEFT JOIN order_items oi ON oi.order_id = o.id
+            WHERE ${conditions.join(" AND ")}
+            GROUP BY o.id
+            ORDER BY o.created_at DESC
+            LIMIT 100
+        `;
+        const result = await pool.query(sql, params);
+        return res.json({ success: true, orders: result.rows });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Staff / Admin: Mark pickup order Ready for Pickup
+router.post("/orders/:id/ready", authenticateToken, adminOnly, async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid order ID" });
+    try {
+        const upd = await pool.query(
+            `UPDATE orders SET order_status = 'ready_for_pickup', updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1 AND LOWER(COALESCE(order_type, '')) = 'pickup' AND LOWER(COALESCE(order_status, '')) NOT IN ('picked_up', 'cancelled')
+             RETURNING *`,
+            [id]
+        );
+        if (!upd.rows.length) {
+            return res.status(404).json({ success: false, message: "Eligible pickup order not found." });
+        }
+        const order = upd.rows[0];
+        await pool.query(
+            "INSERT INTO order_status_history (order_id, status, notes, updated_by) VALUES ($1, 'ready_for_pickup', $2, $3)",
+            [id, "Marked ready for apartment stall pickup", req.user?.email || "admin"]
+        ).catch(() => {});
+
+        try {
+            const { sendNotification } = require("../services/notificationService");
+            const code4 = String(order.order_number || order.id).slice(-4);
+            sendNotification({
+                customerId: order.customer_id,
+                title: "Order Ready for Pickup! 📦",
+                message: `Your order #${order.order_number || order.id} is ready at ${order.pickup_location_name || "Apartment Stall"}. Share code ${code4} at handover.`,
+                type: "pickup_ready",
+                targetId: String(order.id)
+            }).catch(() => {});
+        } catch (_) {}
+
+        return res.json({ success: true, order });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// Staff / Admin: Verify 4-digit code and complete stall handover
+router.post("/verify", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const { order_id, code, pickup_location_id } = req.body || {};
+        const cleanCode = String(code || "").trim();
+        if (!/^\d{4}$/.test(cleanCode)) {
+            return res.status(400).json({ success: false, message: "A valid 4-digit verification code is required." });
+        }
+
+        const rateKey = `${req.ip || "local"}_${order_id || cleanCode}`;
+        if (!checkPickupVerifyRateLimit(rateKey)) {
+            return res.status(429).json({ success: false, message: "Too many verification attempts. Please wait 60 seconds." });
+        }
+
+        let order = null;
+        if (order_id) {
+            const r = await pool.query("SELECT * FROM orders WHERE id = $1 AND LOWER(COALESCE(order_type, '')) = 'pickup' LIMIT 1", [Number(order_id)]);
+            order = r.rows[0] || null;
+        } else {
+            const params = [`%${cleanCode}`];
+            let locFilter = "";
+            if (pickup_location_id) {
+                params.push(Number(pickup_location_id));
+                locFilter = ` AND pickup_location_id = $${params.length}`;
+            }
+            const r = await pool.query(
+                `SELECT * FROM orders
+                 WHERE LOWER(COALESCE(order_type, '')) = 'pickup'
+                   AND RIGHT(COALESCE(order_number, id::text), 4) LIKE $1
+                   AND LOWER(COALESCE(order_status, '')) IN ('ready_for_pickup', 'confirmed', 'preparing', 'customer_arrived')
+                   ${locFilter}
+                 ORDER BY created_at DESC LIMIT 2`,
+                params
+            );
+            if (r.rows.length > 1) {
+                return res.status(409).json({ success: false, message: "Multiple orders match those 4 digits. Please select the exact order ID." });
+            }
+            order = r.rows[0] || null;
+        }
+
+        if (!order) {
+            return res.status(404).json({ success: false, message: "No eligible pickup order found for this verification code." });
+        }
+        if (String(order.order_status || "").toLowerCase() === "picked_up") {
+            return res.status(409).json({ success: false, message: "This order has already been collected (duplicate collection blocked)." });
+        }
+        if (pickup_location_id && Number(order.pickup_location_id) !== Number(pickup_location_id)) {
+            return res.status(400).json({ success: false, message: "Order belongs to a different apartment stall." });
+        }
+        const expected4 = String(order.order_number || order.id).slice(-4).padStart(4, "0");
+        if (expected4 !== cleanCode) {
+            return res.status(400).json({ success: false, message: "Incorrect 4-digit verification code." });
+        }
+
+        const verifiedBy = req.user?.email || req.user?.name || "staff";
+        const upd = await pool.query(
+            `UPDATE orders SET order_status = 'picked_up', updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1 AND LOWER(COALESCE(order_status, '')) <> 'picked_up'
+             RETURNING *`,
+            [order.id]
+        );
+        if (!upd.rows.length) {
+            return res.status(409).json({ success: false, message: "Order already collected." });
+        }
+
+        await pool.query(
+            "INSERT INTO order_status_history (order_id, status, notes, updated_by) VALUES ($1, 'picked_up', $2, $3)",
+            [order.id, `Verified 4-digit code (${cleanCode}) and handed over at stall`, verifiedBy]
+        ).catch(() => {});
+
+        return res.json({
+            success: true,
+            message: `Verification successful! Order #${order.order_number || order.id} marked as Picked Up.`,
+            verified_by: verifiedBy,
+            order: upd.rows[0]
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 module.exports = router;

@@ -1430,6 +1430,16 @@ async function initializeDatabase() {
 
         // Ensure delivery_partners table exists without injecting fake mock data
         console.log("[+] Database tables ready");
+        const extraIndexes = [
+            "CREATE INDEX IF NOT EXISTS idx_products_category_status ON products (category_id, status)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders (customer_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_pickup_lookup ON orders (order_type, pickup_location_id, order_status)",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_customer_read ON notifications (customer_id, is_read, created_at DESC)"
+        ];
+        for (const sql of extraIndexes) {
+            await pool.query(sql).catch(() => {});
+        }
+
         await syncAuthoritativeData(pool);
     } catch (error) {
         isDatabaseConnected = false;

@@ -1,5 +1,18 @@
 [
   {
+    "id": "NOTIF-1796701396783-226",
+    "user_id": null,
+    "title": "Order Ready for Pickup! 📦",
+    "message": "Your order #THU-20261208-4829 is ready at Kanchipuram Main Stall. Share code 4829 at handover.",
+    "type": "pickup_ready",
+    "target_id": "501",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-08T03:43:16.783Z"
+  },
+  {
     "id": "NOTIF-1795859052461-106",
     "user_id": "TEST-COD-USER-999",
     "title": "COD Payment Option Disabled",

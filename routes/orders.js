@@ -366,17 +366,17 @@ router.post("/", async (req, res) => {
                     });
                 }
 
-                // Authoritative server-side price enforcement
+                // Authoritative server-side price enforcement (DB product & variant price)
                 let authoritativePrice = Number(productRecord.price || 0);
                 const vId = Number(item.variant_id || item.variantId);
-                const weightStr = String(item.weight || item.selected_weight || "").toLowerCase();
-
-                if (vId === 501 || (weightStr.includes("500") && productRecord.name.toLowerCase().includes("milk"))) {
-                    authoritativePrice = 44;
-                } else if (vId === 502 || (weightStr.includes("1") && weightStr.includes("l") && productRecord.name.toLowerCase().includes("milk"))) {
-                    authoritativePrice = 82;
-                } else if (productRecord.name.toLowerCase().includes("ghee")) {
-                    authoritativePrice = 1200;
+                if (vId && !isNaN(vId)) {
+                    const varRes = await pool.query(
+                        "SELECT price FROM product_variants WHERE id = $1 AND product_id = $2 AND is_active = true LIMIT 1",
+                        [vId, productRecord.id]
+                    ).catch(() => ({ rows: [] }));
+                    if (varRes.rows.length > 0 && varRes.rows[0].price !== null) {
+                        authoritativePrice = Number(varRes.rows[0].price);
+                    }
                 }
 
                 item.price = authoritativePrice;
@@ -550,16 +550,21 @@ router.post("/", async (req, res) => {
                         [createdOrderId, validProdId, prodName, qty, prc, itmTot, item.weight || "", item.image || ""]
                     );
 
-                    // Automatic stock reduction
+                    // Atomic stock reduction (prevents overselling under concurrent checkouts)
                     if (validProdId) {
                         const stockRes = await client.query(
                             `UPDATE products 
-                             SET stock = GREATEST(0, stock - $1), updated_at = CURRENT_TIMESTAMP 
-                             WHERE id = $2
+                             SET stock = stock - $1, updated_at = CURRENT_TIMESTAMP 
+                             WHERE id = $2 AND stock >= $1
                              RETURNING id, name, stock`,
                             [qty, validProdId]
                         );
-                        if (stockRes.rows.length && Number(stockRes.rows[0].stock) <= 5) {
+                        if (stockRes.rows.length === 0) {
+                            const err = new Error(`Insufficient stock for "${prodName}". Please adjust quantity.`);
+                            err.statusCode = 400;
+                            throw err;
+                        }
+                        if (Number(stockRes.rows[0].stock) <= 5) {
                             sendNotification({
                                 title: "Low Stock Alert ⚠️",
                                 message: `"${stockRes.rows[0].name}" stock is low (${stockRes.rows[0].stock} items remaining).`,
