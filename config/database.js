@@ -561,25 +561,7 @@ async function initializeDatabase() {
             );
         `);
 
-        // Seed coupons if empty
-        const coupCheck = await pool.query("SELECT COUNT(*) FROM coupons");
-        if (Number(coupCheck.rows[0].count) === 0) {
-            const seedCoupons = [
-                ['THULIRVA10', 'percent', 10, 0, 200, '10% OFF on all fresh farm products & subscriptions', 'Farm 10% Welcome Offer'],
-                ['FARM50', 'flat', 50, 499, 50, '₹50 flat discount on orders above ₹499', 'Flat ₹50 Savings'],
-                ['FARM10', 'percent', 10, 0, 150, '10% Farm discount on dairy essentials', 'Pure Farm 10% Off'],
-                ['THULIRVA50', 'flat', 50, 299, 50, 'Flat ₹50 OFF on fresh doorstep orders above ₹299', 'Flat ₹50 Special'],
-                ['FREESHIP', 'flat', 30, 250, 30, 'Free doorstep delivery on farm orders', 'Free Home Delivery'],
-                ['WELCOME10', 'percent', 10, 0, 150, 'Welcome offer: 10% OFF for all registered families', 'Welcome Family Discount']
-            ];
-            for (const [code, dtype, dval, minOrd, maxD, desc, head] of seedCoupons) {
-                await pool.query(
-                    `INSERT INTO coupons (code, discount_type, discount_value, min_order, max_discount, description, headline, status)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') ON CONFLICT (code) DO NOTHING`,
-                    [code, dtype, dval, minOrd, maxD, desc, head]
-                );
-            }
-        }
+        // Coupons are managed in the Admin Panel (do not auto-reseed deleted coupons on restart).
 
         // ANNOUNCEMENTS & NEWS TABLE
         await pool.query(`

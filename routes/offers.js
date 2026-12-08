@@ -19,15 +19,26 @@ const DEFAULT_OFFER = {
 
 /* GET ALL ACTIVE OFFERS */
 router.get("/", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     try {
         const result = await pool.query(
             "SELECT * FROM offers WHERE is_active = true AND is_published = true ORDER BY created_at DESC"
         );
-        if (result.rows.length > 0) {
-            return res.json({ success: true, offers: result.rows });
-        }
+        return res.json({ success: true, offers: result.rows || [] });
     } catch {}
-    res.json({ success: true, offers: [DEFAULT_OFFER] });
+    res.json({ success: true, offers: [] });
+});
+
+/* ADMIN: DELETE OFFER */
+router.delete("/:id", async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        await pool.query("DELETE FROM offers WHERE id = $1", [id]);
+        try { req.app.get("io")?.emit("offers:updated"); } catch (_) {}
+        res.json({ success: true, message: "Offer deleted" });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
 });
 
 /* ADMIN: CREATE AND PUBLISH OFFER */

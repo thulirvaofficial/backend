@@ -378,6 +378,7 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
         await pool.query("DELETE FROM coupons WHERE id = $1", [id]);
     } catch (_) {}
     MOCK_COUPONS = MOCK_COUPONS.filter(c => c.id !== id);
+    try { req.app.get("io")?.emit("offers:updated"); } catch (_) {}
     res.json({ success: true, message: "Coupon removed" });
 });
 
