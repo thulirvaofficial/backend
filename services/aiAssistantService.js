@@ -111,17 +111,32 @@ async function updateAiConfig(updates, admin) {
 
 async function getLiveProducts() {
     if (isDbOnline()) {
-        const res = await pool.query("SELECT id, name, category, price, unit, stock, is_active FROM products WHERE COALESCE(is_active, true) = true ORDER BY id ASC LIMIT 200");
-        if (res.rows.length) return res.rows;
+        try {
+            const res = await pool.query(`
+                SELECT p.id, p.name, COALESCE(NULLIF(p.category, ''), c.name, 'General') AS category,
+                       p.price, COALESCE(NULLIF(p.weight, ''), '1 Unit') AS unit, p.stock, p.status
+                FROM products p
+                LEFT JOIN categories c ON p.category_id = c.id
+                WHERE p.status = 'active'
+                ORDER BY p.id ASC LIMIT 200
+            `);
+            if (res.rows.length) return res.rows;
+        } catch (_) {}
     }
     const raw = readJsonSafe(PRODUCTS_FILE, []);
-    return Array.isArray(raw) ? raw.filter(p => p.is_active !== false) : [];
+    return Array.isArray(raw) ? raw.filter(p => p.status === "active" && p.is_active !== false) : [];
 }
 
 async function getLiveLocations() {
     if (isDbOnline()) {
-        const res = await pool.query("SELECT id, name, area, pincode, is_active FROM locations WHERE COALESCE(is_active, true) = true LIMIT 100");
-        if (res.rows.length) return res.rows;
+        try {
+            const res = await pool.query("SELECT id, area_name AS name, area_name AS area, pincode, is_active FROM serviceable_areas WHERE COALESCE(is_active, true) = true LIMIT 100");
+            if (res.rows.length) return res.rows;
+        } catch (_) {}
+        try {
+            const res2 = await pool.query("SELECT id, name, name AS area, is_active FROM delivery_locations WHERE COALESCE(is_active, true) = true LIMIT 100");
+            if (res2.rows.length) return res2.rows;
+        } catch (_) {}
     }
     const raw = readJsonSafe(LOCATIONS_FILE, []);
     return Array.isArray(raw) ? raw.filter(l => l.is_active !== false) : [];
@@ -135,23 +150,89 @@ async function getLiveDeliverySettings() {
     return readJsonSafe(DELIVERY_SETTINGS_FILE, null);
 }
 
-async function getUserRecentOrders(userId, userEmail = null) {
+async function getUserRecentOrders(userId, userEmail = null, specificQuery = null) {
     if (!userId && !userEmail) return [];
+    let orders = [];
     if (isDbOnline()) {
-        const res = await pool.query(
-            `SELECT id, total_amount, status, payment_status, payment_method, created_at
-             FROM orders
-             WHERE user_id = $1 OR LOWER(customer_email) = LOWER($2)
-             ORDER BY created_at DESC LIMIT 5`,
-            [userId || -1, userEmail || ""]
-        );
-        return res.rows;
+        try {
+            const res = await pool.query(
+                `SELECT id, order_number, customer_id, customer_name, customer_email, customer_phone,
+                        order_type, delivery_type, order_status, payment_status, payment_method,
+                        subtotal, delivery_charge, discount_amount, total,
+                        address, city, pincode, delivery_slot, pickup_location_name, pickup_slot, created_at
+                 FROM orders
+                 WHERE customer_id = $1 OR ($2 <> '' AND LOWER(COALESCE(customer_email, '')) = LOWER($2))
+                 ORDER BY created_at DESC LIMIT 10`,
+                [userId || -1, userEmail || ""]
+            );
+            orders = res.rows || [];
+            for (const o of orders) {
+                const itemsRes = await pool.query(
+                    "SELECT product_name, quantity, price, total, weight FROM order_items WHERE order_id = $1 ORDER BY id ASC",
+                    [o.id]
+                ).catch(() => ({ rows: [] }));
+                o.items = itemsRes.rows || [];
+            }
+        } catch (_) {}
     }
-    const raw = readJsonSafe(ORDERS_FILE, []);
-    return raw
-        .filter(o => (userId && String(o.user_id) === String(userId)) || (userEmail && String(o.customer_email || "").toLowerCase() === String(userEmail).toLowerCase()))
-        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-        .slice(0, 5);
+    if (!orders.length) {
+        const raw = readJsonSafe(ORDERS_FILE, []);
+        orders = raw
+            .filter(o =>
+                (userId && (String(o.customer_id) === String(userId) || String(o.user_id) === String(userId))) ||
+                (userEmail && String(o.customer_email || "").toLowerCase() === String(userEmail).toLowerCase())
+            )
+            .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+            .slice(0, 10);
+    }
+
+    if (specificQuery) {
+        const m = String(specificQuery).match(/#?([A-Za-z0-9-]*\d{2,})/);
+        if (m) {
+            const needle = m[1].toLowerCase();
+            const matched = orders.filter(o =>
+                String(o.id) === needle ||
+                String(o.order_number || "").toLowerCase().includes(needle) ||
+                String(o.order_number || o.id).slice(-4) === needle
+            );
+            if (matched.length > 0) return matched;
+        }
+    }
+    return orders.slice(0, 5);
+}
+
+function formatOrderDetailText(o, lang = "en") {
+    const orderNum = o.order_number || `#${o.id}`;
+    const totalAmt = Number(o.total ?? o.total_amount ?? o.total_price ?? 0).toFixed(2);
+    const status = (o.order_status || o.status || "pending").replace(/_/g, " ").toUpperCase();
+    const payStatus = o.payment_status || "Pending";
+    const payMethod = o.payment_method || "Online / COD";
+    const isPickup = String(o.order_type || o.delivery_type || "").toLowerCase() === "pickup" || o.is_pickup === true;
+    const code4 = String(o.order_number || o.id).slice(-4).padStart(4, "0");
+    const dateStr = o.created_at ? new Date(o.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Recent";
+
+    const itemsList = Array.isArray(o.items) && o.items.length
+        ? o.items.map(it => {
+            const nm = it.product_name || it.name || "Product";
+            const wt = it.weight ? ` (${it.weight})` : "";
+            const qty = Number(it.quantity || 1);
+            const prc = Number(it.price || 0).toFixed(0);
+            return `   - ${nm}${wt} × ${qty} = ₹${(qty * Number(it.price || 0)).toFixed(0)} (₹${prc}/ea)`;
+        }).join("\n")
+        : "   - Items summary available in My Orders";
+
+    const fulfillment = isPickup
+        ? (lang === "ta"
+            ? `   📍 பிக்கப் ஸ்டால்: ${o.pickup_location_name || "Apartment Stall"} (${o.pickup_slot || "Scheduled Slot"})\n   🔑 4-இலக்க பிக்கப் குறியீடு: ${code4}`
+            : `   📍 Pickup Stall: ${o.pickup_location_name || "Apartment Stall"} (${o.pickup_slot || "Scheduled Slot"})\n   🔑 4-Digit Pickup Code: ${code4}`)
+        : (lang === "ta"
+            ? `   🚚 டெலிவரி முகவரி: ${[o.address, o.city, o.pincode].filter(Boolean).join(", ") || "Saved Address"}`
+            : `   🚚 Delivery Address: ${[o.address, o.city, o.pincode].filter(Boolean).join(", ") || "Saved Address"}`);
+
+    if (lang === "ta") {
+        return `📦 ஆர்டர் ${orderNum} (${dateStr})\n   நிலை: ${status} | கட்டணம்: ${payStatus} (${payMethod})\n${fulfillment}\n   பொருட்கள்:\n${itemsList}\n   மொத்தம்: ₹${totalAmt}`;
+    }
+    return `📦 Order ${orderNum} (${dateStr})\n   Status: ${status} | Payment: ${payStatus} (${payMethod})\n${fulfillment}\n   Items:\n${itemsList}\n   Total: ₹${totalAmt}`;
 }
 
 function detectLanguage(message, requestedLang) {
@@ -294,22 +375,24 @@ async function handleChat({ message, language = null, sessionId = null, user = n
             quickActions = [{ label: lang === "ta" ? "என் வாலட் & வெகுமதிகள்" : "Open Wallet & Rewards", action: "rewards" }];
         }
     }
-    // 3. Order status & Payment status intent
-    else if (/(order|status|track|payment|paid|delivered|ஆர்டர்|நிலை|பணம்|டெலிவரி நிலை)/.test(q)) {
+    // 3. Order status & Full Order Details intent
+    else if (/(order|status|track|detail|item|receipt|invoice|pickup|code|payment|paid|delivered|ஆர்டர்|நிலை|விவரம்|பணம்|டெலிவரி நிலை)/.test(q)) {
         if (!user || !user.id) {
             reply = lang === "ta"
-                ? "உங்கள் ஆர்டர் நிலை மற்றும் கட்டண நிலையைப் பார்க்க தயவுசெய்து உள்நுழையவும்."
-                : "Please sign in so I can check your live order status and payment status directly from your account.";
+                ? "உங்கள் ஆர்டர் நிலை மற்றும் முழு ஆர்டர் விவரங்களைப் பார்க்க தயவுசெய்து உள்நுழையவும்."
+                : "Please sign in so I can check your live order status, ordered items, pickup code, and payment details directly from your account.";
             quickActions = [{ label: lang === "ta" ? "உள்நுழைக" : "Sign In", action: "login" }];
         } else {
-            const orders = await getUserRecentOrders(user.id, user.email);
+            const orders = await getUserRecentOrders(user.id, user.email, message);
             if (!orders.length) {
                 reply = lang === "ta"
                     ? "உங்கள் கணக்கில் இதுவரை எந்த ஆர்டரும் இல்லை. எங்கள் புதிய பால் மற்றும் பண்ணைப் பொருட்களை ஆர்டர் செய்ய Shop பக்கத்திற்குச் செல்லுங்கள்!"
                     : "You don't have any orders on your account yet. Visit our Shop to place your first farm-fresh order!";
+                quickActions = [{ label: lang === "ta" ? "பொருட்களைப் பார்க்க" : "Browse Shop", action: "shop" }];
             } else {
-                const lines = orders.map(o => `• #${o.id} — ₹${Number(o.total_amount || 0).toFixed(2)} | Status: ${o.status || "pending"} | Payment: ${o.payment_status || "pending"}`);
-                reply = (lang === "ta" ? "உங்கள் சமீபத்திய ஆர்டர்கள்:\n" : "Your recent THULIRVA orders:\n") + lines.join("\n");
+                const detailedBlocks = orders.slice(0, 3).map(o => formatOrderDetailText(o, lang));
+                reply = (lang === "ta" ? "உங்கள் நேரடி ஆர்டர் விவரங்கள்:\n\n" : "Your live THULIRVA order status & full details:\n\n") + detailedBlocks.join("\n\n");
+                quickActions = [{ label: lang === "ta" ? "என் ஆர்டர்கள்" : "Open My Orders", action: "orders" }];
             }
         }
     }
@@ -326,9 +409,18 @@ async function handleChat({ message, language = null, sessionId = null, user = n
     }
     // 5. Subscription plans intent
     else if (/(subscri|plan|daily|monthly|morning|சந்தா|திட்டம்|தினமும்)/.test(q)) {
-        const plans = readJsonSafe(PLANS_FILE, []);
+        let plans = [];
+        if (isDbOnline()) {
+            const pRes = await pool.query("SELECT id, product_name, frequency, time_period, price FROM subscription_plans WHERE is_active = true AND COALESCE(is_archived, false) = false ORDER BY id ASC LIMIT 6").catch(() => ({ rows: [] }));
+            plans = pRes.rows || [];
+        }
+        if (!plans.length) plans = readJsonSafe(PLANS_FILE, []);
         const planSummary = Array.isArray(plans) && plans.length
-            ? plans.slice(0, 4).map(p => `• ${p.name || p.title}: ₹${p.price || p.monthly_price || "—"}`).join("\n")
+            ? plans.slice(0, 4).map(p => {
+                const pTitle = p.product_name || p.name || p.title || "THULIRVA Milk Plan";
+                const pFreq = p.time_period || p.frequency || "Monthly";
+                return `• ${pTitle} (${pFreq}): ₹${Number(p.price || p.monthly_price || 0).toFixed(0)}`;
+            }).join("\n")
             : "• Daily Morning Fresh Cow Milk (500ml & 1L) plans with zero delivery fees and 1-click pause.";
         reply = lang === "ta"
             ? `துளிர்வா தினசரி பால் சந்தா திட்டங்கள்:\n${planSummary}\nஎப்போது வேண்டுமானாலும் Pause அல்லது Resume செய்யலாம்.`

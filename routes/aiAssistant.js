@@ -12,7 +12,7 @@ function extractOptionalUser(req) {
         if (!auth || !auth.startsWith("Bearer ")) return null;
         const token = auth.split(" ")[1];
         if (!token) return null;
-        const secret = process.env.JWT_SECRET || "thulirva_secret_key_change_in_prod";
+        const secret = process.env.JWT_SECRET || "thulirva_secret_key_2026";
         return jwt.verify(token, secret);
     } catch (_) {
         return null;
