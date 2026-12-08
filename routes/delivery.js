@@ -1799,6 +1799,8 @@ const getAuthorizedProductOrdersForPartner = (orders, partnerId, partnerArea) =>
     return (orders || []).filter(o => {
         const isSub = (o.order_type === "subscription" || o.delivery_type === "subscription" || (o.id && o.id.toString().startsWith("SUB-")));
         if (isSub) return false;
+        const isPickup = o.is_pickup === true || String(o.order_type || "").toLowerCase() === "pickup" || String(o.delivery_type || "").toLowerCase() === "pickup";
+        if (isPickup) return false;
 
         // Assigned directly to this partner
         if (o.partner_id && o.partner_id === partnerId) return true;

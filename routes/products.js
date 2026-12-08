@@ -688,6 +688,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         }
 
         const enriched = attachContentToProducts([newProd]);
+        try { req.app.get("io")?.emit("product:updated", { action: "create", product: enriched[0] }); } catch (_) {}
         return res.json({ success: true, product: enriched[0] });
     } catch (error) {
         console.error("Create product error:", error.message);
@@ -831,6 +832,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
         }
 
         const enriched = attachContentToProducts([updatedProd || req.body]);
+        try { req.app.get("io")?.emit("product:updated", { action: "update", product: enriched[0] }); } catch (_) {}
         return res.json({ success: true, product: enriched[0] });
     } catch (error) {
         console.error("Update product error:", error.message);
@@ -850,6 +852,7 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
         const allContent = loadProductContent();
         delete allContent[id.toString()];
         saveProductContent(allContent);
+        try { req.app.get("io")?.emit("product:updated", { action: "delete", id }); } catch (_) {}
         res.json({ success: true, message: "Product deleted" });
     } catch (error) {
         console.error("Delete product error:", error.message);

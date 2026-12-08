@@ -325,6 +325,8 @@ router.post("/orders/:id/ready", authenticateToken, adminOnly, async (req, res) 
             }).catch(() => {});
         } catch (_) {}
 
+        try { req.app.get("io")?.emit("order:updated", { order_id: id, order_status: "ready_for_pickup" }); } catch (_) {}
+        try { req.app.get("io")?.emit("notification:new", { customer_id: order.customer_id, order_id: id }); } catch (_) {}
         return res.json({ success: true, order });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
@@ -401,6 +403,8 @@ router.post("/verify", authenticateToken, adminOnly, async (req, res) => {
             [order.id, `Verified 4-digit code (${cleanCode}) and handed over at stall`, verifiedBy]
         ).catch(() => {});
 
+        try { req.app.get("io")?.emit("order:updated", { order_id: order.id, order_status: "picked_up" }); } catch (_) {}
+        try { req.app.get("io")?.emit("notification:new", { customer_id: order.customer_id, order_id: order.id }); } catch (_) {}
         return res.json({
             success: true,
             message: `Verification successful! Order #${order.order_number || order.id} marked as Picked Up.`,
