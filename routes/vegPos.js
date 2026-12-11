@@ -626,13 +626,24 @@ router.put("/admin/devices/:deviceId/permissions", authenticateVegAdmin, async (
 ============================================================ */
 async function authenticateProfitAdmin(req, res, next) {
     // Allow Veg POS admin PIN/token OR main THULIRVA admin JWT
-    const pinHeader = req.headers["x-admin-pin"];
+    const pinHeader = req.headers["x-admin-pin"] || req.headers["x-pos-pin"];
     if (pinHeader) {
         const isValid = await vegPosService.verifyAdminPin(pinHeader);
         if (isValid) {
             req.vegUser = { role: "admin", username: "pin_verified" };
             return next();
         }
+    }
+    const authHeader = req.headers.authorization || "";
+    if (authHeader.startsWith("Bearer ")) {
+        const token = authHeader.slice(7);
+        try {
+            const payload = JSON.parse(Buffer.from(token, "base64").toString("utf8"));
+            if (payload && payload.system === "veg_pos" && (payload.role === "admin" || payload.role === "super_admin")) {
+                req.vegUser = payload;
+                return next();
+            }
+        } catch (_) {}
     }
     return authenticateToken(req, res, () => adminOnly(req, res, next));
 }
@@ -667,6 +678,8 @@ router.post("/profit/suppliers", authenticateProfitAdmin, async (req, res) => {
 router.post("/profit/purchases", authenticateProfitAdmin, async (req, res) => {
     try {
         const purchase = await vegProfitService.recordPurchase({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        emitVegPos(req, "vegpos:profit_updated", { type: "purchase", purchase });
+        emitVegPos(req, "vegpos:stock_updated", { product_id: purchase.product_id });
         return res.status(201).json({ success: true, purchase });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -676,6 +689,7 @@ router.post("/profit/purchases", authenticateProfitAdmin, async (req, res) => {
 router.post("/profit/sales", authenticateProfitAdmin, async (req, res) => {
     try {
         const sale = await vegProfitService.recordManualSale({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        emitVegPos(req, "vegpos:profit_updated", { type: "sale", sale });
         return res.status(201).json({ success: true, sale });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -685,7 +699,18 @@ router.post("/profit/sales", authenticateProfitAdmin, async (req, res) => {
 router.post("/profit/expenses", authenticateProfitAdmin, async (req, res) => {
     try {
         const expense = await vegProfitService.recordExpense({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        emitVegPos(req, "vegpos:profit_updated", { type: "expense", expense });
         return res.status(201).json({ success: true, expense });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.delete("/profit/expenses/:id", authenticateProfitAdmin, async (req, res) => {
+    try {
+        await vegProfitService.deleteExpense(req.params.id);
+        emitVegPos(req, "vegpos:profit_updated", { type: "expense_deleted", id: req.params.id });
+        return res.json({ success: true });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
     }
@@ -694,6 +719,8 @@ router.post("/profit/expenses", authenticateProfitAdmin, async (req, res) => {
 router.post("/profit/wastage", authenticateProfitAdmin, async (req, res) => {
     try {
         const wastage = await vegProfitService.recordWastage({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        emitVegPos(req, "vegpos:profit_updated", { type: "wastage", wastage });
+        emitVegPos(req, "vegpos:stock_updated", { product_id: wastage.product_id });
         return res.status(201).json({ success: true, wastage });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });

@@ -683,6 +683,16 @@ async function initializeVegPosDb() {
             );
         `);
 
+        // Safe schema migrations for purchase price & historical profit snapshots
+        await pool.query(`
+            ALTER TABLE veg_pos_products ADD COLUMN IF NOT EXISTS purchase_price NUMERIC(10,2) DEFAULT 0;
+            ALTER TABLE veg_pos_bills ADD COLUMN IF NOT EXISTS total_purchase_cost NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE veg_pos_bills ADD COLUMN IF NOT EXISTS gross_profit NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE veg_pos_bill_items ADD COLUMN IF NOT EXISTS purchase_cost_per_unit NUMERIC(10,2) DEFAULT 0;
+            ALTER TABLE veg_pos_bill_items ADD COLUMN IF NOT EXISTS purchase_cost_total NUMERIC(12,2) DEFAULT 0;
+            ALTER TABLE veg_pos_bill_items ADD COLUMN IF NOT EXISTS gross_profit NUMERIC(12,2) DEFAULT 0;
+        `).catch(() => {});
+
         // Seed Postgres default tables if empty
         const catCnt = await pool.query("SELECT COUNT(*) FROM veg_pos_categories");
         if (parseInt(catCnt.rows[0].count, 10) === 0) {
@@ -941,6 +951,7 @@ async function getProducts(options = {}) {
                 products = res.rows.map(r => ({
                     ...r,
                     price_per_kg: parseFloat(r.price_per_kg),
+                    purchase_price: parseFloat(r.purchase_price || 0),
                     stock_qty: parseFloat(r.stock_qty || 0),
                     min_stock_alert: parseFloat(r.min_stock_alert || 5)
                 }));
@@ -981,6 +992,7 @@ async function getProductById(id) {
                 return {
                     ...r,
                     price_per_kg: parseFloat(r.price_per_kg),
+                    purchase_price: parseFloat(r.purchase_price || 0),
                     stock_qty: parseFloat(r.stock_qty || 0),
                     min_stock_alert: parseFloat(r.min_stock_alert || 5)
                 };
@@ -1051,6 +1063,7 @@ async function createProduct(data, userId = "system") {
         name_ta: (data.name_ta || "").trim(),
         category_id: data.category_id || "cat_fresh",
         price_per_kg: parseFloat(data.price_per_kg),
+        purchase_price: parseFloat(data.purchase_price || 0),
         unit: data.unit || "kg",
         unit_type: data.unit_type || (data.unit === "piece" || data.unit === "bunch" ? "quantity" : "weight"),
         is_available: data.is_available !== false,
@@ -1068,11 +1081,11 @@ async function createProduct(data, userId = "system") {
         try {
             await pool.query(
                 `INSERT INTO veg_pos_products 
-                 (id, code, name_en, name_ta, category_id, price_per_kg, unit, unit_type, is_available, is_active, is_favorite, display_order, stock_qty, min_stock_alert, image_url)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+                 (id, code, name_en, name_ta, category_id, price_per_kg, purchase_price, unit, unit_type, is_available, is_active, is_favorite, display_order, stock_qty, min_stock_alert, image_url)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
                 [
                     newProd.id, newProd.code, newProd.name_en, newProd.name_ta, newProd.category_id,
-                    newProd.price_per_kg, newProd.unit, newProd.unit_type, newProd.is_available,
+                    newProd.price_per_kg, newProd.purchase_price, newProd.unit, newProd.unit_type, newProd.is_available,
                     newProd.is_active, newProd.is_favorite, newProd.display_order,
                     newProd.stock_qty, newProd.min_stock_alert, newProd.image_url
                 ]
@@ -1123,6 +1136,7 @@ async function updateProduct(id, data, userId = "system") {
         ...prev,
         ...data,
         price_per_kg: data.price_per_kg !== undefined ? parseFloat(data.price_per_kg) : prev.price_per_kg,
+        purchase_price: data.purchase_price !== undefined ? parseFloat(data.purchase_price || 0) : parseFloat(prev.purchase_price || 0),
         stock_qty: data.stock_qty !== undefined ? parseFloat(data.stock_qty) : prev.stock_qty,
         min_stock_alert: data.min_stock_alert !== undefined ? parseFloat(data.min_stock_alert) : prev.min_stock_alert,
         image_url: finalImageUrl,
@@ -1144,20 +1158,22 @@ async function updateProduct(id, data, userId = "system") {
                      name_ta = COALESCE($2, name_ta),
                      category_id = COALESCE($3, category_id),
                      price_per_kg = COALESCE($4, price_per_kg),
-                     unit = COALESCE($5, unit),
-                     unit_type = COALESCE($6, unit_type),
-                     is_available = COALESCE($7, is_available),
-                     is_active = COALESCE($8, is_active),
-                     is_favorite = COALESCE($9, is_favorite),
-                     display_order = COALESCE($10, display_order),
-                     stock_qty = COALESCE($11, stock_qty),
-                     min_stock_alert = COALESCE($12, min_stock_alert),
-                     image_url = COALESCE($13, image_url),
-                     code = COALESCE($14, code),
+                     purchase_price = COALESCE($5, purchase_price),
+                     unit = COALESCE($6, unit),
+                     unit_type = COALESCE($7, unit_type),
+                     is_available = COALESCE($8, is_available),
+                     is_active = COALESCE($9, is_active),
+                     is_favorite = COALESCE($10, is_favorite),
+                     display_order = COALESCE($11, display_order),
+                     stock_qty = COALESCE($12, stock_qty),
+                     min_stock_alert = COALESCE($13, min_stock_alert),
+                     image_url = COALESCE($14, image_url),
+                     code = COALESCE($15, code),
                      updated_at = NOW()
-                 WHERE id = $15`,
+                 WHERE id = $16`,
                 [
                     data.name_en, data.name_ta, data.category_id, data.price_per_kg,
+                    data.purchase_price !== undefined ? parseFloat(data.purchase_price || 0) : null,
                     data.unit, data.unit_type, data.is_available, data.is_active,
                     data.is_favorite, data.display_order, data.stock_qty,
                     data.min_stock_alert, finalImageUrl, data.code, id
@@ -1243,9 +1259,10 @@ async function createBill(billData, userOrDevice = {}) {
     // Snapshot items & calculate totals decimal-safely
     let subtotal = 0.0;
     let totalWeightKg = 0.0;
+    let totalPurchaseCost = 0.0;
     const snapItems = [];
 
-    const products = readJsonFile("products.json", DEFAULT_PRODUCTS);
+    const products = await getProducts({ active_only: false });
     const prodMap = new Map(products.map(p => [p.id, p]));
 
     for (const item of items) {
@@ -1253,6 +1270,11 @@ async function createBill(billData, userOrDevice = {}) {
         const unit = item.unit || prod.unit || "kg";
         const unitType = item.unit_type || prod.unit_type || "weight";
         const pricePerUnit = parseFloat(item.price_per_unit || prod.price_per_kg || 0);
+        const purchaseCostPerUnit = parseFloat(
+            item.purchase_cost_per_unit !== undefined && item.purchase_cost_per_unit !== null
+                ? item.purchase_cost_per_unit
+                : (prod.purchase_price || 0)
+        );
 
         // Calculate normalized weight/quantity
         const manualOverride = item.manual_unit || (item.is_manual ? item.unit : null);
@@ -1267,8 +1289,11 @@ async function createBill(billData, userOrDevice = {}) {
             : (interpretation.normalizedKg || 0.1);
 
         const itemTotal = calculateItemAmount(pricePerUnit, normalizedQty);
+        const purchaseCostTotal = Math.round(((purchaseCostPerUnit * normalizedQty) + Number.EPSILON) * 100) / 100;
+        const itemGrossProfit = Math.round(((itemTotal - purchaseCostTotal) + Number.EPSILON) * 100) / 100;
 
         subtotal += itemTotal;
+        totalPurchaseCost += purchaseCostTotal;
         if (unitType === "weight") {
             totalWeightKg += normalizedQty;
         }
@@ -1283,11 +1308,15 @@ async function createBill(billData, userOrDevice = {}) {
             weight_in_grams: interpretation.weightInGrams || (normalizedQty * 1000),
             normalized_weight_kg: normalizedQty,
             price_per_unit: pricePerUnit,
-            item_total: itemTotal
+            item_total: itemTotal,
+            purchase_cost_per_unit: purchaseCostPerUnit,
+            purchase_cost_total: purchaseCostTotal,
+            gross_profit: itemGrossProfit
         });
     }
 
     subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+    totalPurchaseCost = Math.round((totalPurchaseCost + Number.EPSILON) * 100) / 100;
     totalWeightKg = Math.round(totalWeightKg * 1000) / 1000;
 
     // Discount calculations
@@ -1305,6 +1334,7 @@ async function createBill(billData, userOrDevice = {}) {
     }
 
     const grandTotal = Math.round((subtotal - discountAmount + Number.EPSILON) * 100) / 100;
+    const billGrossProfit = Math.round(((grandTotal - totalPurchaseCost) + Number.EPSILON) * 100) / 100;
 
     // Payment Calculations
     const paymentMethod = (billData.payment_method || "cash").toLowerCase();
@@ -1329,6 +1359,8 @@ async function createBill(billData, userOrDevice = {}) {
         discount_type: discountType,
         discount_value: discountValue,
         grand_total: grandTotal,
+        total_purchase_cost: totalPurchaseCost,
+        gross_profit: billGrossProfit,
         payment_method: paymentMethod,
         amount_received: amountReceived,
         change_returned: changeReturned,
@@ -1362,13 +1394,14 @@ async function createBill(billData, userOrDevice = {}) {
         try {
             await pool.query(
                 `INSERT INTO veg_pos_bills 
-                 (id, bill_number, device_id, user_id, cashier_name, subtotal, discount_amount, discount_type, discount_value, grand_total, payment_method, amount_received, change_returned, upi_reference, total_items, total_weight_kg, status, sync_status, bill_date, created_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+                 (id, bill_number, device_id, user_id, cashier_name, subtotal, discount_amount, discount_type, discount_value, grand_total, total_purchase_cost, gross_profit, payment_method, amount_received, change_returned, upi_reference, total_items, total_weight_kg, status, sync_status, bill_date, created_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
                  ON CONFLICT (id) DO NOTHING`,
                 [
                     completeBill.id, completeBill.bill_number, completeBill.device_id, completeBill.user_id,
                     completeBill.cashier_name, completeBill.subtotal, completeBill.discount_amount,
                     completeBill.discount_type, completeBill.discount_value, completeBill.grand_total,
+                    completeBill.total_purchase_cost, completeBill.gross_profit,
                     completeBill.payment_method, completeBill.amount_received, completeBill.change_returned,
                     completeBill.upi_reference, completeBill.total_items, completeBill.total_weight_kg,
                     completeBill.status, completeBill.sync_status, completeBill.bill_date, completeBill.created_at
@@ -1378,12 +1411,13 @@ async function createBill(billData, userOrDevice = {}) {
             for (const item of snapItems) {
                 await pool.query(
                     `INSERT INTO veg_pos_bill_items
-                     (bill_id, product_id, name_en, name_ta, unit, unit_type, input_value, weight_in_grams, normalized_weight_kg, price_per_unit, item_total)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+                     (bill_id, product_id, name_en, name_ta, unit, unit_type, input_value, weight_in_grams, normalized_weight_kg, price_per_unit, item_total, purchase_cost_per_unit, purchase_cost_total, gross_profit)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
                     [
                         completeBill.id, item.product_id, item.name_en, item.name_ta, item.unit,
                         item.unit_type, item.input_value, item.weight_in_grams, item.normalized_weight_kg,
-                        item.price_per_unit, item.item_total
+                        item.price_per_unit, item.item_total, item.purchase_cost_per_unit,
+                        item.purchase_cost_total, item.gross_profit
                     ]
                 );
             }
@@ -1723,6 +1757,7 @@ async function updateBill(id, billData, userId = "admin") {
     }
     if (discountAmount > subtotal) discountAmount = subtotal;
     const grandTotal = Math.round((subtotal - discountAmount + Number.EPSILON) * 100) / 100;
+    const billGrossProfit = Math.round(((grandTotal - totalPurchaseCost) + Number.EPSILON) * 100) / 100;
 
     const paymentMethod = (billData.payment_method || existingBill.payment_method || "cash").toLowerCase();
     const amountReceived = billData.amount_received !== undefined
@@ -1754,6 +1789,8 @@ async function updateBill(id, billData, userId = "admin") {
         discount_type: discountType,
         discount_value: discountValue,
         grand_total: grandTotal,
+        total_purchase_cost: totalPurchaseCost,
+        gross_profit: billGrossProfit,
         payment_method: paymentMethod,
         amount_received: amountReceived,
         change_returned: changeReturned,

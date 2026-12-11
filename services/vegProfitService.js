@@ -83,6 +83,10 @@ async function ensureProfitTables() {
     for (const s of stmts) {
         await pool.query(s).catch(e => console.warn("[VEG PROFIT MIGRATION WARN]:", e.message));
     }
+    await pool.query(`
+        ALTER TABLE veg_expenses ADD COLUMN IF NOT EXISTS title VARCHAR(150);
+        ALTER TABLE veg_expenses ADD COLUMN IF NOT EXISTS payment_method VARCHAR(40) DEFAULT 'cash';
+    `).catch(() => {});
 }
 
 async function listSuppliers() {
@@ -198,25 +202,39 @@ async function recordManualSale({ product_id, product_name, quantity_kg, selling
     return row;
 }
 
-async function recordExpense({ category, description, amount, expense_date, created_by }) {
+async function recordExpense({ title, category, description, amount, expense_date, payment_method, created_by }) {
     const amt = Number(amount);
     if (!category || isNaN(amt) || amt <= 0) {
         throw new Error("Expense category and positive amount are required.");
     }
     const eDate = expense_date || new Date().toISOString().slice(0, 10);
+    const cleanTitle = String(title || description || category).trim();
+    const cleanMethod = String(payment_method || "cash").trim().toLowerCase();
     await ensureProfitTables();
     if (isDbOnline()) {
         const res = await pool.query(
-            "INSERT INTO veg_expenses (category, description, amount, expense_date, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING *",
-            [String(category).trim().toLowerCase(), description || null, amt, eDate, created_by || "admin"]
+            "INSERT INTO veg_expenses (title, category, description, amount, expense_date, payment_method, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+            [cleanTitle, String(category).trim().toLowerCase(), description || null, amt, eDate, cleanMethod, created_by || "admin"]
         );
         return res.rows[0];
     }
     const store = readJsonStore();
-    const row = { id: Date.now(), category: String(category).trim().toLowerCase(), description: description || "", amount: amt, expense_date: eDate, created_by: created_by || "admin", created_at: new Date().toISOString() };
+    const row = { id: Date.now(), title: cleanTitle, category: String(category).trim().toLowerCase(), description: description || "", amount: amt, expense_date: eDate, payment_method: cleanMethod, created_by: created_by || "admin", created_at: new Date().toISOString() };
     store.expenses.unshift(row);
     writeJsonStore(store);
     return row;
+}
+
+async function deleteExpense(id) {
+    await ensureProfitTables();
+    if (isDbOnline()) {
+        await pool.query("DELETE FROM veg_expenses WHERE id = $1", [Number(id)]);
+        return { success: true };
+    }
+    const store = readJsonStore();
+    store.expenses = (store.expenses || []).filter(e => String(e.id) !== String(id));
+    writeJsonStore(store);
+    return { success: true };
 }
 
 async function recordWastage({ product_id, product_name, quantity_kg, estimated_cost, reason, wastage_date, created_by }) {
@@ -321,20 +339,36 @@ async function getProfitDashboard({ from = null, to = null } = {}) {
         avgCostByVeg[k] = v.qty > 0 ? (v.cost / v.qty) : 0;
     }
 
+    const productMetaByKey = {};
+    for (const vp of vegProducts) {
+        const k = String(vp.name_en || "").toLowerCase().trim();
+        if (!k) continue;
+        productMetaByKey[k] = vp;
+        if (!avgCostByVeg[k] && Number(vp.purchase_price || 0) > 0) {
+            avgCostByVeg[k] = Number(vp.purchase_price);
+        }
+    }
+
     // Collect normalized sales line items (from Veg POS bills + manual sales)
     const saleLines = [];
+    let billCountInRange = 0;
     for (const b of bills) {
         if (b.is_cancelled || b.is_deleted || String(b.status || "").toLowerCase() === "cancelled") continue;
-        const dStr = String(b.created_at || b.bill_date || new Date().toISOString()).slice(0, 10);
+        const dStr = String(b.bill_date || b.created_at || new Date().toISOString()).slice(0, 10);
         if (!inRange(dStr)) continue;
+        billCountInRange += 1;
         const items = Array.isArray(b.items) ? b.items : [];
         for (const it of items) {
-            const qtyKg = Number(it.quantity_kg || it.weight_kg || it.qty || 1);
-            const lineTotal = Number(it.total_amount || it.total || (qtyKg * Number(it.price_per_kg || it.price || 0)));
+            const qtyKg = Number(it.normalized_weight_kg ?? it.quantity_kg ?? it.weight_kg ?? it.qty ?? 0);
+            const lineTotal = Number(it.item_total ?? it.total_amount ?? it.total ?? (qtyKg * Number(it.price_per_unit ?? it.price_per_kg ?? it.price ?? 0)));
+            const preservedCogs = (it.purchase_cost_total !== undefined && it.purchase_cost_total !== null && Number(it.purchase_cost_total) > 0)
+                ? Number(it.purchase_cost_total)
+                : null;
             saleLines.push({
                 name: it.name_en || it.product_name || it.name || "Vegetable",
                 qtyKg,
                 revenue: lineTotal,
+                preservedCogs,
                 date: dStr
             });
         }
@@ -342,10 +376,12 @@ async function getProfitDashboard({ from = null, to = null } = {}) {
     for (const s of manualSales) {
         const dStr = String(s.sale_date || s.created_at || new Date().toISOString()).slice(0, 10);
         if (!inRange(dStr)) continue;
+        billCountInRange += 1;
         saleLines.push({
             name: s.product_name,
             qtyKg: Number(s.quantity_kg || 0),
             revenue: Number(s.total_sales || 0),
+            preservedCogs: null,
             date: dStr
         });
     }
@@ -373,14 +409,21 @@ async function getProfitDashboard({ from = null, to = null } = {}) {
         return monthlyMap[m];
     };
 
+    const wastageQtyByVeg = {};
+    for (const w of filteredWastage) {
+        const k = String(w.product_name || "").toLowerCase().trim();
+        if (k) wastageQtyByVeg[k] = (wastageQtyByVeg[k] || 0) + Number(w.quantity_kg || 0);
+    }
+
     for (const line of saleLines) {
         const key = String(line.name || "Vegetable").toLowerCase().trim();
         const avgCost = avgCostByVeg[key] || 0;
-        const lineCogs = Number((line.qtyKg * avgCost).toFixed(2));
+        const lineCogs = line.preservedCogs !== null ? line.preservedCogs : Number((line.qtyKg * avgCost).toFixed(2));
         totalSales += line.revenue;
         totalCogs += lineCogs;
 
         if (!byVegMap[key]) {
+            const meta = productMetaByKey[key] || {};
             byVegMap[key] = {
                 name: line.name,
                 qty_sold_kg: 0,
@@ -388,13 +431,18 @@ async function getProfitDashboard({ from = null, to = null } = {}) {
                 cogs: 0,
                 gross_profit: 0,
                 avg_cost_per_kg: Number(avgCost.toFixed(2)),
-                margin_pct: 0
+                margin_pct: 0,
+                sale_count: 0,
+                current_stock: Number(meta.stock_qty || 0),
+                unit: meta.unit || "kg",
+                wastage_qty: Number((wastageQtyByVeg[key] || 0).toFixed(3))
             };
         }
         byVegMap[key].qty_sold_kg += line.qtyKg;
         byVegMap[key].sales += line.revenue;
         byVegMap[key].cogs += lineCogs;
-        byVegMap[key].gross_profit = byVegMap[key].sales - byVegMap[key].cogs;
+        byVegMap[key].sale_count += 1;
+        byVegMap[key].gross_profit = Number((byVegMap[key].sales - byVegMap[key].cogs).toFixed(2));
         byVegMap[key].margin_pct = byVegMap[key].sales > 0 ? Number(((byVegMap[key].gross_profit / byVegMap[key].sales) * 100).toFixed(1)) : 0;
 
         const dObj = ensureDay(line.date);
@@ -472,7 +520,9 @@ async function getProfitDashboard({ from = null, to = null } = {}) {
             profitMarginPct,
             inventoryValue: Number(inventoryValue.toFixed(2)),
             todayProfit,
-            monthlyProfit
+            monthlyProfit,
+            transactionCount: billCountInRange,
+            avgBillValue: billCountInRange > 0 ? Number((totalSales / billCountInRange).toFixed(2)) : 0
         },
         dailySeries: Object.values(dailyMap).sort((a, b) => a.date.localeCompare(b.date)),
         monthlySeries: Object.values(monthlyMap).sort((a, b) => a.month.localeCompare(b.month)),
@@ -535,6 +585,7 @@ module.exports = {
     recordPurchase,
     recordManualSale,
     recordExpense,
+    deleteExpense,
     recordWastage,
     getProfitDashboard,
     buildCsvExport
