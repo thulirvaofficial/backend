@@ -13,16 +13,16 @@ function saveBase64Image(image) {
         try {
             const matches = image.match(/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/);
             if (matches) {
-                const ext = matches[1].includes("jpeg") ? "jpg" : (matches[1].includes("png") ? "png" : "jpg");
+                const ext = matches[1].includes("jpeg") ? "jpg" : (matches[1].includes("png") ? "png" : (matches[1].includes("webp") ? "webp" : "jpg"));
                 const buffer = Buffer.from(matches[2], "base64");
-                const uploadsDir = path.resolve(__dirname, "..", "..", "website", "website", "assets", "images", "uploads");
+                const uploadsDir = path.resolve(__dirname, "..", "public", "uploads", "products");
                 if (!fs.existsSync(uploadsDir)) {
                     fs.mkdirSync(uploadsDir, { recursive: true });
                 }
                 const fileName = `prod_${Date.now()}_${Math.floor(Math.random() * 1000)}.${ext}`;
                 const filePath = path.join(uploadsDir, fileName);
                 fs.writeFileSync(filePath, buffer);
-                return `/assets/images/uploads/${fileName}`;
+                return `/uploads/products/${fileName}`;
             }
         } catch (err) {
             console.error("Error saving uploaded image:", err);
