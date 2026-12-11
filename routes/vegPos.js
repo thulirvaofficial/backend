@@ -8,6 +8,13 @@ const { authenticateToken, adminOnly } = require("../middleware/auth");
 
 const router = express.Router();
 
+function emitVegPos(req, event, payload = {}) {
+    try {
+        const io = req.app.get("io");
+        if (io) io.emit(event, { ...payload, ts: new Date().toISOString() });
+    } catch (_) {}
+}
+
 const VEG_POS_UPLOADS_DIR = path.resolve(__dirname, "..", "public", "uploads", "veg_pos");
 if (!fs.existsSync(VEG_POS_UPLOADS_DIR)) {
     try { fs.mkdirSync(VEG_POS_UPLOADS_DIR, { recursive: true }); } catch (_) {}
@@ -157,7 +164,13 @@ router.post("/bills", async (req, res) => {
     try {
         const billData = req.body;
         const deviceId = req.headers["x-device-id"] || billData.device_id || "DEV-01";
+        if (!(await vegPosService.isDeviceAuthorized(deviceId))) {
+            return res.status(403).json({ success: false, message: "Device access has been revoked by admin." });
+        }
         const result = await vegPosService.createBill(billData, { deviceId });
+        emitVegPos(req, "vegpos:bill_created", { bill: result.bill || result.data || null, device_id: deviceId });
+        emitVegPos(req, "vegpos:stock_updated", { source: "bill", device_id: deviceId });
+        emitVegPos(req, "vegpos:profit_updated", { source: "bill" });
         return res.status(201).json(result);
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -269,10 +282,43 @@ router.post("/sync", async (req, res) => {
     try {
         const { bills, device_id } = req.body;
         const deviceId = device_id || req.headers["x-device-id"] || "DEV-OFFLINE";
+        if (!(await vegPosService.isDeviceAuthorized(deviceId))) {
+            return res.status(403).json({ success: false, message: "Device access has been revoked by admin." });
+        }
         const result = await vegPosService.syncOfflineBills(bills || [], deviceId);
+        emitVegPos(req, "vegpos:bill_created", { synced: result.synced_count || 0, device_id: deviceId });
+        emitVegPos(req, "vegpos:stock_updated", { source: "sync", device_id: deviceId });
+        emitVegPos(req, "vegpos:profit_updated", { source: "sync" });
         return res.json({ success: true, ...result });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+// 8b. Delta Synchronization (fetch only records changed since timestamp)
+router.get("/sync/changes", async (req, res) => {
+    try {
+        const since = req.query.since ? new Date(req.query.since).getTime() : 0;
+        const [cats, prods, billsRes] = await Promise.all([
+            vegPosService.getCategories(),
+            vegPosService.getProducts({ active_only: false }),
+            vegPosService.getBills({ limit: 200 })
+        ]);
+        const afterSince = (item) => {
+            if (!since || isNaN(since)) return true;
+            const ts = new Date(item.updated_at || item.created_at || 0).getTime();
+            return ts >= since;
+        };
+        const bills = Array.isArray(billsRes?.bills) ? billsRes.bills : [];
+        return res.json({
+            success: true,
+            server_time: new Date().toISOString(),
+            categories: cats.filter(afterSince),
+            products: prods.filter(afterSince),
+            bills: bills.filter(afterSince)
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
     }
 });
 
@@ -293,6 +339,7 @@ router.post("/devices/register", async (req, res) => {
             ...req.body,
             ip_address: req.headers["x-forwarded-for"] || req.socket.remoteAddress || "127.0.0.1"
         });
+        emitVegPos(req, "vegpos:device_updated", { device });
         return res.json({ success: true, data: device });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -350,6 +397,7 @@ router.get("/admin/reports", authenticateVegAdmin, async (req, res) => {
 router.post("/admin/products", authenticateVegAdmin, async (req, res) => {
     try {
         const newProduct = await vegPosService.createProduct(req.body, req.vegUser?.username || "admin");
+        emitVegPos(req, "vegpos:product_updated", { action: "create", product: newProduct });
         return res.status(201).json({ success: true, data: newProduct });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -359,6 +407,7 @@ router.post("/admin/products", authenticateVegAdmin, async (req, res) => {
 router.put("/admin/products/:id", authenticateVegAdmin, async (req, res) => {
     try {
         const updated = await vegPosService.updateProduct(req.params.id, req.body, req.vegUser?.username || "admin");
+        emitVegPos(req, "vegpos:product_updated", { action: "update", product: updated });
         return res.json({ success: true, data: updated });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -368,6 +417,7 @@ router.put("/admin/products/:id", authenticateVegAdmin, async (req, res) => {
 router.delete("/admin/products/:id", authenticateVegAdmin, async (req, res) => {
     try {
         const result = await vegPosService.deleteProduct(req.params.id, req.vegUser?.username || "admin");
+        emitVegPos(req, "vegpos:product_updated", { action: "delete", id: req.params.id });
         return res.json(result);
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -503,6 +553,7 @@ router.post("/admin/inventory/adjust", authenticateVegAdmin, async (req, res) =>
             reason,
             req.vegUser?.username || "admin"
         );
+        emitVegPos(req, "vegpos:stock_updated", { product_id, source: "adjust" });
         return res.json({ success: true, data: updated });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -523,6 +574,7 @@ router.get("/admin/inventory/movements", authenticateVegAdmin, async (req, res) 
 router.put("/admin/settings", authenticateVegAdmin, async (req, res) => {
     try {
         const updated = await vegPosService.updateSettings(req.body, req.vegUser?.username || "admin");
+        emitVegPos(req, "vegpos:settings_updated", { settings: updated });
         return res.json({ success: true, data: updated });
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
@@ -536,6 +588,36 @@ router.get("/admin/devices", authenticateVegAdmin, async (req, res) => {
         return res.json({ success: true, data: devices });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/admin/devices/:deviceId/revoke", authenticateVegAdmin, async (req, res) => {
+    try {
+        const device = await vegPosService.setDeviceActive(req.params.deviceId, false);
+        emitVegPos(req, "vegpos:device_updated", { device });
+        return res.json({ success: true, data: device });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/admin/devices/:deviceId/restore", authenticateVegAdmin, async (req, res) => {
+    try {
+        const device = await vegPosService.setDeviceActive(req.params.deviceId, true);
+        emitVegPos(req, "vegpos:device_updated", { device });
+        return res.json({ success: true, data: device });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.put("/admin/devices/:deviceId/permissions", authenticateVegAdmin, async (req, res) => {
+    try {
+        const device = await vegPosService.updateDevicePermissions(req.params.deviceId, req.body?.permissions || []);
+        emitVegPos(req, "vegpos:device_updated", { device });
+        return res.json({ success: true, data: device });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
     }
 });
 

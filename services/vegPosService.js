@@ -2142,19 +2142,21 @@ async function registerDevice(deviceData) {
     const devices = readJsonFile("devices.json", []);
     const deviceId = deviceData.device_id || `DEV_${Date.now()}`;
     const idx = devices.findIndex(d => d.device_id === deviceId);
+    const prev = idx >= 0 ? devices[idx] : null;
 
     const device = {
         device_id: deviceId,
-        device_name: deviceData.device_name || `Counter Device ${devices.length + 1}`,
+        device_name: deviceData.device_name || prev?.device_name || `Counter Device ${devices.length + 1}`,
         app_version: deviceData.app_version || "1.0.0",
         ip_address: deviceData.ip_address || "127.0.0.1",
         last_sync_at: new Date().toISOString(),
-        is_active: true,
-        created_at: devices[idx]?.created_at || new Date().toISOString()
+        is_active: prev ? prev.is_active !== false : true,
+        permissions: prev?.permissions || deviceData.permissions || ["billing", "catalog_read", "offline_sync"],
+        created_at: prev?.created_at || new Date().toISOString()
     };
 
     if (idx >= 0) {
-        devices[idx] = { ...devices[idx], ...device };
+        devices[idx] = { ...prev, ...device };
     } else {
         devices.push(device);
     }
@@ -2174,8 +2176,51 @@ async function registerDevice(deviceData) {
     return device;
 }
 
+async function isDeviceAuthorized(deviceId) {
+    if (!deviceId) return true;
+    const devices = readJsonFile("devices.json", []);
+    const d = devices.find(x => x.device_id === deviceId);
+    if (d && d.is_active === false) return false;
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query("SELECT is_active FROM veg_pos_devices WHERE device_id = $1 LIMIT 1", [deviceId]);
+            if (res.rows[0] && res.rows[0].is_active === false) return false;
+        } catch (_) {}
+    }
+    return true;
+}
+
+async function setDeviceActive(deviceId, isActive) {
+    const devices = readJsonFile("devices.json", []);
+    const idx = devices.findIndex(d => d.device_id === deviceId);
+    if (idx === -1) throw new Error("Device not found");
+    devices[idx].is_active = Boolean(isActive);
+    devices[idx].updated_at = new Date().toISOString();
+    writeJsonFile("devices.json", devices);
+    if (isDbOnline()) {
+        await pool.query("UPDATE veg_pos_devices SET is_active = $1 WHERE device_id = $2", [Boolean(isActive), deviceId]).catch(() => {});
+    }
+    return devices[idx];
+}
+
+async function updateDevicePermissions(deviceId, permissions) {
+    const devices = readJsonFile("devices.json", []);
+    const idx = devices.findIndex(d => d.device_id === deviceId);
+    if (idx === -1) throw new Error("Device not found");
+    devices[idx].permissions = Array.isArray(permissions) ? permissions : [];
+    devices[idx].updated_at = new Date().toISOString();
+    writeJsonFile("devices.json", devices);
+    return devices[idx];
+}
+
 async function getDevices() {
-    return readJsonFile("devices.json", []);
+    const devices = readJsonFile("devices.json", []);
+    const now = Date.now();
+    return devices.map(d => {
+        const lastMs = d.last_sync_at ? new Date(d.last_sync_at).getTime() : 0;
+        const isOnline = d.is_active !== false && (now - lastMs) < 120000;
+        return { ...d, online_status: isOnline ? "online" : "offline" };
+    });
 }
 
 async function updateDeviceHeartbeat(deviceId, stats = {}) {
@@ -2398,6 +2443,9 @@ module.exports = {
     updateSettings,
     // Devices
     registerDevice,
+    isDeviceAuthorized,
+    setDeviceActive,
+    updateDevicePermissions,
     getDevices,
     updateDeviceHeartbeat,
     // Auth
