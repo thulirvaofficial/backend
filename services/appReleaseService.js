@@ -284,6 +284,18 @@ async function createRelease({
         throw new Error("Missing required release fields: version, versionCode, releaseTitle, and APK file are required.");
     }
 
+    // Create a backup copy in uploads/apks/backups/ so previous versions are always preserved
+    try {
+        const backupsDir = path.resolve(__dirname, "..", "public", "uploads", "apks", "backups");
+        if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
+        const bkpFile = path.join(backupsDir, apkFilename || path.basename(apkPath));
+        if (fs.existsSync(apkPath) && !fs.existsSync(bkpFile)) {
+            fs.copyFileSync(apkPath, bkpFile);
+        }
+    } catch (bkpErr) {
+        console.warn("[APP RELEASE SERVICE] Backup copy warn:", bkpErr.message);
+    }
+
     // Calculate SHA-256
     let checksumSha256 = "";
     if (fs.existsSync(apkPath)) {
@@ -526,7 +538,15 @@ async function rollbackRelease(id, adminUser = "admin") {
         throw new Error("Target rollback release not found");
     }
 
-    if (!fs.existsSync(target.apk_path)) {
+    const apksDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
+    const backupsDir = path.join(apksDir, "backups");
+    const fname = target.apk_filename || (target.apk_path ? path.basename(target.apk_path.replace(/\\/g, "/")) : "");
+    const hasBinary =
+        (target.apk_path && fs.existsSync(target.apk_path)) ||
+        (fname && fs.existsSync(path.join(apksDir, fname))) ||
+        (fname && fs.existsSync(path.join(backupsDir, fname)));
+
+    if (!hasBinary) {
         throw new Error(`Cannot rollback: APK binary for version ${target.version} is missing on server disk.`);
     }
 
@@ -534,7 +554,7 @@ async function rollbackRelease(id, adminUser = "admin") {
 }
 
 /**
- * Delete a release (only allowed if not currently published)
+ * Delete a release (only allowed if not currently published; preserves backup APK on disk)
  */
 async function deleteRelease(id) {
     const existing = await getReleaseById(id);
@@ -544,16 +564,6 @@ async function deleteRelease(id) {
 
     if (existing.status === "published") {
         throw new Error("Cannot delete currently published release. Please publish another release or disable it first.");
-    }
-
-    // Try deleting APK file from disk if it exists
-    if (existing.apk_path && fs.existsSync(existing.apk_path)) {
-        try {
-            fs.unlinkSync(existing.apk_path);
-            console.log(`[APP RELEASE SERVICE] Deleted APK file: ${existing.apk_path}`);
-        } catch (err) {
-            console.warn(`[APP RELEASE SERVICE] Warning deleting APK file: ${err.message}`);
-        }
     }
 
     if (isDbOnline()) {

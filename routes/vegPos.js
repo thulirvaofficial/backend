@@ -3,6 +3,8 @@ const fs = require("fs");
 const path = require("path");
 const multer = require("multer");
 const vegPosService = require("../services/vegPosService");
+const vegProfitService = require("../services/vegProfitService");
+const { authenticateToken, adminOnly } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -532,6 +534,98 @@ router.get("/admin/devices", authenticateVegAdmin, async (req, res) => {
     try {
         const devices = await vegPosService.getDevices();
         return res.json({ success: true, data: devices });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* ============================================================
+   19. VEGETABLE SHOP PROFIT & LOSS MANAGEMENT APIs
+============================================================ */
+async function authenticateProfitAdmin(req, res, next) {
+    // Allow Veg POS admin PIN/token OR main THULIRVA admin JWT
+    const pinHeader = req.headers["x-admin-pin"];
+    if (pinHeader) {
+        const isValid = await vegPosService.verifyAdminPin(pinHeader);
+        if (isValid) {
+            req.vegUser = { role: "admin", username: "pin_verified" };
+            return next();
+        }
+    }
+    return authenticateToken(req, res, () => adminOnly(req, res, next));
+}
+
+router.get("/profit/dashboard", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const data = await vegProfitService.getProfitDashboard({ from: req.query.from || null, to: req.query.to || null });
+        return res.json({ success: true, data });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.get("/profit/suppliers", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const suppliers = await vegProfitService.listSuppliers();
+        return res.json({ success: true, suppliers });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/profit/suppliers", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const supplier = await vegProfitService.createSupplier(req.body || {});
+        return res.status(201).json({ success: true, supplier });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/profit/purchases", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const purchase = await vegProfitService.recordPurchase({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        return res.status(201).json({ success: true, purchase });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/profit/sales", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const sale = await vegProfitService.recordManualSale({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        return res.status(201).json({ success: true, sale });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/profit/expenses", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const expense = await vegProfitService.recordExpense({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        return res.status(201).json({ success: true, expense });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/profit/wastage", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const wastage = await vegProfitService.recordWastage({ ...(req.body || {}), created_by: req.user?.email || req.vegUser?.username || "admin" });
+        return res.status(201).json({ success: true, wastage });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+router.get("/profit/export.csv", authenticateProfitAdmin, async (req, res) => {
+    try {
+        const type = String(req.query.type || "summary");
+        const dashboard = await vegProfitService.getProfitDashboard({ from: req.query.from || null, to: req.query.to || null });
+        const csv = vegProfitService.buildCsvExport(dashboard, type);
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="thulirva-veg-${type}-report.csv"`);
+        return res.send(csv);
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }

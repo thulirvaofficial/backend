@@ -1,5 +1,44 @@
 [
   {
+    "id": "NOTIF-1796996090697-342",
+    "user_id": null,
+    "title": "🌱 New Thulirva App Update: v1.0.0",
+    "message": "A new version (v1.0.0) of the Thulirva Customer App is now live! Download now for the best experience.",
+    "type": "app_update",
+    "target_id": "1796996090681",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-11T13:34:50.697Z"
+  },
+  {
+    "id": "NOTIF-1796996090691-837",
+    "user_id": null,
+    "title": "🌱 New Thulirva App Update: v1.1.0",
+    "message": "A new version (v1.1.0) of the Thulirva Customer App is now live! Download now for the best experience.",
+    "type": "app_update",
+    "target_id": "1796996090691",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-11T13:34:50.691Z"
+  },
+  {
+    "id": "NOTIF-1796996090684-863",
+    "user_id": null,
+    "title": "🌱 New Thulirva App Update: v1.0.0",
+    "message": "A new version (v1.0.0) of the Thulirva Customer App is now live! Download now for the best experience.",
+    "type": "app_update",
+    "target_id": "1796996090681",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-11T13:34:50.684Z"
+  },
+  {
     "id": "NOTIF-1796701396783-226",
     "user_id": null,
     "title": "Order Ready for Pickup! 📦",

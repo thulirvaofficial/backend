@@ -120,11 +120,16 @@ publicRouter.get("/check", async (req, res) => {
 function resolveApkFilePath(release) {
     if (!release) return null;
     const baseDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
+    const backupsDir = path.join(baseDir, "backups");
     const filename = release.apk_filename || (release.apk_path ? path.basename(release.apk_path.replace(/\\/g, "/")) : "");
     const localInApks = path.join(baseDir, filename);
+    const localInBackups = path.join(backupsDir, filename);
 
-    if (fs.existsSync(localInApks)) {
+    if (filename && fs.existsSync(localInApks)) {
         return localInApks;
+    }
+    if (filename && fs.existsSync(localInBackups)) {
+        return localInBackups;
     }
     if (release.apk_path && fs.existsSync(release.apk_path)) {
         return release.apk_path;
@@ -291,6 +296,22 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
         }
 
         const adminUser = req.user ? (req.user.name || req.user.email || "Admin") : "Admin";
+
+        // Rename uploaded file to a unique version-based filename so previous APKs are never overwritten
+        const cleanVer = String(version).trim().replace(/[^a-zA-Z0-9._-]/g, "_");
+        const cleanCode = String(version_code).trim().replace(/[^0-9]/g, "") || "1";
+        const ext = path.extname(req.file.originalname) || ".apk";
+        let versionedFilename = `thulirva-v${cleanVer}-b${cleanCode}${ext}`;
+        let versionedPath = path.join(apksDir, versionedFilename);
+        if (fs.existsSync(versionedPath)) {
+            versionedFilename = `thulirva-v${cleanVer}-b${cleanCode}-${Date.now()}${ext}`;
+            versionedPath = path.join(apksDir, versionedFilename);
+        }
+        try {
+            fs.renameSync(req.file.path, versionedPath);
+            req.file.path = versionedPath;
+            req.file.filename = versionedFilename;
+        } catch (_) {}
 
         const newRelease = await createRelease({
             version,
