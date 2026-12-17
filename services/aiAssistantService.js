@@ -10,6 +10,8 @@ const ORDERS_FILE = path.resolve(__dirname, "..", "data", "orders.json");
 const LOCATIONS_FILE = path.resolve(__dirname, "..", "data", "locations.json");
 const DELIVERY_SETTINGS_FILE = path.resolve(__dirname, "..", "data", "delivery_settings.json");
 const PLANS_FILE = path.resolve(__dirname, "..", "data", "subscription_plans.json");
+const SUBSCRIPTIONS_FILE = path.resolve(__dirname, "..", "data", "subscriptions.json");
+const COUPONS_FILE = path.resolve(__dirname, "..", "data", "coupons.json");
 
 function defaultAiStore() {
     return {
@@ -114,7 +116,8 @@ async function getLiveProducts() {
         try {
             const res = await pool.query(`
                 SELECT p.id, p.name, COALESCE(NULLIF(p.category, ''), c.name, 'General') AS category,
-                       p.price, COALESCE(NULLIF(p.weight, ''), '1 Unit') AS unit, p.stock, p.status
+                       p.price, COALESCE(NULLIF(p.weight, ''), '1 Unit') AS unit, p.stock, p.status,
+                       p.description, p.ingredients, p.storage_instructions, p.usage_instructions, p.shelf_life
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
                 WHERE p.status = 'active'
@@ -125,6 +128,57 @@ async function getLiveProducts() {
     }
     const raw = readJsonSafe(PRODUCTS_FILE, []);
     return Array.isArray(raw) ? raw.filter(p => p.status === "active" && p.is_active !== false) : [];
+}
+
+async function getLiveCoupons() {
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query(
+                "SELECT code, title, description, discount_type, discount_value, min_order_amount, valid_until FROM coupons WHERE status = 'active' ORDER BY id ASC LIMIT 20"
+            );
+            if (res.rows.length) return res.rows;
+        } catch (_) {}
+    }
+    const raw = readJsonSafe(COUPONS_FILE, []);
+    return Array.isArray(raw) ? raw.filter(c => c.status === "active") : [];
+}
+
+async function getUserSubscriptions(userId, userEmail = null) {
+    if (!userId && !userEmail) return [];
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query(
+                `SELECT s.id, s.plan_name, s.product_name, s.status, s.frequency, s.time_period,
+                        s.price, s.total_amount, s.start_date, s.end_date, s.next_delivery_date, s.quantity
+                 FROM subscriptions s
+                 WHERE s.user_id::text = $1 OR ($2 <> '' AND LOWER(COALESCE(s.customer_email, '')) = LOWER($2))
+                 ORDER BY s.created_at DESC LIMIT 10`,
+                [String(userId || ""), userEmail || ""]
+            );
+            return res.rows || [];
+        } catch (_) {}
+    }
+    const raw = readJsonSafe(SUBSCRIPTIONS_FILE, []);
+    return Array.isArray(raw)
+        ? raw.filter(s =>
+            (userId && String(s.user_id || s.customer_id) === String(userId)) ||
+            (userEmail && String(s.customer_email || "").toLowerCase() === String(userEmail).toLowerCase())
+        ).slice(0, 10)
+        : [];
+}
+
+async function getConversationHistory(sessionId) {
+    if (!sessionId) return [];
+    if (isDbOnline()) {
+        try {
+            const res = await pool.query("SELECT messages FROM ai_conversations WHERE session_id = $1", [sessionId]);
+            if (res.rows[0] && Array.isArray(res.rows[0].messages)) {
+                return res.rows[0].messages.slice(-8);
+            }
+        } catch (_) {}
+    }
+    const conv = readAiStore().conversations.find(c => c.session_id === sessionId);
+    return conv && Array.isArray(conv.messages) ? conv.messages.slice(-8) : [];
 }
 
 async function getLiveLocations() {
@@ -241,7 +295,7 @@ function detectLanguage(message, requestedLang) {
     return "en";
 }
 
-function matchProducts(message, products) {
+function matchProducts(message, products, history = []) {
     const q = (message || "").toLowerCase();
     const tamilMap = {
         "பால்": "milk",
@@ -253,23 +307,48 @@ function matchProducts(message, products) {
         "காய்கறி": "vegetable",
         "கீரை": "keerai",
         "பழம்": "fruit",
-        "மசாலா": "masala"
+        "மசாலா": "masala",
+        "காளான்": "mushroom"
     };
     let expanded = q;
     for (const [ta, en] of Object.entries(tamilMap)) {
         if (q.includes(ta)) expanded += " " + en;
     }
-    const tokens = expanded.split(/[\s,?.!]+/).filter(t => t.length >= 3 && !["price", "cost", "rate", "what", "how", "much", "available", "product", "products", "tell", "about", "buy", "order", "milk", "fresh"].includes(t));
-    // Include core dairy keywords explicitly if present
+
+    // If follow-up asks about storage/ingredients/usage/1 litre without repeating product name, borrow last user turn
+    if (/(storage|store|keep|ingredient|usage|use|shelf|expiry|1\s*l|1\s*lit|500\s*ml|price of it|that)/.test(expanded) && history.length > 0) {
+        const prevUsers = history.filter(h => h.role === "user").slice(-2).map(h => h.text || "").join(" ").toLowerCase();
+        expanded += " " + prevUsers;
+    }
+
+    const coreKeywords = ["milk", "ghee", "paneer", "curd", "butter", "oil", "honey", "keerai", "tomato", "onion", "mushroom"];
+    const tokens = expanded.split(/[\s,?.!]+/).filter(t =>
+        t.length >= 3 && !["price", "cost", "rate", "what", "how", "much", "available", "product", "products", "tell", "about", "buy", "order", "fresh", "the", "for", "and", "with", "storage", "ingredients"].includes(t)
+    );
     const keywords = [...tokens];
-    ["milk", "ghee", "paneer", "curd", "butter", "oil", "honey", "keerai", "tomato", "onion"].forEach(k => {
+    coreKeywords.forEach(k => {
         if (expanded.includes(k) && !keywords.includes(k)) keywords.push(k);
     });
+
+    if (/(all product|what product|available product|catalog|menu|பொருட்கள்)/.test(q) && keywords.length === 0) {
+        return products.slice(0, 8);
+    }
     if (keywords.length === 0) return [];
-    return products.filter(p => {
-        const hay = `${p.name || ""} ${p.category || ""}`.toLowerCase();
+
+    let matches = products.filter(p => {
+        const hay = `${p.name || ""} ${p.category || ""} ${p.unit || ""}`.toLowerCase();
         return keywords.some(k => hay.includes(k));
-    }).slice(0, 5);
+    });
+
+    // Narrow by size if user explicitly asked for 500ml or 1L/1 litre
+    if (/500\s*ml/.test(expanded)) {
+        const sized = matches.filter(p => /500\s*ml/i.test(`${p.name} ${p.unit}`));
+        if (sized.length) matches = sized;
+    } else if (/(1\s*l|1\s*lit|1000\s*ml)/.test(expanded)) {
+        const sized = matches.filter(p => /(1\s*l|1\s*lit|1000\s*ml)/i.test(`${p.name} ${p.unit}`));
+        if (sized.length) matches = sized;
+    }
+    return matches.slice(0, 6);
 }
 
 async function saveConversationTurn({ sessionId, userId, language, userMessage, assistantReply, escalated = false, ticketId = null }) {
@@ -339,24 +418,43 @@ async function handleChat({ message, language = null, sessionId = null, user = n
     }
 
     const q = (message || "").trim().toLowerCase();
+    const history = await getConversationHistory(sessionId);
     let reply = "";
     let suggestEscalate = false;
     let quickActions = [];
 
     // 1. Human escalation intent
-    if (/(human|agent|call|talk to|person|complaint|refund|issue|problem|damaged|spoiled|பேச|புகார்|பணம் திரும்ப|மனிதர்|உதவி)/.test(q)) {
+    if (/(human|agent|call|talk to|person|complaint|refund|issue|problem|damaged|spoiled|பேச|புகார்|பணம் திரும்ப|மனிதர்)/.test(q)) {
         suggestEscalate = true;
         if (/(refund|complaint|damaged|spoiled|பணம் திரும்ப|புகார்)/.test(q)) {
             reply = lang === "ta"
-                ? `உங்கள் சிரமத்திற்கு வருந்துகிறோம். ரீஃபண்ட் அல்லது ஆர்டர் புகார்களுக்கு, கீழே உள்ள "Connect to Human Support" பொத்தானை அழுத்தி டிக்கெட் உருவாக்கலாம் அல்லது ${cfg.human_escalation_phone} / ${cfg.human_escalation_email} ஐ தொடர்பு கொள்ளலாம்.`
-                : `I'm sorry to hear you had an issue. For refunds or order complaints, you can tap "Connect to Human Support" below to raise a priority ticket right away, or call us at ${cfg.human_escalation_phone} (${cfg.human_escalation_email}).`;
+                ? `உங்கள் சிரமத்திற்கு வருந்துகிறோம். ரீஃபண்ட் அல்லது ஆர்டர் புகார்களுக்கு, கீழே உள்ள "Connect to Human Support" பொத்தானை அழுத்தி ஆதரவு டிக்கெட் உருவாக்கலாம் அல்லது ${cfg.human_escalation_phone} / ${cfg.human_escalation_email} ஐ தொடர்பு கொள்ளலாம்.`
+                : `I'm sorry you experienced an issue. For refunds or order complaints, tap "Connect to Human Support" below to open a support ticket with screenshots, or contact us at ${cfg.human_escalation_phone} (${cfg.human_escalation_email}).`;
         } else {
             reply = lang === "ta"
                 ? `நிச்சயமாக! எங்கள் வாடிக்கையாளர் சேவை குழுவை ${cfg.human_escalation_phone} அல்லது ${cfg.human_escalation_email} வழியாக தொடர்பு கொள்ளலாம், அல்லது கீழே "Connect to Human Support" என்பதைத் தேர்ந்தெடுக்கவும்.`
-                : `Of course! You can connect directly with our support team at ${cfg.human_escalation_phone} or ${cfg.human_escalation_email}, or tap "Connect to Human Support" below to create a ticket.`;
+                : `You can reach our support team at ${cfg.human_escalation_phone} or ${cfg.human_escalation_email}, or tap "Connect to Human Support" below to create a support ticket.`;
         }
+        quickActions = [{ label: lang === "ta" ? "மனித உதவி டிக்கெட்" : "Open Support Tickets", action: "support" }];
     }
-    // 2. Wallet / Loyalty / Cashback / Deposit Rewards intent
+    // 2. Coupons & Offers intent
+    else if (/(coupon|offer|promo|discount|code|கூப்பன்|சலுகை|தள்ளுபடி)/.test(q)) {
+        const coupons = await getLiveCoupons();
+        if (!coupons.length) {
+            reply = lang === "ta"
+                ? "தற்போது செயலில் உள்ள கூப்பன்கள் எதுவும் இல்லை. புதிய சலுகைகளுக்கு Offers பக்கத்தைப் பார்க்கவும்."
+                : "There are no active coupon codes right now. Check the Offers section or earn loyalty points on every order.";
+        } else {
+            const lines = coupons.slice(0, 6).map(c => {
+                const disc = c.discount_type === "percentage" ? `${c.discount_value}% OFF` : `₹${c.discount_value} OFF`;
+                const minOrd = Number(c.min_order_amount || 0) > 0 ? ` (Min order ₹${c.min_order_amount})` : "";
+                return `• ${c.code}: ${disc}${minOrd}${c.title ? ` — ${c.title}` : ""}`;
+            });
+            reply = (lang === "ta" ? "தற்போதுள்ள கூப்பன்கள் & சலுகைகள்:\n" : "Active THULIRVA Coupons & Offers:\n") + lines.join("\n");
+        }
+        quickActions = [{ label: lang === "ta" ? "சலுகைகளைப் பார்க்க" : "View Offers", action: "offers" }];
+    }
+    // 3. Wallet / Loyalty / Cashback / Deposit Rewards intent
     else if (/(wallet|balance|point|loyalty|cashback|deposit|bottle|redeem|reward|வாலட்|புள்ளி|கேஷ்பேக்|டெபாசிட்|பாட்டில்)/.test(q)) {
         if (!user || !user.id) {
             reply = lang === "ta"
@@ -367,16 +465,16 @@ async function handleChat({ message, language = null, sessionId = null, user = n
             const sum = await rewardsService.getCustomerRewardsSummary(user.id);
             const lCfg = sum.configs.loyalty;
             const earnNote = lCfg.is_enabled && lCfg.earn_rate_points > 0
-                ? (lang === "ta" ? `ஒவ்வொரு ₹${lCfg.earn_per_amount} ஆர்டருக்கும் ${lCfg.earn_rate_points} புள்ளிகள்.` : `Earn ${lCfg.earn_rate_points} pts per ₹${lCfg.earn_per_amount} spent (1 pt = ₹${lCfg.redemption_value_per_point}).`)
+                ? (lang === "ta" ? `ஒவ்வொரு ₹${lCfg.earn_per_amount} ஆர்டருக்கும் ${lCfg.earn_rate_points} புள்ளிகள் (1 புள்ளி = ₹${lCfg.redemption_value_per_point}).` : `Earn ${lCfg.earn_rate_points} pts per ₹${lCfg.earn_per_amount} spent (1 pt = ₹${lCfg.redemption_value_per_point}).`)
                 : (lang === "ta" ? "லாயல்டி புள்ளிகள் சம்பாதிப்பு தற்போது நிர்வாகியால் இயக்கப்படவில்லை." : "Loyalty point earning is currently inactive until configured by admin.");
             reply = lang === "ta"
-                ? `உங்கள் நேரடி வெகுமதி விவரம்:\n• வாலட் இருப்பு: ₹${sum.wallet.available_balance.toFixed(2)}\n• லாயல்டி புள்ளிகள்: ${sum.loyalty.available_points} pts (மதிப்பு ₹${sum.loyalty.point_value_inr.toFixed(2)})\n• கிடைக்கும் கேஷ்பேக்: ₹${sum.cashback.available_cashback.toFixed(2)}\n• பாட்டில் டெபாசிட் வெகுமதி: ₹${sum.deposits.eligible_rewards.toFixed(2)} (Claim செய்யத் தயார்)\n\n${earnNote}`
+                ? `உங்கள் நேரடி வெகுமதி விவரம்:\n• வாலட் இருப்பு: ₹${sum.wallet.available_balance.toFixed(2)}\n• லாயல்டி புள்ளிகள்: ${sum.loyalty.available_points} pts (மதிப்பு ₹${sum.loyalty.point_value_inr.toFixed(2)})\n• கிடைக்கும் கேஷ்பேக்: ₹${sum.cashback.available_cashback.toFixed(2)}\n• பாட்டில் டெபாசிட் வெகுமதி: ₹${sum.deposits.eligible_rewards.toFixed(2)}\n\n${earnNote}`
                 : `Here is your live THULIRVA Rewards summary:\n• Wallet Balance: ₹${sum.wallet.available_balance.toFixed(2)}\n• Loyalty Points: ${sum.loyalty.available_points} pts (worth ₹${sum.loyalty.point_value_inr.toFixed(2)})\n• Available Cashback: ₹${sum.cashback.available_cashback.toFixed(2)}\n• Claimable Bottle Deposit Rewards: ₹${sum.deposits.eligible_rewards.toFixed(2)}\n\n${earnNote}`;
             quickActions = [{ label: lang === "ta" ? "என் வாலட் & வெகுமதிகள்" : "Open Wallet & Rewards", action: "rewards" }];
         }
     }
-    // 3. Order status & Full Order Details intent
-    else if (/(order|status|track|detail|item|receipt|invoice|pickup|code|payment|paid|delivered|ஆர்டர்|நிலை|விவரம்|பணம்|டெலிவரி நிலை)/.test(q)) {
+    // 4. Order status, Payment status, Cancellation & Full Order Details intent
+    else if (/(order|status|track|detail|item|receipt|invoice|pickup|code|payment|paid|delivered|cancel|ஆர்டர்|நிலை|விவரம்|பணம்|ரத்து)/.test(q)) {
         if (!user || !user.id) {
             reply = lang === "ta"
                 ? "உங்கள் ஆர்டர் நிலை மற்றும் முழு ஆர்டர் விவரங்களைப் பார்க்க தயவுசெய்து உள்நுழையவும்."
@@ -391,50 +489,95 @@ async function handleChat({ message, language = null, sessionId = null, user = n
                 quickActions = [{ label: lang === "ta" ? "பொருட்களைப் பார்க்க" : "Browse Shop", action: "shop" }];
             } else {
                 const detailedBlocks = orders.slice(0, 3).map(o => formatOrderDetailText(o, lang));
-                reply = (lang === "ta" ? "உங்கள் நேரடி ஆர்டர் விவரங்கள்:\n\n" : "Your live THULIRVA order status & full details:\n\n") + detailedBlocks.join("\n\n");
+                const cancelHint = /(cancel|ரத்து)/.test(q)
+                    ? (lang === "ta" ? "\n\nகுறிப்பு: 'Pending' அல்லது 'Confirmed' நிலையில் உள்ள ஆர்டர்களை My Orders பக்கத்தில் ரத்து செய்யலாம்." : "\n\nNote: Orders in Pending/Confirmed status can be cancelled directly from the My Orders screen.")
+                    : "";
+                reply = (lang === "ta" ? "உங்கள் நேரடி ஆர்டர் விவரங்கள்:\n\n" : "Your live THULIRVA order status & full details:\n\n") + detailedBlocks.join("\n\n") + cancelHint;
                 quickActions = [{ label: lang === "ta" ? "என் ஆர்டர்கள்" : "Open My Orders", action: "orders" }];
             }
         }
     }
-    // 4. Delivery areas & charges intent
-    else if (/(delivery|area|pincode|charge|shipping|chennai|kanchipuram|where|location|டெலிவரி|பகுதி|கட்டணம்|இடம்)/.test(q)) {
+    // 5. Delivery areas, PIN code check & charges intent
+    else if (/(delivery|area|pincode|pin code|charge|shipping|chennai|kanchipuram|where|location|டெலிவரி|பகுதி|கட்டணம்|இடம்)/.test(q) || /\b\d{6}\b/.test(q)) {
         const [locs, dSet] = await Promise.all([getLiveLocations(), getLiveDeliverySettings()]);
+        const pinMatch = q.match(/\b(\d{6})\b/);
         const areaNames = locs.slice(0, 12).map(l => l.name || l.area).filter(Boolean);
         const chargeText = dSet && dSet.delivery_charge !== undefined
             ? `Standard delivery charge: ₹${dSet.delivery_charge} (Free above ₹${dSet.free_delivery_above || dSet.free_delivery_threshold || 500}).`
             : "Morning doorstep delivery before 7:00 AM.";
-        reply = lang === "ta"
-            ? `நாங்கள் சென்னை மற்றும் காஞ்சிபுரம் பகுதிகளில் தினமும் காலை 7:00 மணிக்குள் டெலிவரி செய்கிறோம்.\nசேவை பகுதிகள்: ${areaNames.length ? areaNames.join(", ") : "சென்னை & காஞ்சிபுரம்"}\n${chargeText}`
-            : `We deliver fresh every morning across Chennai & Kanchipuram.\nActive areas: ${areaNames.length ? areaNames.join(", ") : "Chennai & Kanchipuram"}.\n${chargeText}`;
+
+        if (pinMatch) {
+            const pin = pinMatch[1];
+            const matchedLoc = locs.find(l => String(l.pincode || "").trim() === pin);
+            if (matchedLoc) {
+                reply = lang === "ta"
+                    ? `ஆம்! ${pin} (${matchedLoc.name || matchedLoc.area}) பகுதிக்கு காலை டெலிவரி உள்ளது. ${chargeText}`
+                    : `Yes! Morning delivery is available for PIN code ${pin} (${matchedLoc.name || matchedLoc.area}). ${chargeText}`;
+            } else {
+                reply = lang === "ta"
+                    ? `மன்னிக்கவும், ${pin} இன்னும் எங்கள் நேரடி சேவைப் பட்டியலில் இல்லை. செயலில் உள்ள பகுதிகள்: ${areaNames.join(", ")}. ${chargeText}`
+                    : `PIN code ${pin} is not currently in our active delivery list. Active areas include: ${areaNames.join(", ")}. ${chargeText}`;
+            }
+        } else {
+            reply = lang === "ta"
+                ? `நாங்கள் சென்னை மற்றும் காஞ்சிபுரம் பகுதிகளில் தினமும் காலை 7:00 மணிக்குள் டெலிவரி செய்கிறோம்.\nசேவை பகுதிகள்: ${areaNames.length ? areaNames.join(", ") : "சென்னை & காஞ்சிபுரம்"}\n${chargeText}`
+                : `We deliver fresh every morning across Chennai & Kanchipuram.\nActive areas: ${areaNames.length ? areaNames.join(", ") : "Chennai & Kanchipuram"}.\n${chargeText}`;
+        }
     }
-    // 5. Subscription plans intent
-    else if (/(subscri|plan|daily|monthly|morning|சந்தா|திட்டம்|தினமும்)/.test(q)) {
+    // 6. Customer Subscriptions & Plans intent
+    else if (/(subscri|plan|daily|monthly|morning|expir|pause|resume|சந்தா|திட்டம்|தினமும்)/.test(q)) {
+        let userSubs = [];
+        if (user && user.id) {
+            userSubs = await getUserSubscriptions(user.id, user.email);
+        }
         let plans = [];
         if (isDbOnline()) {
             const pRes = await pool.query("SELECT id, product_name, frequency, time_period, price FROM subscription_plans WHERE is_active = true AND COALESCE(is_archived, false) = false ORDER BY id ASC LIMIT 6").catch(() => ({ rows: [] }));
             plans = pRes.rows || [];
         }
         if (!plans.length) plans = readJsonSafe(PLANS_FILE, []);
-        const planSummary = Array.isArray(plans) && plans.length
-            ? plans.slice(0, 4).map(p => {
+
+        const parts = [];
+        if (userSubs.length > 0) {
+            const subLines = userSubs.slice(0, 3).map(s => {
+                const nm = s.plan_name || s.product_name || "Milk Subscription";
+                const exp = s.end_date ? String(s.end_date).slice(0, 10) : "Active";
+                return `• ${nm} — Status: ${String(s.status || "active").toUpperCase()} | Next: ${s.next_delivery_date ? String(s.next_delivery_date).slice(0, 10) : "Morning"} | Ends: ${exp}`;
+            });
+            parts.push((lang === "ta" ? "உங்கள் சந்தாக்கள்:\n" : "Your Active Subscriptions:\n") + subLines.join("\n"));
+        } else if (/(my sub|expir|pause|resume|என் சந்தா)/.test(q) && (!user || !user.id)) {
+            parts.push(lang === "ta" ? "உங்கள் சந்தா விவரங்களைப் பார்க்க தயவுசெய்து உள்நுழையவும்." : "Please sign in to view your active subscriptions and expiry dates.");
+        }
+
+        if (Array.isArray(plans) && plans.length) {
+            const planLines = plans.slice(0, 4).map(p => {
                 const pTitle = p.product_name || p.name || p.title || "THULIRVA Milk Plan";
                 const pFreq = p.time_period || p.frequency || "Monthly";
                 return `• ${pTitle} (${pFreq}): ₹${Number(p.price || p.monthly_price || 0).toFixed(0)}`;
-            }).join("\n")
-            : "• Daily Morning Fresh Cow Milk (500ml & 1L) plans with zero delivery fees and 1-click pause.";
-        reply = lang === "ta"
-            ? `துளிர்வா தினசரி பால் சந்தா திட்டங்கள்:\n${planSummary}\nஎப்போது வேண்டுமானாலும் Pause அல்லது Resume செய்யலாம்.`
-            : `THULIRVA Morning Milk Subscriptions:\n${planSummary}\nYou can pause or cancel anytime with zero delivery charges.`;
+            }).join("\n");
+            parts.push((lang === "ta" ? "கிடைக்கும் சந்தா திட்டங்கள்:\n" : "Available Subscription Plans:\n") + planLines);
+        }
+        reply = parts.join("\n\n") + (lang === "ta"
+            ? "\n\nMy Subscriptions பக்கத்தில் சந்தாவை Pause, Resume அல்லது Cancel செய்யலாம்."
+            : "\n\nYou can pause, resume, or cancel eligible subscriptions from My Subscriptions.");
         quickActions = [{ label: lang === "ta" ? "சந்தா திட்டங்கள்" : "View Subscriptions", action: "subscriptions" }];
     }
-    // 6. Product price & availability lookup
+    // 7. Product price, ingredients, storage & availability lookup
     else {
         const products = await getLiveProducts();
-        const matched = matchProducts(message, products);
+        const matched = matchProducts(message, products, history);
         if (matched.length > 0) {
+            const wantsDetails = /(storage|store|keep|ingredient|usage|use|shelf|detail|விவரம்|சேமி)/.test(q);
             const lines = matched.map(p => {
                 const avail = (p.stock === undefined || Number(p.stock) > 0) ? (lang === "ta" ? "கையிருப்பில் உள்ளது" : "In Stock") : (lang === "ta" ? "கையிருப்பு இல்லை" : "Out of Stock");
-                return `• ${p.name} (${p.unit || "unit"}): ₹${Number(p.price).toFixed(2)} — ${avail}`;
+                let line = `• ${p.name} (${p.unit || "unit"}): ₹${Number(p.price).toFixed(2)} — ${avail}`;
+                if (wantsDetails) {
+                    if (p.ingredients) line += `\n  Ingredients: ${p.ingredients}`;
+                    if (p.storage_instructions) line += `\n  Storage: ${p.storage_instructions}`;
+                    if (p.usage_instructions) line += `\n  Usage: ${p.usage_instructions}`;
+                    if (p.shelf_life) line += `\n  Shelf life: ${p.shelf_life}`;
+                }
+                return line;
             });
             reply = (lang === "ta" ? "நேரடி பொருள் விவரம்:\n" : "Live THULIRVA catalog results:\n") + lines.join("\n");
             quickActions = [{ label: lang === "ta" ? "இப்போது வாங்க" : "Shop Now", action: "shop" }];
@@ -442,8 +585,8 @@ async function handleChat({ message, language = null, sessionId = null, user = n
             reply = lang === "ta" ? cfg.welcome_message_ta : cfg.welcome_message_en;
         } else {
             reply = lang === "ta"
-                ? `மன்னிக்கவும், இதற்கான துல்லியமான தகவலைப் பெற உங்கள் கேள்வியை பொருளின் பெயர், ஆர்டர் நிலை, டெலிவரி அல்லது வாலட் எனக் குறிப்பிட்டு கேளுங்கள் — அல்லது மனித உதவியாளருடன் இணைய "Connect to Human Support" ஐ அழுத்தவும்.`
-                : `I can help with live product prices & stock, delivery areas/charges, subscriptions, order & payment status, wallet, loyalty points, cashback, and bottle deposits. Please ask specifically or tap "Connect to Human Support" to speak with our team.`;
+                ? `மன்னிக்கவும், இதற்கான துல்லியமான தகவலைப் பெற பொருளின் பெயர், ஆர்டர் நிலை, சந்தா, டெலிவரி PIN குறியீடு, கூப்பன் அல்லது வாலட் எனக் குறிப்பிட்டு கேளுங்கள் — அல்லது "Connect to Human Support" ஐ அழுத்தவும்.`
+                : `I can help with live product prices & stock, ingredients/storage, delivery PIN availability, subscriptions, order & payment status, coupons, wallet, and loyalty points. Please ask specifically or tap "Connect to Human Support".`;
             suggestEscalate = true;
         }
     }
