@@ -1410,7 +1410,27 @@ const verifyPaymentHandler = async (req, res) => {
     }
     const numId = parseInt(rawId);
     const id = isNaN(numId) ? -1 : numId;
-    const verifiedBy = req.body.verified_by || req.body.staff_name || "THULIRVA Operations";
+    const verifiedBy = req.user?.email || req.user?.name || req.body.verified_by || req.body.staff_name || "THULIRVA Operations";
+
+    // Prevent duplicate verification
+    try {
+        const chk = await pool.query("SELECT id, payment_status FROM orders WHERE id = $1 OR order_number = $2 LIMIT 1", [id, rawId]);
+        if (chk.rows[0] && ["verified", "paid"].includes(String(chk.rows[0].payment_status || "").toLowerCase())) {
+            return res.status(409).json({
+                success: false,
+                already_verified: true,
+                message: "Payment for this order is already verified."
+            });
+        }
+    } catch (_) {}
+    const existingMem = getMockOrders().find(o => o.id == rawId || o.id == id || o.order_number == rawId);
+    if (existingMem && ["verified", "paid"].includes(String(existingMem.payment_status || "").toLowerCase())) {
+        return res.status(409).json({
+            success: false,
+            already_verified: true,
+            message: "Payment for this order is already verified."
+        });
+    }
 
     try {
         await pool.query(
@@ -1504,6 +1524,18 @@ const verifyPaymentHandler = async (req, res) => {
         }
     }
 
+    try {
+        const rewardsService = require("../services/rewardsService");
+        await rewardsService.recordAuditLog({
+            adminId: req.user?.id || null,
+            adminEmail: verifiedBy,
+            module: "payment_verification",
+            action: "verify_payment",
+            reason: `Verified payment for order ${rawId}`,
+            afterState: { order_id: order?.id || rawId, payment_status: "verified", verified_by: verifiedBy, verified_at: new Date().toISOString() }
+        });
+    } catch (_) {}
+
     res.json({ success: true, message: "Payment verified successfully", order });
 };
 router.put("/:id/verify-payment", authenticateToken, adminOnly, verifyPaymentHandler);
@@ -1520,7 +1552,14 @@ const rejectPaymentHandler = async (req, res) => {
     }
     const numId = parseInt(rawId);
     const id = isNaN(numId) ? -1 : numId;
-    const reason = req.body.rejection_reason || req.body.reason || "Payment proof mismatch or invalid transaction reference";
+    const reason = String(req.body.rejection_reason || req.body.reason || "").trim();
+    if (!reason) {
+        return res.status(400).json({
+            success: false,
+            message: "Rejection reason is required."
+        });
+    }
+    const rejectedBy = req.user?.email || req.user?.name || req.body.rejected_by || "THULIRVA Operations";
 
     try {
         await pool.query(
@@ -1562,6 +1601,18 @@ const rejectPaymentHandler = async (req, res) => {
         sendPaymentNotification({ orderOrSub: order, status: "rejected", amount: order.total, reason }).catch(() => {});
         saveOrdersToDisk(getMockOrders());
     }
+
+    try {
+        const rewardsService = require("../services/rewardsService");
+        await rewardsService.recordAuditLog({
+            adminId: req.user?.id || null,
+            adminEmail: rejectedBy,
+            module: "payment_verification",
+            action: "reject_payment",
+            reason,
+            afterState: { order_id: order?.id || rawId, payment_status: "rejected", rejected_by: rejectedBy, rejected_at: new Date().toISOString(), rejection_reason: reason }
+        });
+    } catch (_) {}
 
     res.json({ success: true, message: "Payment rejected", reason, order });
 };

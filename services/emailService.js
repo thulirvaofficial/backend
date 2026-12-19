@@ -431,7 +431,7 @@ class EmailService {
             <p style="color: #334155; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
                 ${isPartner
                 ? "Thank you for joining Thulirva as a Delivery Partner. We are thrilled to partner with you to deliver farm-fresh goodness to our community."
-                : "Thank you for creating an account with Thulirva. You now have direct access to authentic farm-fresh A2 milk, pure country cow ghee, paneer, and natural cold-pressed groceries delivered straight from our pastures."}
+                : "Thank you for creating an account with Thulirva. You now have direct access to authentic farm-fresh cow milk, pure country cow ghee, paneer, and natural cold-pressed groceries delivered straight from our pastures."}
             </p>
             
             <div style="background-color: #FAF8EF; border-left: 4px solid #123F2B; padding: 14px 18px; border-radius: 6px; margin: 20px 0;">

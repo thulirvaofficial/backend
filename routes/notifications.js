@@ -12,7 +12,7 @@ let IN_MEMORY_ANNOUNCEMENTS = [
     {
         id: 1,
         title: "🌾 Fresh Morning Milking Dispatched Daily",
-        message: "Direct from our Kanchipuram pasture farms to your doorstep every morning by 7:00 AM. 100% pure, unadulterated & chilled A2 milk.",
+        message: "Direct from our Kanchipuram pasture farms to your doorstep every morning by 7:00 AM. 100% pure, unadulterated & chilled fresh cow milk.",
         badge: "Farm Update",
         target_role: "all",
         is_published: true,

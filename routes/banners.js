@@ -7,7 +7,7 @@ const router = express.Router();
 const DEFAULT_BANNER = {
     id: 1,
     title: "Pure Goodness from Our Farms",
-    description: "Farm fresh A2 milk, hand-churned ghee and organic dairy directly to your doorstep.",
+    description: "Farm fresh cow milk, hand-churned ghee and organic dairy directly to your doorstep.",
     image: "/assets/images/home_clean_bg.png",
     button_label: "Shop Now",
     destination: "/shop",

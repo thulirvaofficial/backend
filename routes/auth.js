@@ -175,7 +175,7 @@ router.post("/register", async (req, res) => {
             sendNotification({
                 userId: newUser.id,
                 title: "Welcome to Thulirva! 🌾",
-                message: "We're happy to have you with us. Explore our farm fresh A2 milk, ghee, and groceries!",
+                message: "We're happy to have you with us. Explore our farm fresh cow milk, ghee, and groceries!",
                 type: "welcome",
                 targetId: newUser.id,
                 forAdmin: false
