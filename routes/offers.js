@@ -21,9 +21,15 @@ const DEFAULT_OFFER = {
 router.get("/", async (req, res) => {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     try {
-        const result = await pool.query(
-            "SELECT * FROM offers WHERE is_active = true AND is_published = true ORDER BY created_at DESC"
-        );
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const result = svc
+            ? await pool.query(
+                "SELECT * FROM offers WHERE is_active = true AND is_published = true AND COALESCE(service_type, 'daily_essentials') = $1 ORDER BY created_at DESC",
+                [svc]
+            )
+            : await pool.query(
+                "SELECT * FROM offers WHERE is_active = true AND is_published = true ORDER BY created_at DESC"
+            );
         return res.json({ success: true, offers: result.rows || [] });
     } catch {}
     res.json({ success: true, offers: [] });
@@ -44,11 +50,11 @@ router.delete("/:id", async (req, res) => {
 /* ADMIN: CREATE AND PUBLISH OFFER */
 router.post("/", async (req, res) => {
     try {
-        const { title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at } = req.body;
+        const { title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at, service_type } = req.body;
         const result = await pool.query(
-            `INSERT INTO offers (title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-            [title, description, code, discount_percent || 0, discount_amount || 0, banner_image, is_active !== false, is_published !== false, expires_at]
+            `INSERT INTO offers (title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at, service_type)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+            [title, description, code, discount_percent || 0, discount_amount || 0, banner_image, is_active !== false, is_published !== false, expires_at, service_type || 'daily_essentials']
         );
 
         // If published, also record and broadcast offer notification

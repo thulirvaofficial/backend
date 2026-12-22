@@ -6,11 +6,12 @@ const router = express.Router();
 
 const DEFAULT_BANNER = {
     id: 1,
-    title: "Pure Goodness from Our Farms",
-    description: "Farm fresh cow milk, hand-churned ghee and organic dairy directly to your doorstep.",
+    title: "Pure Goodness from Our Pastures",
+    description: "Fresh cow milk, hand-churned ghee and natural dairy directly to your doorstep.",
     image: "/assets/images/home_clean_bg.png",
     button_label: "Shop Now",
     destination: "/shop",
+    service_type: "daily_essentials",
     is_active: true,
     sort_order: 1
 };
@@ -18,11 +19,33 @@ const DEFAULT_BANNER = {
 /* GET ACTIVE BANNERS */
 router.get("/", async (req, res) => {
     try {
-        const result = await pool.query(
-            "SELECT * FROM banners WHERE is_active = true ORDER BY sort_order ASC, created_at DESC"
-        );
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const result = svc
+            ? await pool.query(
+                "SELECT * FROM banners WHERE is_active = true AND COALESCE(service_type, 'daily_essentials') = $1 ORDER BY sort_order ASC, created_at DESC",
+                [svc]
+            )
+            : await pool.query(
+                "SELECT * FROM banners WHERE is_active = true ORDER BY sort_order ASC, created_at DESC"
+            );
         if (result.rows.length > 0) {
             return res.json({ success: true, banners: result.rows });
+        }
+        if (svc === "meat_seafood") {
+            return res.json({
+                success: true,
+                banners: [{
+                    id: 2,
+                    title: "Fresh Meat & Coastal Seafood",
+                    description: "Custom cuts, hygienically cleaned, and delivered in your scheduled pre-order slot.",
+                    image: "/images/meat_seafood_logo.png",
+                    button_label: "Pre-Order Now",
+                    destination: "/shop?service=meat_seafood",
+                    service_type: "meat_seafood",
+                    is_active: true,
+                    sort_order: 1
+                }]
+            });
         }
     } catch {}
     res.json({ success: true, banners: [DEFAULT_BANNER] });
@@ -31,11 +54,11 @@ router.get("/", async (req, res) => {
 /* ADMIN: CREATE BANNER */
 router.post("/", authenticateToken, adminOnly, async (req, res) => {
     try {
-        const { title, description, image, button_label, destination, is_active, sort_order } = req.body;
+        const { title, description, image, button_label, destination, is_active, sort_order, service_type } = req.body;
         const result = await pool.query(
-            `INSERT INTO banners (title, description, image, button_label, destination, is_active, sort_order)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-            [title, description, image || '/assets/images/home_clean_bg.png', button_label || 'Shop Now', destination || '/shop', is_active !== false, sort_order || 1]
+            `INSERT INTO banners (title, description, image, button_label, destination, is_active, sort_order, service_type)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+            [title, description, image || '/assets/images/home_clean_bg.png', button_label || 'Shop Now', destination || '/shop', is_active !== false, sort_order || 1, service_type || 'daily_essentials']
         );
         res.json({ success: true, banner: result.rows[0] });
     } catch (err) {

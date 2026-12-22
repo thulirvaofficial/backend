@@ -185,7 +185,7 @@ async function saveDeliveryProof(params) {
                 id: cleanId,
                 subscription_id: cleanId,
                 customer_name: "Subscriber",
-                product_name: "Farm Fresh Milk",
+                product_name: "Fresh Milk",
                 status: "delivered",
                 created_at: timestamp
             };
@@ -733,7 +733,7 @@ async function getDeliveryDetails(orderId) {
             customer_phone: sub.customer_phone || "",
             delivery_address: sub.address || "",
             landmark: sub.landmark || "",
-            items: [{ name: sub.product_name || "Farm Fresh Milk", quantity: sub.quantity || 1 }],
+            items: [{ name: sub.product_name || "Fresh Milk", quantity: sub.quantity || 1 }],
             total: sub.total_price || sub.price || 0,
             payment_status: "Verified (Prepaid Subscription)",
             payment_method: "Subscription Prepaid",

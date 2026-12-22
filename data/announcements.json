@@ -2,7 +2,7 @@
   {
     "id": "ann-2026-001",
     "title": "THULIRVA deliveries start from 25/11/2026!",
-    "description": "Farm-fresh A2 cow milk, artisanal paneer, and bilona ghee delivered right to your doorstep. Pre-book your delivery slot today!",
+    "description": "Farm-fresh cow milk, artisanal paneer, and bilona ghee delivered right to your doorstep. Pre-book your delivery slot today!",
     "image_url": "",
     "start_date": "2026-11-15",
     "expiry_date": "2026-12-05",
@@ -11,7 +11,7 @@
     "bg_color": "#1B4332",
     "text_color": "#FFFFFF",
     "accent_color": "#E5C97A",
-    "cta_text": "Shop Farm Fresh",
+    "cta_text": "Shop Fresh",
     "cta_url": "/pages/shop.html",
     "is_active": false,
     "is_published": true,

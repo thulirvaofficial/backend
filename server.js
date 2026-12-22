@@ -108,6 +108,12 @@ const { publicRouter: appReleaseRoutes, adminRouter: adminAppReleaseRoutes } =
 const vegPosRoutes =
     require("./routes/vegPos");
 
+const meatPreorderRoutes =
+    require("./routes/meatPreorder");
+
+const webPushRoutes =
+    require("./routes/webPush");
+
 const app = express();
 
 const PORT =
@@ -215,6 +221,16 @@ app.use(
 app.use(
     "/api/orders",
     orderRoutes
+);
+
+app.use(
+    "/api/meat",
+    meatPreorderRoutes.router
+);
+
+app.use(
+    "/api/push",
+    webPushRoutes
 );
 
 app.use(

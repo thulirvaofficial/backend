@@ -153,6 +153,7 @@ function normalizeCategory(r) {
         appImage: imgPath,
         emoji: catIcon,
         category_icon: catIcon,
+        service_type: (r.service_type || "daily_essentials").toLowerCase().trim(),
         is_active: isActive,
         display_order: displayOrder,
         updated_at: updatedAt,
@@ -190,9 +191,14 @@ router.get(["/", "/all", "/list"], async (req, res) => {
         const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
         const includeInactive = isAdminEndpoint || req.query.all === "true" || req.query.include_inactive === "true";
 
-        const filtered = includeInactive
+        let filtered = includeInactive
             ? categories
             : categories.filter(c => c.is_active !== false);
+
+        if (req.query.service_type && req.query.service_type !== "all") {
+            const targetSvc = String(req.query.service_type).toLowerCase().trim();
+            filtered = filtered.filter(c => (c.service_type || "daily_essentials") === targetSvc);
+        }
 
         // Ensure sorted by display_order ASC
         filtered.sort((a, b) => a.display_order - b.display_order || a.id - b.id);

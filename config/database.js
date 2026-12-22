@@ -678,8 +678,8 @@ async function initializeDatabase() {
             await pool.query(`
                 INSERT INTO banners (title, description, image, button_label, destination, is_active, sort_order)
                 VALUES (
-                    'Pure Goodness from Our Farms',
-                    'Farm fresh cow milk, hand-churned ghee and organic dairy directly to your doorstep.',
+                    'Pure Goodness from Our Pastures',
+                    'Fresh cow milk, hand-churned ghee and natural dairy directly to your doorstep.',
                     '/assets/images/home_clean_bg.png',
                     'Shop Now',
                     '/shop',
@@ -758,7 +758,7 @@ async function initializeDatabase() {
             CREATE TABLE IF NOT EXISTS pickup_settings (
                 id SERIAL PRIMARY KEY,
                 pickup_enabled BOOLEAN DEFAULT true,
-                instructions TEXT DEFAULT 'Collect your packed farm fresh order directly from your selected THULIRVA pickup store.',
+                instructions TEXT DEFAULT 'Collect your packed fresh order directly from your selected THULIRVA pickup store.',
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         `);
@@ -1406,9 +1406,17 @@ async function initializeDatabase() {
                 const mig3Sql = fsMig.readFileSync(mig3Path, "utf-8");
                 await pool.query(mig3Sql);
             }
+            const mig4Path = pathMig.resolve(__dirname, "..", "migrations", "004_dual_service_ecosystem.sql");
+            if (fsMig.existsSync(mig4Path)) {
+                const mig4Sql = fsMig.readFileSync(mig4Path, "utf-8");
+                await pool.query(mig4Sql);
+            }
         } catch (migErr) {
             console.warn("[MIGRATION 002 WARN]", migErr.message);
         }
+
+        // Seed dual-service defaults (Meat & Seafood config/slots, Eggs & Meat categories, branding cleanup)
+        await seedDualServiceDefaults(pool);
 
         // Ensure delivery_partners table exists without injecting fake mock data
         console.log("[+] Database tables ready");
@@ -1614,6 +1622,302 @@ async function syncAuthoritativeData(customPool = pool) {
 
 function isDbOnline() {
     return isDatabaseConnected;
+}
+
+async function seedDualServiceDefaults(customPool = pool) {
+    try {
+        // 1. Default Meat & Seafood Pre-Order Config
+        const cfgCheck = await customPool.query("SELECT COUNT(*)::int AS cnt FROM meat_preorder_config").catch(() => ({ rows: [{ cnt: 0 }] }));
+        if ((cfgCheck.rows?.[0]?.cnt || 0) === 0) {
+            await customPool.query(`
+                INSERT INTO meat_preorder_config (cutoff_time_hour, cutoff_time_minute, min_advance_days, max_advance_days, same_day_allowed, blocked_dates)
+                VALUES (21, 0, 1, 7, false, '[]'::jsonb)
+            `).catch(() => {});
+        }
+
+        // 2. Default Meat & Seafood Pre-Order Slots
+        const slotCheck = await customPool.query("SELECT COUNT(*)::int AS cnt FROM meat_preorder_slots").catch(() => ({ rows: [{ cnt: 0 }] }));
+        if ((slotCheck.rows?.[0]?.cnt || 0) === 0) {
+            const defaultSlots = [
+                ["Morning Slot (7:00 AM - 9:00 AM)", "07:00", "09:00", 40, 1],
+                ["Mid-Day Slot (11:00 AM - 1:00 PM)", "11:00", "13:00", 35, 2],
+                ["Evening Slot (5:00 PM - 7:00 PM)", "17:00", "19:00", 35, 3]
+            ];
+            for (const [label, start, end, maxOrd, sortOrd] of defaultSlots) {
+                await customPool.query(
+                    `INSERT INTO meat_preorder_slots (slot_label, start_time, end_time, max_orders, is_active, sort_order)
+                     VALUES ($1, $2, $3, $4, true, $5)`,
+                    [label, start, end, maxOrd, sortOrd]
+                ).catch(() => {});
+            }
+        }
+
+        // 3. Ensure Eggs category (Daily Essentials) and Meat & Seafood categories exist
+        const ensureCategories = [
+            {
+                name: "Eggs",
+                display_name: "Fresh Eggs",
+                slug: "eggs",
+                emoji: "🥚",
+                description: "Fresh country eggs and white eggs packed hygienically for everyday family nutrition.",
+                image: "/assets/images/products/prod_daily_essentials_eggs.png",
+                service_type: "daily_essentials",
+                display_order: 8
+            },
+            {
+                name: "Fresh Chicken",
+                display_name: "Fresh Chicken",
+                slug: "fresh_chicken",
+                emoji: "🍗",
+                description: "Antibiotic-free fresh chicken cut and cleaned to order for curries, biryani, and grills.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 1
+            },
+            {
+                name: "Country Chicken",
+                display_name: "Country Chicken (Nattu Kozhi)",
+                slug: "country_chicken",
+                emoji: "🐓",
+                description: "Traditional free-range country chicken (Nattu Kozhi), rich in authentic flavour.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 2
+            },
+            {
+                name: "Mutton",
+                display_name: "Fresh Mutton",
+                slug: "mutton",
+                emoji: "🥩",
+                description: "Tender, pasture-raised goat mutton with custom curry, biryani, and boneless cuts.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 3
+            },
+            {
+                name: "Fish",
+                display_name: "Fresh Fish",
+                slug: "fish",
+                emoji: "🐟",
+                description: "Daily coastal catch fresh fish, descaled, gutted, and cut into steaks or fillets.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 4
+            },
+            {
+                name: "Prawns",
+                display_name: "Fresh Prawns",
+                slug: "prawns",
+                emoji: "🦐",
+                description: "Sweet, juicy sea & tiger prawns cleaned and deveined fresh before dispatch.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 5
+            },
+            {
+                name: "Seafood",
+                display_name: "Specialty Seafood",
+                slug: "seafood",
+                emoji: "🦀",
+                description: "Fresh crabs, squid, and coastal seafood delicacies prepared to order.",
+                image: "/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 6
+            }
+        ];
+
+        for (const c of ensureCategories) {
+            const exists = await customPool.query(
+                "SELECT id FROM categories WHERE LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($2) LIMIT 1",
+                [c.slug, c.name]
+            ).catch(() => ({ rows: [] }));
+
+            if (!exists.rows || exists.rows.length === 0) {
+                await customPool.query(
+                    `INSERT INTO categories (
+                        name, display_name, emoji, category_icon, description, category_description,
+                        image, category_image, website_image, mobile_image, slug, category_key,
+                        service_type, is_active, display_order
+                    ) VALUES ($1,$2,$3,$3,$4,$4,$5,$5,$5,$5,$6,$6,$7,true,$8)`,
+                    [c.name, c.display_name, c.emoji, c.description, c.image, c.slug, c.service_type, c.display_order]
+                ).catch(() => {});
+            } else {
+                await customPool.query(
+                    `UPDATE categories SET service_type = $1 WHERE id = $2 AND (service_type IS NULL OR service_type = '')`,
+                    [c.service_type, exists.rows[0].id]
+                ).catch(() => {});
+            }
+        }
+        await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
+
+        // 4. Ensure starter Eggs products if none exist under Eggs category
+        const eggsCatRes = await customPool.query("SELECT id FROM categories WHERE LOWER(slug) = 'eggs' LIMIT 1").catch(() => ({ rows: [] }));
+        if (eggsCatRes.rows?.[0]?.id) {
+            const eggsCatId = eggsCatRes.rows[0].id;
+            const eggsProdCheck = await customPool.query(
+                "SELECT COUNT(*)::int AS cnt FROM products WHERE category_id = $1 AND status <> 'deleted'",
+                [eggsCatId]
+            ).catch(() => ({ rows: [{ cnt: 0 }] }));
+            if ((eggsProdCheck.rows?.[0]?.cnt || 0) === 0) {
+                const countryEggRes = await customPool.query(
+                    `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
+                     VALUES ('Country Eggs (Nattu Kozhi Mutta)', 'Rich protein country eggs from free-foraging hens.', 'Naturally nutritious brown-shelled country eggs, hygienically cleaned and packed.', $1, 90, 105, 'THU-EGG-CTY-6', 120, '6 Eggs', '/assets/images/products/prod_daily_essentials_eggs.png', 'Fresh Daily', 'active', 'daily_essentials')
+                     RETURNING id`,
+                    [eggsCatId]
+                ).catch(() => ({ rows: [] }));
+                if (countryEggRes.rows?.[0]?.id) {
+                    const pid = countryEggRes.rows[0].id;
+                    await customPool.query(
+                        `INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active) VALUES
+                         ($1, 'Pack of 6 Eggs', '6', 'eggs', 90, 105, 120, true, true),
+                         ($1, 'Pack of 12 Eggs', '12', 'eggs', 175, 200, 100, false, true),
+                         ($1, 'Tray of 30 Eggs', '30', 'eggs', 420, 480, 60, false, true)`,
+                        [pid]
+                    ).catch(() => {});
+                }
+
+                const whiteEggRes = await customPool.query(
+                    `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
+                     VALUES ('Fresh White Eggs', 'Clean, protein-rich white eggs packed fresh every morning.', 'Grade-A fresh white eggs ideal for daily breakfast, baking, and high-protein meals.', $1, 48, 56, 'THU-EGG-WHT-6', 200, '6 Eggs', '/assets/images/products/prod_daily_essentials_eggs.png', 'Daily Essential', 'active', 'daily_essentials')
+                     RETURNING id`,
+                    [eggsCatId]
+                ).catch(() => {});
+                if (whiteEggRes.rows?.[0]?.id) {
+                    const pid = whiteEggRes.rows[0].id;
+                    await customPool.query(
+                        `INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active) VALUES
+                         ($1, 'Pack of 6 Eggs', '6', 'eggs', 48, 56, 200, true, true),
+                         ($1, 'Pack of 12 Eggs', '12', 'eggs', 92, 108, 150, false, true),
+                         ($1, 'Tray of 30 Eggs', '30', 'eggs', 220, 260, 80, false, true)`,
+                        [pid]
+                    ).catch(() => {});
+                }
+            }
+        }
+
+        // 5. Ensure starter Meat & Seafood products exist if none exist yet
+        const meatProdCheck = await customPool.query(
+            "SELECT COUNT(*)::int AS cnt FROM products WHERE service_type = 'meat_seafood' AND status <> 'deleted'"
+        ).catch(() => ({ rows: [{ cnt: 0 }] }));
+
+        if ((meatProdCheck.rows?.[0]?.cnt || 0) === 0) {
+            const meatCatRows = await customPool.query(
+                "SELECT id, slug FROM categories WHERE service_type = 'meat_seafood'"
+            ).catch(() => ({ rows: [] }));
+            const meatCatMap = {};
+            for (const r of (meatCatRows.rows || [])) {
+                meatCatMap[r.slug] = r.id;
+            }
+
+            const starterMeatProducts = [
+                {
+                    slug: "fresh_chicken",
+                    name: "Fresh Chicken (Curry Cut)",
+                    short_description: "Tender, antibiotic-free fresh chicken cut to order.",
+                    description: "Freshly dressed chicken cut and cleaned hygienically right before your scheduled delivery slot.",
+                    price: 165, compare_price: 190, sku: "THU-MEAT-CHK-500", stock: 80, weight: "500 g",
+                    badge: "Pre-Order Fresh",
+                    cuts: ["Curry Cut (Skinless)", "Curry Cut (With Skin)", "Biryani Cut", "Boneless Cubes"],
+                    cleanings: ["Standard Cleaned", "Halal & Washed", "Turmeric Washed"]
+                },
+                {
+                    slug: "country_chicken",
+                    name: "Country Chicken (Nattu Kozhi)",
+                    short_description: "Authentic free-range Nattu Kozhi with rich traditional taste.",
+                    description: "Traditional country chicken freshly prepared for flavourful curries, rasam, and roast.",
+                    price: 295, compare_price: 340, sku: "THU-MEAT-NCK-500", stock: 45, weight: "500 g",
+                    badge: "Nattu Kozhi",
+                    cuts: ["Curry Cut (With Skin)", "Curry Cut (Skinless)", "Whole Cleaned"],
+                    cleanings: ["Flame Singed & Cleaned", "Turmeric Washed"]
+                },
+                {
+                    slug: "mutton",
+                    name: "Fresh Goat Mutton",
+                    short_description: "Soft, tender goat mutton cuts prepared to order.",
+                    description: "Freshly sourced young goat mutton, expertly trimmed into uniform curry or biryani pieces.",
+                    price: 460, compare_price: 510, sku: "THU-MEAT-MUT-500", stock: 40, weight: "500 g",
+                    badge: "Tender Cut",
+                    cuts: ["Curry Cut (Bone-in)", "Biryani Cut", "Boneless", "Chops / Ribs"],
+                    cleanings: ["Trimmed & Cleaned", "Extra Lean Trim"]
+                },
+                {
+                    slug: "fish",
+                    name: "Seer Fish (Vanjaram)",
+                    short_description: "Premium coastal Vanjaram steaks, freshly sliced.",
+                    description: "Wild-caught Seer Fish (Vanjaram), descaled, cleaned, and sliced into even steaks for fry or curry.",
+                    price: 540, compare_price: 600, sku: "THU-SEA-VAN-500", stock: 35, weight: "500 g",
+                    badge: "Coastal Catch",
+                    cuts: ["Steaks (Fry Cut)", "Curry Pieces", "Boneless Fillet"],
+                    cleanings: ["Descaled & Gutted", "Cleaned & Turmeric Washed"]
+                },
+                {
+                    slug: "prawns",
+                    name: "Fresh Sea Prawns (Cleaned)",
+                    short_description: "Sweet, firm sea prawns peeled and deveined.",
+                    description: "Fresh coastal sea prawns, cleaned, peeled, and deveined so they are ready for the pan.",
+                    price: 360, compare_price: 410, sku: "THU-SEA-PRW-500", stock: 50, weight: "500 g",
+                    badge: "Deveined",
+                    cuts: ["Peeled & Deveined", "Tail-On Cleaned", "Whole Unpeeled"],
+                    cleanings: ["Cleaned & Deveined", "Turmeric & Salt Washed"]
+                },
+                {
+                    slug: "seafood",
+                    name: "Blue Swimmer Crab (Nandu)",
+                    short_description: "Fresh coastal crab cleaned and halved for masala & soup.",
+                    description: "Freshly caught blue swimmer crab, cleaned, cracked, and ready for spicy crab masala or rasam.",
+                    price: 320, compare_price: 360, sku: "THU-SEA-CRB-500", stock: 30, weight: "500 g",
+                    badge: "Fresh Catch",
+                    cuts: ["Cleaned & Halved", "Whole Cleaned"],
+                    cleanings: ["Shell Scrubbed & Gutted"]
+                }
+            ];
+
+            for (const mp of starterMeatProducts) {
+                const catId = meatCatMap[mp.slug] || null;
+                if (!catId) continue;
+                const pRes = await customPool.query(
+                    `INSERT INTO products (
+                        name, short_description, description, category_id, price, compare_price, sku, stock, weight,
+                        image, badge, status, service_type, cut_options, cleaning_options, preorder_only
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'/images/meat_seafood_logo.png',$10,'active','meat_seafood',$11::jsonb,$12::jsonb,true)
+                    RETURNING id`,
+                    [
+                        mp.name, mp.short_description, mp.description, catId, mp.price, mp.compare_price,
+                        mp.sku, mp.stock, mp.weight, mp.badge, JSON.stringify(mp.cuts), JSON.stringify(mp.cleanings)
+                    ]
+                ).catch(() => ({ rows: [] }));
+                if (pRes.rows?.[0]?.id) {
+                    const pid = pRes.rows[0].id;
+                    await customPool.query(
+                        `INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active) VALUES
+                         ($1, '500 g', '500', 'g', $2, $3, $4, true, true),
+                         ($1, '1 kg', '1', 'kg', $5, $6, $4, false, true)`,
+                        [pid, mp.price, mp.compare_price, mp.stock, Math.round(mp.price * 1.95), Math.round(mp.compare_price * 1.95)]
+                    ).catch(() => {});
+                }
+            }
+        }
+
+        // 6. Sanitize outdated "A2 Milk", "A2", and "Farm Fresh" copy in DB records (non-destructive)
+        const sanitizeQueries = [
+            `UPDATE products SET name = REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(name, 'Farm Fresh ', 'Fresh ', 'gi'), '\\bA2\\s+Milk\\b', 'Cow Milk', 'gi'), '\\bA2\\s+', '', 'gi')
+             WHERE name ~* '(a2|farm fresh)'`,
+            `UPDATE products SET short_description = REGEXP_REPLACE(REGEXP_REPLACE(short_description, 'farm[- ]fresh', 'fresh', 'gi'), '\\bA2\\s+', '', 'gi')
+             WHERE short_description ~* '(a2|farm[- ]fresh)'`,
+            `UPDATE products SET description = REGEXP_REPLACE(REGEXP_REPLACE(description, 'farm[- ]fresh', 'fresh', 'gi'), '\\bA2\\s+', '', 'gi')
+             WHERE description ~* '(a2|farm[- ]fresh)'`,
+            `UPDATE products SET badge = 'Fresh' WHERE badge ~* 'farm fresh'`,
+            `UPDATE categories SET description = REGEXP_REPLACE(REGEXP_REPLACE(description, 'farm[- ]fresh', 'fresh', 'gi'), '\\bA2\\s+', '', 'gi')
+             WHERE description ~* '(a2|farm[- ]fresh)'`,
+            `UPDATE banners SET description = REGEXP_REPLACE(REGEXP_REPLACE(description, 'farm[- ]fresh', 'fresh', 'gi'), '\\bA2\\s+', '', 'gi')
+             WHERE description ~* '(a2|farm[- ]fresh)'`
+        ];
+        for (const q of sanitizeQueries) {
+            await customPool.query(q).catch(() => {});
+        }
+    } catch (err) {
+        console.warn("[DUAL SERVICE SEED WARN]:", err.message);
+    }
 }
 
 module.exports = {

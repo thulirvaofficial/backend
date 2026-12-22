@@ -98,9 +98,15 @@ router.get("/", async (req, res) => {
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
     try {
-        const result = await pool.query(
-            "SELECT * FROM coupons WHERE status = 'active' ORDER BY id ASC"
-        );
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const result = svc
+            ? await pool.query(
+                "SELECT * FROM coupons WHERE status = 'active' AND (COALESCE(service_type, 'all') = 'all' OR service_type = $1) ORDER BY id ASC",
+                [svc]
+            )
+            : await pool.query(
+                "SELECT * FROM coupons WHERE status = 'active' ORDER BY id ASC"
+            );
         return res.json({ success: true, coupons: result.rows || [] });
     } catch {}
 

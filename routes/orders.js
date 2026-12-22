@@ -5,6 +5,8 @@ const jwt = require("jsonwebtoken");
 const { pool } = require("../config/database");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { notifyAdminNewOrder, notifyOrderStatusChange, sendNotification, sendPaymentNotification, sendPickupNotification } = require("../services/notificationService");
+const emailService = require("../services/emailService");
+const { computeAvailableDates } = require("./meatPreorder");
 const { validatePhone, validateAddress } = require("../utils/validators");
 
 const router = express.Router();
@@ -115,6 +117,10 @@ router.post("/", async (req, res) => {
         const coupon_code = req.body.coupon_code || req.body.couponCode || null;
         const discount_amount = Number(req.body.discount_amount || req.body.discount || 0) || 0;
         const tip_amount = Math.max(0, Math.min(500, Number(req.body.tip_amount || req.body.tipAmount || 0) || 0));
+        let service_type = (req.body.service_type || req.body.serviceType || "").toLowerCase().trim();
+        const scheduled_delivery_date = req.body.scheduled_delivery_date || req.body.delivery_date || null;
+        const scheduled_slot_id = req.body.scheduled_slot_id ? Number(req.body.scheduled_slot_id) : null;
+        let scheduled_slot_label = req.body.scheduled_slot_label || req.body.delivery_slot || null;
 
         // Validation
         if (!items || !Array.isArray(items) || items.length === 0) {
@@ -182,6 +188,66 @@ router.post("/", async (req, res) => {
 
         // Otherwise proceed with ONLY normal product items
         items = normalOrderItems;
+
+        // Enforce strict Service Separation (daily_essentials vs meat_seafood)
+        try {
+            const detectedServices = new Set();
+            for (const it of items) {
+                if (it.service_type) {
+                    detectedServices.add(String(it.service_type).toLowerCase().trim());
+                } else {
+                    const pId = Number(it.product_id || it.id);
+                    if (pId) {
+                        const sRes = await pool.query(
+                            `SELECT COALESCE(p.service_type, c.service_type, 'daily_essentials') AS service_type
+                             FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = $1 LIMIT 1`,
+                            [pId]
+                        ).catch(() => ({ rows: [] }));
+                        if (sRes.rows?.[0]?.service_type) {
+                            detectedServices.add(String(sRes.rows[0].service_type).toLowerCase().trim());
+                        }
+                    }
+                }
+            }
+            if (detectedServices.size > 1) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Daily Essentials and Meat & Seafood items cannot be mixed in a single order. Please place separate orders."
+                });
+            }
+            if (!service_type) {
+                service_type = detectedServices.size === 1 ? [...detectedServices][0] : "daily_essentials";
+            }
+        } catch (_) {
+            if (!service_type) service_type = "daily_essentials";
+        }
+        if (service_type !== "meat_seafood") service_type = "daily_essentials";
+
+        // Meat & Seafood Pre-Order Schedule & Slot Validation
+        let validatedMeatSlot = null;
+        if (service_type === "meat_seafood") {
+            if (!scheduled_delivery_date || !scheduled_slot_id) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Meat & Seafood pre-orders require a scheduled delivery date and time slot."
+                });
+            }
+            const cfgRes = await pool.query("SELECT * FROM meat_preorder_config ORDER BY id ASC LIMIT 1").catch(() => ({ rows: [] }));
+            const cfg = cfgRes.rows[0] || { cutoff_time_hour: 21, cutoff_time_minute: 0, min_advance_days: 1, max_advance_days: 7, same_day_allowed: false, blocked_dates: [] };
+            const avail = computeAvailableDates(cfg);
+            if (!avail.dates.includes(String(scheduled_delivery_date).slice(0, 10))) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Selected date (${scheduled_delivery_date}) is unavailable or past the ${avail.cutoffLabel} cutoff time.`
+                });
+            }
+            const slotRes = await pool.query("SELECT * FROM meat_preorder_slots WHERE id = $1 AND is_active = true LIMIT 1", [scheduled_slot_id]);
+            if (slotRes.rows.length === 0) {
+                return res.status(400).json({ success: false, message: "Selected delivery slot is invalid or inactive." });
+            }
+            validatedMeatSlot = slotRes.rows[0];
+            scheduled_slot_label = scheduled_slot_label || validatedMeatSlot.slot_label;
+        }
 
         // Enforce category visibility & product stock validation on backend
         try {
@@ -508,8 +574,9 @@ router.post("/", async (req, res) => {
                         order_number, user_id, customer_name, customer_phone, customer_email,
                         address, city, state, pincode, subtotal, delivery_charge, discount_amount, coupon_code, total,
                         payment_method, payment_status, order_status, transaction_id, payment_proof,
-                        delivery_type, delivery_zone, pickup_location_id, pickup_location_name, pickup_slot, tip_amount
-                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+                        delivery_type, delivery_zone, pickup_location_id, pickup_location_name, pickup_slot, tip_amount,
+                        service_type, is_preorder, scheduled_delivery_date, scheduled_slot_id, scheduled_slot_label, preparation_status
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)
                     RETURNING *`,
                     [
                         order_number, validUserId, customer_name, customer_phone, customer_email,
@@ -523,12 +590,36 @@ router.post("/", async (req, res) => {
                         "pending",
                         transaction_id, savedProof || "",
                         order_type, delivery_zone,
-                        pickup_location_id, pickup_location_name, pickup_slot, tip_amount
+                        pickup_location_id, pickup_location_name, pickup_slot, tip_amount,
+                        service_type, service_type === "meat_seafood",
+                        service_type === "meat_seafood" ? scheduled_delivery_date : null,
+                        service_type === "meat_seafood" ? scheduled_slot_id : null,
+                        service_type === "meat_seafood" ? scheduled_slot_label : null,
+                        service_type === "meat_seafood" ? "confirmed" : null
                     ]
                 );
 
                 dbOrder = orderInsertRes.rows[0];
                 createdOrderId = dbOrder.id;
+
+                // Atomic Meat & Seafood Pre-Order Slot Capacity Reservation
+                if (service_type === "meat_seafood" && validatedMeatSlot) {
+                    const slotLock = await client.query(
+                        `INSERT INTO meat_slot_bookings (slot_id, delivery_date, booked_count, updated_at)
+                         VALUES ($1, $2::date, 1, CURRENT_TIMESTAMP)
+                         ON CONFLICT (slot_id, delivery_date) DO UPDATE SET
+                            booked_count = meat_slot_bookings.booked_count + 1,
+                            updated_at = CURRENT_TIMESTAMP
+                         WHERE meat_slot_bookings.booked_count < $3
+                         RETURNING booked_count`,
+                        [scheduled_slot_id, scheduled_delivery_date, Number(validatedMeatSlot.max_orders || 40)]
+                    );
+                    if (slotLock.rows.length === 0) {
+                        const slotErr = new Error("Selected Meat & Seafood delivery slot is now full. Please pick another slot.");
+                        slotErr.statusCode = 400;
+                        throw slotErr;
+                    }
+                }
 
                 // Insert items & deduct stock atomically
                 for (const item of items) {
@@ -539,15 +630,21 @@ router.post("/", async (req, res) => {
                         if (prCheck.rows.length > 0) validProdId = prCheck.rows[0].id;
                     }
 
-                    const prodName = item.name || item.product_name || "Farm Fresh Product";
+                    const prodName = item.name || item.product_name || "THULIRVA Product";
                     const qty = Number(item.quantity || 1);
                     const prc = Number(item.price || 0);
                     const itmTot = qty * prc;
 
                     await client.query(
-                        `INSERT INTO order_items (order_id, product_id, product_name, quantity, price, total, weight, image)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-                        [createdOrderId, validProdId, prodName, qty, prc, itmTot, item.weight || "", item.image || ""]
+                        `INSERT INTO order_items (order_id, product_id, product_name, quantity, price, total, weight, image, cut_type, cleaning_option, special_instructions)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                        [
+                            createdOrderId, validProdId, prodName, qty, prc, itmTot,
+                            item.weight || "", item.image || "",
+                            item.cut_type || item.cutType || null,
+                            item.cleaning_option || item.cleaningOption || null,
+                            item.special_instructions || item.specialInstructions || null
+                        ]
                     );
 
                     // Atomic stock reduction (prevents overselling under concurrent checkouts)
@@ -674,6 +771,12 @@ router.post("/", async (req, res) => {
             payment_proof: savedProof || "",
             paymentProof: savedProof || "",
             order_status: "pending",
+            service_type: service_type,
+            is_preorder: service_type === "meat_seafood",
+            scheduled_delivery_date: service_type === "meat_seafood" ? scheduled_delivery_date : null,
+            scheduled_slot_id: service_type === "meat_seafood" ? scheduled_slot_id : null,
+            scheduled_slot_label: service_type === "meat_seafood" ? scheduled_slot_label : null,
+            preparation_status: service_type === "meat_seafood" ? "confirmed" : null,
             created_at: dbOrder?.created_at ? new Date(dbOrder.created_at).toISOString() : new Date().toISOString(),
             items: items || []
         };
@@ -725,12 +828,28 @@ router.post("/", async (req, res) => {
         notifyAdminNewOrder(orderData).catch(() => {});
         sendNotification({
             userId: orderData.user_id,
-            title: "Order Placed! 🌾",
-            message: `Your Thulirva order #${orderData.order_number || orderData.id} worth ₹${Number(orderData.total || 0).toFixed(0)} has been placed successfully.`,
+            title: service_type === "meat_seafood" ? "Pre-Order Confirmed! 🥩" : "Order Placed! 🌾",
+            message: `Your Thulirva ${service_type === "meat_seafood" ? "Meat & Seafood" : "Daily Essentials"} order #${orderData.order_number || orderData.id} worth ₹${Number(orderData.total || 0).toFixed(0)} has been placed successfully.`,
             type: "order_status",
             targetId: orderData.id,
+            serviceType: service_type,
             forAdmin: false
         }).catch(() => {});
+
+        if (orderData.customer_email) {
+            emailService.sendOrderLifecycleEmail({
+                eventType: service_type === "meat_seafood" ? "preorder_confirmed" : "order_placed",
+                order: orderData,
+                serviceType: service_type
+            }).catch(() => {});
+            if (transaction_id || savedProof) {
+                emailService.sendOrderLifecycleEmail({
+                    eventType: "payment_pending",
+                    order: orderData,
+                    serviceType: service_type
+                }).catch(() => {});
+            }
+        }
 
         // Instant auto-dispatch notification to delivery partner
         try {
@@ -939,6 +1058,7 @@ router.get("/", authenticateToken, adminOnly, async (req, res) => {
     try {
         const includeSubs = req.query.include_subscriptions === "true" || req.query.type === "all";
         const dateFilter = req.query.date ? req.query.date.trim() : null;
+        const serviceTypeFilter = req.query.service_type ? req.query.service_type.toLowerCase().trim() : null;
         const orders = await getOrdersWithItems();
         const dbIds = new Set(orders.map(o => o.id.toString()));
         const memOrders = (getMockOrders() || []).filter(o => !dbIds.has(o.id.toString()));
@@ -958,6 +1078,10 @@ router.get("/", authenticateToken, adminOnly, async (req, res) => {
 
         if (dateFilter) {
             allOrders = allOrders.filter(o => getOrderDateInKolkata(o.created_at) === dateFilter);
+        }
+
+        if (serviceTypeFilter && serviceTypeFilter !== "all") {
+            allOrders = allOrders.filter(o => (o.service_type || "daily_essentials").toLowerCase() === serviceTypeFilter);
         }
 
         const stats = computeOrderStats(allOrders);
@@ -991,6 +1115,7 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
     try {
         const includeSubs = req.query.include_subscriptions === "true" || req.query.type === "all";
         const dateFilter = req.query.date ? req.query.date.trim() : null;
+        const serviceTypeFilter = req.query.service_type ? req.query.service_type.toLowerCase().trim() : null;
         const orders = await getOrdersWithItems();
         const dbIds = new Set(orders.map(o => o.id.toString()));
         const memOrders = (getMockOrders() || []).filter(o => !dbIds.has(o.id.toString()));
@@ -1053,6 +1178,10 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
 
         if (dateFilter) {
             allOrders = allOrders.filter(o => getOrderDateInKolkata(o.created_at) === dateFilter);
+        }
+
+        if (serviceTypeFilter && serviceTypeFilter !== "all") {
+            allOrders = allOrders.filter(o => (o.service_type || "daily_essentials").toLowerCase() === serviceTypeFilter);
         }
 
         allOrders.sort((a, b) => {

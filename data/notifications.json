@@ -1,5 +1,44 @@
 [
   {
+    "id": "NOTIF-1797693705679-536",
+    "user_id": null,
+    "title": "Out for Delivery 🚚",
+    "message": "Your early morning farm delivery is on the way! Freshness arriving shortly.",
+    "type": "order_status",
+    "target_id": "999901",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-19T15:21:45.679Z"
+  },
+  {
+    "id": "NOTIF-1797693705643-807",
+    "user_id": null,
+    "title": "Payment Verified! ✓",
+    "message": "Your payment of ₹140 for Order #999901 has been verified and confirmed.",
+    "type": "payment_verified",
+    "target_id": "999901",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-19T15:21:45.643Z"
+  },
+  {
+    "id": "NOTIF-1797693705640-268",
+    "user_id": null,
+    "title": "Order Confirmed ✓",
+    "message": "Your Thulirva order has been confirmed! Farm fresh produce is being prepared.",
+    "type": "order_status",
+    "target_id": "999901",
+    "is_read": false,
+    "for_admin": false,
+    "recipient_role": "customer",
+    "app_type": "customer",
+    "created_at": "2026-12-19T15:21:45.641Z"
+  },
+  {
     "id": "NOTIF-1796996090697-342",
     "user_id": null,
     "title": "🌱 New Thulirva App Update: v1.0.0",

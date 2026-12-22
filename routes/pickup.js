@@ -6,7 +6,7 @@ const router = express.Router();
 
 let IN_MEMORY_PICKUP_SETTINGS = {
     pickup_enabled: true,
-    instructions: "Collect your packed farm fresh order directly from your selected THULIRVA pickup store."
+    instructions: "Collect your packed fresh order directly from your selected THULIRVA pickup store."
 };
 
 let IN_MEMORY_STORES = [

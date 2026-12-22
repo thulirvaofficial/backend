@@ -3,6 +3,7 @@ const path = require("path");
 const { pool } = require("../config/database");
 const { initFirebaseAdmin, admin, isFirebaseInitialized, getMessaging } = require("./firebaseAdmin");
 const { getDeviceTokens, deactivateToken, isDeliveryPartnerToken, isAdminToken, normalizeRoleAndAppType } = require("./tokenStore");
+const { sendWebPushToUser } = require("./webPushService");
 
 // Initialize Firebase Admin on startup (safe, non-blocking)
 initFirebaseAdmin();
@@ -82,6 +83,7 @@ async function sendNotification({
     role = null,
     recipientRole = null,
     appType = null,
+    serviceType = "daily_essentials",
     token = null,
     tokens: directTokens = null,
     channelId = null,
@@ -131,12 +133,25 @@ async function sendNotification({
     // Persist notification to database for in-app history
     try {
         await pool.query(
-            `INSERT INTO notifications (user_id, title, message, type, target_id, is_read)
-             VALUES ($1, $2, $3, $4, $5, false)`,
-            [userId, title, message, type, targetId ? targetId.toString() : null]
+            `INSERT INTO notifications (user_id, title, message, type, target_id, service_type, is_read)
+             VALUES ($1, $2, $3, $4, $5, $6, false)`,
+            [userId, title, message, type, targetId ? targetId.toString() : null, serviceType || "daily_essentials"]
         );
     } catch (dbErr) {
         // Fallback already in memory
+    }
+
+    // Dispatch Web Push (iOS 16.4+ PWA & desktop browsers) non-blocking for customer notifications
+    if (resolvedRole === "customer" && userId) {
+        sendWebPushToUser({
+            userId,
+            role: "customer",
+            title,
+            message,
+            url: targetId ? `/pages/account.html?order=${targetId}` : "/pages/account.html",
+            serviceType: serviceType || "daily_essentials",
+            orderId: targetId
+        }).catch(() => {});
     }
 
     const logEntry = {
@@ -465,7 +480,7 @@ async function notifyOrderStatusChange(order, newStatus) {
         case "confirmed":
         case "processing":
             title = "Order Confirmed ✓";
-            message = "Your Thulirva order has been confirmed! Farm fresh produce is being prepared.";
+            message = "Your Thulirva order has been confirmed! Your fresh items are being prepared.";
             break;
         case "preparing":
         case "packed":

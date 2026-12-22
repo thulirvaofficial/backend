@@ -183,10 +183,18 @@ class EmailService {
        ========================================================================= */
 
     /**
-     * Wrap content in the official Thulirva brand email layout
+     * Wrap content in the official Thulirva brand email layout (Service-aware)
      */
-    _wrapTemplate({ title, preheader, bodyHtml }) {
-        const logoUrl = "https://thulirva.com/thulirva-logo-transparent.png";
+    _wrapTemplate({ title, preheader, bodyHtml, serviceType = "daily_essentials" }) {
+        const isMeat = serviceType === "meat_seafood";
+        const logoUrl = isMeat
+            ? "https://thulirva.com/assets/images/meat_seafood_logo.png"
+            : "https://thulirva.com/thulirva-logo-transparent.png";
+        const headerBg = isMeat ? "#1B3A2D" : "#123F2B";
+        const brandTitle = isMeat ? "THULIRVA Meat &amp; Seafood" : "THULIRVA Daily Essentials";
+        const brandSubtitle = isMeat
+            ? "Fresh Cuts • Hygienically Cleaned • Delivered on Schedule"
+            : "Rooted in Nature • Pure Goodness";
         const replyTo = this.config.replyTo;
 
         return `<!DOCTYPE html>
@@ -194,7 +202,7 @@ class EmailService {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title || "Thulirva"}</title>
+    <title>${title || brandTitle}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #FAF8EF; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1E293B;">
     <!-- Preheader text for inbox preview -->
@@ -209,10 +217,10 @@ class EmailService {
                     
                     <!-- Forest-Green Brand Header -->
                     <tr>
-                        <td align="center" style="background-color: #123F2B; padding: 26px 20px;">
-                            <img src="${logoUrl}" alt="Thulirva" style="max-height: 46px; width: auto; display: block; border: 0;" />
-                            <div style="color: #FAF8EF; font-size: 11px; font-weight: 600; letter-spacing: 2.2px; text-transform: uppercase; margin-top: 8px;">
-                                Rooted in Nature • Pure Goodness
+                        <td align="center" style="background-color: ${headerBg}; padding: 26px 20px;">
+                            <img src="${logoUrl}" alt="${brandTitle}" style="max-height: 54px; width: auto; display: block; border: 0; border-radius: 50%;" />
+                            <div style="color: #FAF8EF; font-size: 11px; font-weight: 600; letter-spacing: 2.0px; text-transform: uppercase; margin-top: 8px;">
+                                ${brandSubtitle}
                             </div>
                         </td>
                     </tr>
@@ -563,6 +571,164 @@ class EmailService {
         });
 
         return this.sendMail({ to, subject, html, text });
+    }
+
+    /**
+     * Send Service-Branded Transactional Order Lifecycle Email (15 events)
+     */
+    async sendOrderLifecycleEmail({ eventType, order, serviceType = "daily_essentials", extra = {} }) {
+        const to = order?.customer_email || order?.email;
+        if (!to) return { skipped: true, reason: "No recipient email" };
+
+        const svc = order?.service_type || serviceType || "daily_essentials";
+        const isMeat = svc === "meat_seafood";
+        const orderRef = order?.order_number || `#${order?.id || ""}`;
+        const custName = order?.customer_name || "Valued Customer";
+        const total = Number(order?.total || 0).toFixed(2);
+        const scheduleHtml = isMeat && order?.scheduled_delivery_date
+            ? `<p style="margin:6px 0;font-size:13px;color:#334155;"><strong>Scheduled Delivery:</strong> ${order.scheduled_delivery_date} (${order.scheduled_slot_label || "Selected Slot"})</p>`
+            : "";
+
+        const eventConfigs = {
+            order_placed: {
+                badge: "Order Placed",
+                heading: `Order ${orderRef} Received`,
+                intro: `Thank you for ordering with ${isMeat ? "THULIRVA Meat & Seafood" : "THULIRVA Daily Essentials"}. We have received your order.`,
+                subject: `[${orderRef}] Order Placed — THULIRVA`
+            },
+            payment_pending: {
+                badge: "Payment Verification Pending",
+                heading: `Payment Under Review for ${orderRef}`,
+                intro: `We have received your payment details (Ref: ${order?.transaction_id || "Pending"}). Our team is verifying it shortly.`,
+                subject: `[${orderRef}] Payment Verification Pending — THULIRVA`
+            },
+            payment_verified: {
+                badge: "Payment Verified",
+                heading: `Payment Confirmed for ${orderRef}`,
+                intro: `Your payment of ₹${total} has been verified and confirmed.`,
+                subject: `[${orderRef}] Payment Confirmed — THULIRVA`
+            },
+            payment_failed: {
+                badge: "Payment Issue",
+                heading: `Payment Verification Failed for ${orderRef}`,
+                intro: `We could not verify your payment${extra.reason ? `: ${extra.reason}` : "."} Please contact support or retry payment.`,
+                subject: `[${orderRef}] Action Required: Payment Verification — THULIRVA`
+            },
+            preorder_confirmed: {
+                badge: "Pre-Order Confirmed",
+                heading: `Pre-Order ${orderRef} Confirmed`,
+                intro: `Your Meat & Seafood pre-order is confirmed and scheduled for fresh preparation.`,
+                subject: `[${orderRef}] Meat & Seafood Pre-Order Confirmed`
+            },
+            order_preparing: {
+                badge: isMeat ? "Cleaning & Cutting" : "Preparing Order",
+                heading: `${isMeat ? "Fresh Cleaning & Cutting Started" : "Order Being Prepared"} (${orderRef})`,
+                intro: isMeat
+                    ? "Our butchery team is freshly cutting and cleaning your items to your exact preferences."
+                    : "Your Daily Essentials order is being packed fresh at our hub.",
+                subject: `[${orderRef}] ${isMeat ? "Cleaning & Cutting in Progress" : "Preparing Your Order"}`
+            },
+            packed_ready: {
+                badge: "Packed & Ready",
+                heading: `Order ${orderRef} is Packed & Ready`,
+                intro: "Your order has passed quality check, is sealed hygienically, and is ready for dispatch.",
+                subject: `[${orderRef}] Packed & Ready for Dispatch`
+            },
+            out_for_delivery: {
+                badge: "Out for Delivery",
+                heading: `Order ${orderRef} is On the Way!`,
+                intro: `${order?.partner_name ? `Our delivery partner ${order.partner_name} is` : "Our delivery partner is"} on the way to your doorstep.`,
+                subject: `[${orderRef}] Out for Delivery — THULIRVA`
+            },
+            delivered: {
+                badge: "Delivered",
+                heading: `Order ${orderRef} Delivered`,
+                intro: "Your order has been delivered! Thank you for choosing THULIRVA.",
+                subject: `[${orderRef}] Delivered Successfully — THULIRVA`
+            },
+            order_cancelled: {
+                badge: "Order Cancelled",
+                heading: `Order ${orderRef} Cancelled`,
+                intro: `Your order has been cancelled${extra.reason ? `: ${extra.reason}` : "."}`,
+                subject: `[${orderRef}] Order Cancelled — THULIRVA`
+            },
+            refund_initiated: {
+                badge: "Refund Initiated",
+                heading: `Refund Initiated for ${orderRef}`,
+                intro: `A refund of ₹${Number(extra.refund_amount || order?.refund_amount || total).toFixed(2)} has been initiated${extra.reason ? ` (${extra.reason})` : ""}.`,
+                subject: `[${orderRef}] Refund Initiated — THULIRVA`
+            },
+            refund_completed: {
+                badge: "Refund Completed",
+                heading: `Refund Completed for ${orderRef}`,
+                intro: `Your refund of ₹${Number(extra.refund_amount || order?.refund_amount || total).toFixed(2)} has been processed.`,
+                subject: `[${orderRef}] Refund Completed — THULIRVA`
+            },
+            subscription_activated: {
+                badge: "Subscription Active",
+                heading: `Daily Essentials Subscription Activated`,
+                intro: "Your recurring subscription is now active and scheduled for doorstep delivery.",
+                subject: `Subscription Activated — THULIRVA Daily Essentials`
+            },
+            delivery_partner_assigned: {
+                badge: "Partner Assigned",
+                heading: `Delivery Partner Assigned for ${orderRef}`,
+                intro: `${order?.partner_name || "A delivery partner"} has been assigned to deliver your order.`,
+                subject: `[${orderRef}] Delivery Partner Assigned — THULIRVA`
+            },
+            delivery_failed_rescheduled: {
+                badge: "Delivery Rescheduled",
+                heading: `Delivery Attempt Update for ${orderRef}`,
+                intro: `We could not complete delivery${extra.reason ? ` (${extra.reason})` : ""}. Our team will reschedule your delivery promptly.`,
+                subject: `[${orderRef}] Delivery Rescheduled — THULIRVA`
+            }
+        };
+
+        const cfg = eventConfigs[eventType] || eventConfigs.order_placed;
+        const bodyHtml = `
+            <div style="display:inline-block;background-color:#E8F0E0;color:#123F2B;font-size:12px;font-weight:700;padding:4px 12px;border-radius:12px;text-transform:uppercase;margin-bottom:12px;">
+                ${cfg.badge}
+            </div>
+            <h2 style="color:#123F2B;font-size:21px;font-weight:800;margin:0 0 12px;">${cfg.heading}</h2>
+            <p style="color:#334155;font-size:15px;line-height:1.6;margin:0 0 12px;">Hello <strong>${custName}</strong>,</p>
+            <p style="color:#334155;font-size:15px;line-height:1.6;margin:0 0 16px;">${cfg.intro}</p>
+            <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#FAF8EF;border:1px solid #EADBBE;border-radius:12px;margin:16px 0;">
+                <tr><td style="padding:16px 20px;">
+                    <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Order Reference:</strong> ${orderRef}</p>
+                    <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Service:</strong> ${isMeat ? "Meat &amp; Seafood" : "Daily Essentials"}</p>
+                    <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Order Total:</strong> ₹${total}</p>
+                    ${scheduleHtml}
+                </td></tr>
+            </table>
+        `;
+
+        const html = this._wrapTemplate({
+            title: cfg.subject,
+            preheader: cfg.intro,
+            bodyHtml,
+            serviceType: svc
+        });
+
+        try {
+            const res = await this.sendMail({ to, subject: cfg.subject, html, text: `${cfg.heading}\n\n${cfg.intro}\nOrder: ${orderRef}\nTotal: ₹${total}` });
+            const { pool } = require("../config/database");
+            await pool.query(
+                `INSERT INTO email_dispatch_logs (order_id, event_type, service_type, recipient, subject, status)
+                 VALUES ($1,$2,$3,$4,$5,'sent')`,
+                [String(order?.id || orderRef), eventType, svc, to, cfg.subject]
+            ).catch(() => {});
+            return res;
+        } catch (err) {
+            try {
+                const { pool } = require("../config/database");
+                await pool.query(
+                    `INSERT INTO email_dispatch_logs (order_id, event_type, service_type, recipient, subject, status, error_message)
+                     VALUES ($1,$2,$3,$4,$5,'failed',$6)`,
+                    [String(order?.id || orderRef), eventType, svc, to, cfg.subject, err.message]
+                ).catch(() => {});
+            } catch (_) {}
+            return { success: false, error: err.message };
+        }
     }
 }
 

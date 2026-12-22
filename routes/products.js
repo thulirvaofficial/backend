@@ -213,6 +213,7 @@ router.get("/", async (req, res) => {
             const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted'" : "WHERE p.status='active'";
             const result = await pool.query(`
                 SELECT p.*,
+                       COALESCE(p.service_type, c.service_type, 'daily_essentials') AS service_type,
                        COALESCE(NULLIF(p.category, ''), c.name) AS category,
                        c.name AS category_name,
                        c.display_name AS category_display_name,
@@ -243,6 +244,11 @@ router.get("/", async (req, res) => {
                     return !inactiveSet.has(catName) && (!catId || !inactiveSet.has(catId));
                 });
             }
+        }
+
+        if (req.query.service_type && req.query.service_type !== "all") {
+            const targetSvc = String(req.query.service_type).toLowerCase().trim();
+            list = list.filter(p => String(p.service_type || "daily_essentials").toLowerCase().trim() === targetSvc);
         }
 
         if (req.query.category_id) {

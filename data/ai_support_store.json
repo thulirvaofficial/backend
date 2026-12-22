@@ -1,0 +1,18 @@
+{
+  "config": {
+    "id": 1,
+    "is_enabled": true,
+    "supported_languages": [
+      "en",
+      "ta"
+    ],
+    "human_escalation_phone": "+91 93606 71533",
+    "human_escalation_email": "support@thulirva.com",
+    "welcome_message_en": "Vanakkam! I am THULIRVA AI Assistant. Ask me about fresh milk, ghee, prices, delivery areas, orders, wallet, loyalty points, or refunds.",
+    "welcome_message_ta": "வணக்கம்! நான் துளிர்வா AI உதவியாளர். பால், நெய், விலைகள், டெலிவரி பகுதிகள், ஆர்டர்கள், வாலட் மற்றும் புள்ளிகள் பற்றி கேளுங்கள்.",
+    "custom_knowledge": "",
+    "updated_by": null,
+    "updated_at": "2026-12-17T12:30:49.999Z"
+  },
+  "conversations": []
+}

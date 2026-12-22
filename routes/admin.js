@@ -17,38 +17,49 @@ router.use(authenticateToken, adminOnly);
 
 router.get("/dashboard", async (req, res) => {
     try {
-        const products = await pool.query("SELECT COUNT(*) FROM products");
-        const orders = await pool.query("SELECT COUNT(*) FROM orders");
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const prodSvcFilter = svc ? " WHERE COALESCE(service_type, 'daily_essentials') = $1 AND status <> 'deleted'" : " WHERE status <> 'deleted'";
+        const ordSvcFilter = svc ? " AND COALESCE(service_type, 'daily_essentials') = $1" : "";
+        const svcParams = svc ? [svc] : [];
+
+        const products = await pool.query(`SELECT COUNT(*) FROM products${prodSvcFilter}`, svcParams);
+        const orders = await pool.query(`SELECT COUNT(*) FROM orders WHERE 1=1${ordSvcFilter}`, svcParams);
         const customers = await pool.query("SELECT COUNT(*) FROM users WHERE role='customer'");
         
         // Comprehensive order revenue from paid, verified, completed, and processing/delivered orders
         const orderRevRes = await pool.query(`
             SELECT COALESCE(SUM(total), 0) AS revenue 
             FROM orders 
-            WHERE LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')
+            WHERE (LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')
                OR LOWER(COALESCE(order_status, '')) IN ('delivered', 'collected', 'processing', 'ready_for_pickup')
-               OR LOWER(COALESCE(payment_method, '')) = 'cod'
-        `);
-        // Subscriptions revenue from active / verified subscribers
-        const subRevRes = await pool.query(`
-            SELECT COALESCE(SUM(total_price), 0) AS sub_revenue 
-            FROM subscriptions 
-            WHERE LOWER(COALESCE(status, '')) IN ('active', 'paused')
-               OR LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified')
-        `);
+               OR LOWER(COALESCE(payment_method, '')) = 'cod')${ordSvcFilter}
+        `, svcParams);
+        // Subscriptions revenue from active / verified subscribers (Daily Essentials only)
+        const subRevRes = svc === "meat_seafood"
+            ? { rows: [{ sub_revenue: 0 }] }
+            : await pool.query(`
+                SELECT COALESCE(SUM(total_price), 0) AS sub_revenue 
+                FROM subscriptions 
+                WHERE LOWER(COALESCE(status, '')) IN ('active', 'paused')
+                   OR LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified')
+            `);
         
         const totalRevenue = (Number(orderRevRes.rows[0]?.revenue) || 0) + (Number(subRevRes.rows[0]?.sub_revenue) || 0);
-        const pending = await pool.query("SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(order_status, 'pending'))='pending'");
-        const subscriptions = await pool.query("SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, 'active'))='active'");
-        const pendingSubscriptions = await pool.query(`
-            SELECT COUNT(*) FROM subscriptions 
-            WHERE LOWER(COALESCE(status, '')) IN ('pending', 'pending_approval', 'awaiting_approval', 'payment_pending', 'verifying', 'under_review')
-               OR (LOWER(COALESCE(status, '')) NOT IN ('approved', 'active', 'rejected', 'cancelled', 'expired', 'completed')
-                   AND LOWER(COALESCE(payment_status, '')) IN ('pending', 'submitted', 'uploaded', 'under_review', 'verifying'))
-        `);
-        const pendingVerifications = await pool.query("SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(payment_status, 'pending')) NOT IN ('paid', 'verified', 'rejected', 'failed')");
-        const pendingPickups = await pool.query("SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(delivery_type, ''))='pickup' AND LOWER(COALESCE(order_status, '')) NOT IN ('collected', 'delivered', 'cancelled')");
-        const recentOrdersRes = await pool.query("SELECT * FROM orders ORDER BY created_at DESC LIMIT 10");
+        const pending = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(order_status, 'pending'))='pending'${ordSvcFilter}`, svcParams);
+        const subscriptions = svc === "meat_seafood"
+            ? { rows: [{ count: 0 }] }
+            : await pool.query("SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, 'active'))='active'");
+        const pendingSubscriptions = svc === "meat_seafood"
+            ? { rows: [{ count: 0 }] }
+            : await pool.query(`
+                SELECT COUNT(*) FROM subscriptions 
+                WHERE LOWER(COALESCE(status, '')) IN ('pending', 'pending_approval', 'awaiting_approval', 'payment_pending', 'verifying', 'under_review')
+                   OR (LOWER(COALESCE(status, '')) NOT IN ('approved', 'active', 'rejected', 'cancelled', 'expired', 'completed')
+                       AND LOWER(COALESCE(payment_status, '')) IN ('pending', 'submitted', 'uploaded', 'under_review', 'verifying'))
+            `);
+        const pendingVerifications = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(payment_status, 'pending')) NOT IN ('paid', 'verified', 'rejected', 'failed')${ordSvcFilter}`, svcParams);
+        const pendingPickups = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(delivery_type, ''))='pickup' AND LOWER(COALESCE(order_status, '')) NOT IN ('collected', 'delivered', 'cancelled')${ordSvcFilter}`, svcParams);
+        const recentOrdersRes = await pool.query(`SELECT * FROM orders WHERE 1=1${ordSvcFilter} ORDER BY created_at DESC LIMIT 10`, svcParams);
 
         res.json({
             success: true,
@@ -449,7 +460,7 @@ router.post("/maintenance/reset-production-data", async (req, res) => {
                     const catCheck = await pool.query("SELECT COUNT(*) FROM categories");
                     if (Number(catCheck.rows[0].count) === 0) {
                         const defaultCats = [
-                            ["Milk", "Fresh Cow Milk", "🥛", "Farm fresh A2 raw & chilled cow milk bottled within hours of morning milking.", "/assets/images/products/fresh_cow_milk.jpg"],
+                            ["Milk", "Fresh Cow Milk", "🥛", "Pure raw & chilled cow milk bottled within hours of morning milking.", "/assets/images/products/fresh_cow_milk.jpg"],
                             ["Ghee", "Ghee & Butter", "🧈", "Traditional hand-churned Bilona cow ghee and fresh cultured farm butter.", "/assets/images/products/pure_cow_ghee.jpg"],
                             ["Paneer", "Paneer & Tofu", "🧀", "Soft, melt-in-mouth cottage cheese and non-GMO organic artisanal tofu.", "/assets/images/products/fresh_paneer.jpg"],
                             ["Curd", "Natural Set Curd", "🫙", "Naturally cultured probiotic thick set curd made with pure wholesome cow milk.", "/assets/images/products/product_lineup.jpg"],
@@ -484,20 +495,20 @@ router.post("/maintenance/reset-production-data", async (req, res) => {
                 const sampleProductsList = [
                     {
                         id: 1,
-                        name: "Farm Fresh A2 Desi Cow Milk",
-                        description: "100% pure raw chilled A2 cow milk directly from pasture-fed cows in Kanchipuram. Delivered cold to your doorstep by 7:00 AM.",
+                        name: "Fresh Cow Milk",
+                        description: "100% pure raw chilled cow milk directly from pasture-fed cows in Kanchipuram. Delivered cold to your doorstep by 7:00 AM.",
                         category: "Milk",
                         price: 44,
                         compare_price: 50,
                         weight: "500 ml",
                         stock: 120,
                         image: "/assets/images/products/fresh_cow_milk.jpg",
-                        badge: "Farm Fresh",
+                        badge: "Pure Fresh",
                         status: "active"
                     },
                     {
                         id: 2,
-                        name: "Farm Fresh A2 Desi Cow Milk (1L Family)",
+                        name: "Fresh Cow Milk (1L Family)",
                         description: "1 Litre family glass bottle of pure unadulterated chilled cow milk, delivered fresh every morning before 7:00 AM.",
                         category: "Milk",
                         price: 82,
@@ -757,6 +768,150 @@ router.post("/maintenance/reset-production-data", async (req, res) => {
             success: false,
             message: "Failed to reset production data: " + err.message
         });
+    }
+});
+
+/* ============================================================
+   PAYMENT VERIFICATION, RECONCILIATION, REFUNDS & AUDIT LOGS
+============================================================ */
+router.get("/payments/audit-logs", async (req, res) => {
+    try {
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const result = svc
+            ? await pool.query("SELECT * FROM payment_audit_logs WHERE service_type = $1 ORDER BY created_at DESC LIMIT 200", [svc])
+            : await pool.query("SELECT * FROM payment_audit_logs ORDER BY created_at DESC LIMIT 200");
+        res.json({ success: true, logs: result.rows || [] });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.get("/payments/reconciliation", async (req, res) => {
+    try {
+        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+        const svcFilter = svc ? " AND COALESCE(service_type, 'daily_essentials') = $1" : "";
+        const params = svc ? [svc] : [];
+        const summary = await pool.query(
+            `SELECT
+                COUNT(*)::int AS total_orders,
+                COALESCE(SUM(total), 0)::numeric(10,2) AS gross_amount,
+                COALESCE(SUM(total) FILTER (WHERE LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')), 0)::numeric(10,2) AS verified_amount,
+                COALESCE(SUM(total) FILTER (WHERE LOWER(COALESCE(payment_status, '')) IN ('pending', 'verification pending', 'awaiting payment', 'submitted')), 0)::numeric(10,2) AS pending_amount,
+                COALESCE(SUM(refund_amount), 0)::numeric(10,2) AS refunded_amount
+             FROM orders WHERE 1=1${svcFilter}`,
+            params
+        );
+        res.json({ success: true, reconciliation: summary.rows[0] || {} });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/payments/:orderId/verify", async (req, res) => {
+    try {
+        const orderId = req.params.orderId;
+        const { action = "verify", reason = "", idempotency_key = null, gateway_ref = null } = req.body;
+        const actor = req.user?.name || req.user?.email || "Admin";
+
+        if (idempotency_key) {
+            const dup = await pool.query("SELECT * FROM payment_audit_logs WHERE idempotency_key = $1 LIMIT 1", [idempotency_key]);
+            if (dup.rows.length > 0) {
+                return res.json({ success: true, idempotent: true, log: dup.rows[0], message: "Already processed." });
+            }
+        }
+
+        const ordRes = await pool.query("SELECT * FROM orders WHERE id::text = $1::text OR order_number = $1 LIMIT 1", [String(orderId)]);
+        if (ordRes.rows.length === 0) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+        const ord = ordRes.rows[0];
+        const prevStatus = ord.payment_status;
+        const isApprove = action === "verify" || action === "approve";
+        const newStatus = isApprove ? "Verified" : "Rejected";
+        const newOrderStatus = isApprove ? (ord.order_status === "pending" ? "confirmed" : ord.order_status) : "cancelled";
+
+        const up = await pool.query(
+            `UPDATE orders SET
+                payment_status = $1,
+                order_status = $2,
+                payment_gateway_ref = COALESCE($3, payment_gateway_ref),
+                payment_verified_at = CURRENT_TIMESTAMP,
+                payment_verified_by = $4,
+                rejection_reason = CASE WHEN $5::boolean THEN rejection_reason ELSE $6 END,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = $7 RETURNING *`,
+            [newStatus, newOrderStatus, gateway_ref, actor, isApprove, reason, ord.id]
+        );
+        const updated = up.rows[0];
+
+        await pool.query(
+            `INSERT INTO payment_audit_logs (order_id, order_number, service_type, action, gateway, transaction_id, amount, previous_status, new_status, actor, reason, idempotency_key)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+            [ord.id, ord.order_number, ord.service_type || "daily_essentials", isApprove ? "PAYMENT_VERIFIED" : "PAYMENT_REJECTED", ord.payment_method, ord.transaction_id || gateway_ref, ord.total, prevStatus, newStatus, actor, reason, idempotency_key]
+        ).catch(() => {});
+
+        const emailService = require("../services/emailService");
+        const { sendNotification } = require("../services/notificationService");
+        if (updated.customer_email) {
+            emailService.sendOrderLifecycleEmail({
+                eventType: isApprove ? "payment_verified" : "payment_failed",
+                order: updated,
+                serviceType: updated.service_type || "daily_essentials",
+                extra: { reason }
+            }).catch(() => {});
+        }
+        sendNotification({
+            userId: updated.user_id,
+            title: isApprove ? "Payment Verified ✅" : "Payment Verification Failed",
+            message: isApprove
+                ? `Payment for order ${updated.order_number || updated.id} is verified.`
+                : `Payment for order ${updated.order_number || updated.id} was rejected: ${reason || "Invalid reference"}`,
+            type: "payment",
+            targetId: String(updated.id),
+            serviceType: updated.service_type || "daily_essentials"
+        }).catch(() => {});
+
+        res.json({ success: true, order: updated });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/payments/:orderId/refund", async (req, res) => {
+    try {
+        const orderId = req.params.orderId;
+        const { amount, status = "initiated", reason = "Customer refund" } = req.body;
+        const actor = req.user?.name || req.user?.email || "Admin";
+        const ordRes = await pool.query("SELECT * FROM orders WHERE id::text = $1::text OR order_number = $1 LIMIT 1", [String(orderId)]);
+        if (ordRes.rows.length === 0) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+        const ord = ordRes.rows[0];
+        const refAmt = Number(amount ?? ord.total ?? 0);
+        const up = await pool.query(
+            `UPDATE orders SET refund_status = $1, refund_amount = $2, refund_reason = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4 RETURNING *`,
+            [status, refAmt, reason, ord.id]
+        );
+        const updated = up.rows[0];
+
+        await pool.query(
+            `INSERT INTO payment_audit_logs (order_id, order_number, service_type, action, gateway, transaction_id, amount, previous_status, new_status, actor, reason)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [ord.id, ord.order_number, ord.service_type || "daily_essentials", status === "completed" ? "REFUND_COMPLETED" : "REFUND_INITIATED", ord.payment_method, ord.transaction_id, refAmt, ord.refund_status || "none", status, actor, reason]
+        ).catch(() => {});
+
+        const emailService = require("../services/emailService");
+        if (updated.customer_email) {
+            emailService.sendOrderLifecycleEmail({
+                eventType: status === "completed" ? "refund_completed" : "refund_initiated",
+                order: updated,
+                serviceType: updated.service_type || "daily_essentials",
+                extra: { refund_amount: refAmt, reason }
+            }).catch(() => {});
+        }
+        res.json({ success: true, order: updated });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
     }
 });
 

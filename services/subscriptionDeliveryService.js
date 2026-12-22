@@ -194,7 +194,7 @@ async function generateDailySubscriptionDeliveries(dateStr) {
             locality: sub.area || sub.locality || "",
             latitude: sub.latitude ? parseFloat(sub.latitude) : 13.0827,
             longitude: sub.longitude ? parseFloat(sub.longitude) : 80.2707,
-            product_name: sub.product_name || sub.plan_name || "Farm Fresh Milk",
+            product_name: sub.product_name || sub.plan_name || "Fresh Milk",
             quantity: sub.quantity || 1,
             unit: sub.unit || "Litre",
             delivery_slot: sub.delivery_slot || "06:00 AM - 07:30 AM",
