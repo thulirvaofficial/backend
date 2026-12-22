@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
 
-const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_GEOCODING_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "").trim();
+const getGeocodingApiKey = () => (process.env.GOOGLE_GEOCODING_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "").trim();
 
 // Known geographical coordinates across Chennai and Tamil Nadu
 const KNOWN_AREAS = [
@@ -42,10 +42,11 @@ async function geocodeAddress({ address = "", city = "", pincode = "" }) {
     }
 
     // 2. Try Google Maps Geocoding API if key is present
-    if (GOOGLE_MAPS_API_KEY && GOOGLE_MAPS_API_KEY !== "PLACEHOLDER_KEY") {
+    const geoKey = getGeocodingApiKey();
+    if (geoKey && geoKey !== "PLACEHOLDER_KEY") {
         try {
             const query = [address, city, pincode, "India"].filter(Boolean).join(", ");
-            const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&components=country:in&key=${GOOGLE_MAPS_API_KEY}`;
+            const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(query)}&components=country:in&key=${geoKey}`;
             const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
             const data = await res.json();
             if (data && data.results && data.results.length > 0) {
