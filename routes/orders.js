@@ -1317,7 +1317,11 @@ router.get("/user/:identifier", async (req, res) => {
             return false;
         });
 
-        const allUserOrders = [...orders, ...memOrders];
+        let allUserOrders = [...orders, ...memOrders];
+        const serviceTypeFilter = req.query.service_type ? String(req.query.service_type).toLowerCase().trim() : null;
+        if (serviceTypeFilter && serviceTypeFilter !== "all") {
+            allUserOrders = allUserOrders.filter(o => String(o.service_type || "daily_essentials").toLowerCase().trim() === serviceTypeFilter);
+        }
         allUserOrders.sort((a, b) => {
             const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
             const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;

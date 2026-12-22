@@ -1670,7 +1670,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "fresh_chicken",
                 emoji: "🍗",
                 description: "Antibiotic-free fresh chicken cut and cleaned to order for curries, biryani, and grills.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 1
             },
@@ -1680,7 +1680,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "country_chicken",
                 emoji: "🐓",
                 description: "Traditional free-range country chicken (Nattu Kozhi), rich in authentic flavour.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 2
             },
@@ -1690,7 +1690,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "mutton",
                 emoji: "🥩",
                 description: "Tender, pasture-raised goat mutton with custom curry, biryani, and boneless cuts.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 3
             },
@@ -1700,7 +1700,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "fish",
                 emoji: "🐟",
                 description: "Daily coastal catch fresh fish, descaled, gutted, and cut into steaks or fillets.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 4
             },
@@ -1710,7 +1710,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "prawns",
                 emoji: "🦐",
                 description: "Sweet, juicy sea & tiger prawns cleaned and deveined fresh before dispatch.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 5
             },
@@ -1720,9 +1720,19 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "seafood",
                 emoji: "🦀",
                 description: "Fresh crabs, squid, and coastal seafood delicacies prepared to order.",
-                image: "/images/meat_seafood_logo.png",
+                image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 6
+            },
+            {
+                name: "KC Eggs",
+                display_name: "Fresh Eggs",
+                slug: "kc_eggs",
+                emoji: "🥚",
+                description: "Fresh country eggs (Nattu Kozhi Mutta) and white eggs packed hygienically for KC orders.",
+                image: "/assets/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 7
             }
         ];
 
@@ -1869,6 +1879,26 @@ async function seedDualServiceDefaults(customPool = pool) {
                     badge: "Fresh Catch",
                     cuts: ["Cleaned & Halved", "Whole Cleaned"],
                     cleanings: ["Shell Scrubbed & Gutted"]
+                },
+                {
+                    slug: "kc_eggs",
+                    name: "Country Eggs (Nattu Kozhi Mutta)",
+                    short_description: "Brown-shelled protein-rich country eggs packed fresh.",
+                    description: "Naturally nutritious country eggs hygienically checked and packed for safe doorstep delivery.",
+                    price: 90, compare_price: 105, sku: "KC-EGG-CTY-6", stock: 120, weight: "Pack of 6 Eggs",
+                    badge: "Fresh Daily",
+                    cuts: ["Pack of 6 Eggs", "Pack of 12 Eggs", "Tray of 30 Eggs"],
+                    cleanings: ["Standard Hygienic Pack"]
+                },
+                {
+                    slug: "kc_eggs",
+                    name: "Fresh White Eggs",
+                    short_description: "Clean, Grade-A white eggs ideal for daily meals.",
+                    description: "Fresh white eggs packed securely in cushioned cartons to prevent breakage during delivery.",
+                    price: 48, compare_price: 56, sku: "KC-EGG-WHT-6", stock: 200, weight: "Pack of 6 Eggs",
+                    badge: "Daily Essential",
+                    cuts: ["Pack of 6 Eggs", "Pack of 12 Eggs", "Tray of 30 Eggs"],
+                    cleanings: ["Standard Hygienic Pack"]
                 }
             ];
 
@@ -1879,7 +1909,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                     `INSERT INTO products (
                         name, short_description, description, category_id, price, compare_price, sku, stock, weight,
                         image, badge, status, service_type, cut_options, cleaning_options, preorder_only
-                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'/images/meat_seafood_logo.png',$10,'active','meat_seafood',$11::jsonb,$12::jsonb,true)
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'/assets/images/meat_seafood_logo.png',$10,'active','meat_seafood',$11::jsonb,$12::jsonb,true)
                     RETURNING id`,
                     [
                         mp.name, mp.short_description, mp.description, catId, mp.price, mp.compare_price,

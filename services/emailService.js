@@ -190,11 +190,13 @@ class EmailService {
         const logoUrl = isMeat
             ? "https://thulirva.com/assets/images/meat_seafood_logo.png"
             : "https://thulirva.com/thulirva-logo-transparent.png";
-        const headerBg = isMeat ? "#1B3A2D" : "#123F2B";
-        const brandTitle = isMeat ? "THULIRVA Meat &amp; Seafood" : "THULIRVA Daily Essentials";
+        const headerBg = isMeat ? "#123F46" : "#174B36";
+        const borderAccent = isMeat ? "#D6A85F" : "#EADBBE";
+        const pageBg = isMeat ? "#F4F7F7" : "#F8F7EE";
+        const brandTitle = isMeat ? "KC Meat &amp; Seafood" : "THULIRVA Daily Essentials";
         const brandSubtitle = isMeat
-            ? "Fresh Cuts • Hygienically Cleaned • Delivered on Schedule"
-            : "Rooted in Nature • Pure Goodness";
+            ? "Fresh Cuts &bull; Hygienically Cleaned &bull; Scheduled Pre-Order"
+            : "Rooted in Nature &bull; Pure Goodness";
         const replyTo = this.config.replyTo;
 
         return `<!DOCTYPE html>
@@ -203,24 +205,27 @@ class EmailService {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${title || brandTitle}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Manrope:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
-<body style="margin: 0; padding: 0; background-color: #FAF8EF; font-family: 'Manrope', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1E293B;">
+<body style="margin: 0; padding: 0; background-color: ${pageBg}; font-family: 'Manrope', 'Noto Sans Tamil', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1F2A2C;">
     <!-- Preheader text for inbox preview -->
     <div style="display: none; max-height: 0px; overflow: hidden;">
         ${preheader || title}
     </div>
 
-    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #FAF8EF; padding: 32px 14px;">
+    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: ${pageBg}; padding: 32px 14px;">
         <tr>
             <td align="center">
-                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 540px; background-color: #ffffff; border-radius: 18px; border: 1px solid #EADBBE; box-shadow: 0 4px 24px rgba(20, 90, 36, 0.08); overflow: hidden;">
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 540px; background-color: #ffffff; border-radius: 18px; border: 1px solid ${borderAccent}; box-shadow: 0 4px 24px rgba(18, 63, 70, 0.08); overflow: hidden;">
                     
-                    <!-- Forest-Green Brand Header -->
+                    <!-- Service-Specific Brand Header -->
                     <tr>
-                        <td align="center" style="background-color: ${headerBg}; padding: 26px 20px;">
-                            <img src="${logoUrl}" alt="${brandTitle}" style="max-height: 54px; width: auto; display: block; border: 0; border-radius: 50%;" />
-                            <div style="color: #FAF8EF; font-size: 11px; font-weight: 600; letter-spacing: 2.0px; text-transform: uppercase; margin-top: 8px;">
+                        <td align="center" style="background-color: ${headerBg}; padding: 26px 20px; border-bottom: 3px solid ${borderAccent};">
+                            <img src="${logoUrl}" alt="${brandTitle}" style="max-height: 56px; width: auto; display: block; border: 2px solid ${borderAccent}; border-radius: 50%;" />
+                            <div style="color: #FFFFFF; font-size: 16px; font-weight: 700; margin-top: 10px; letter-spacing: 0.3px;">
+                                ${brandTitle}
+                            </div>
+                            <div style="color: #F5F5EF; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; opacity: 0.9;">
                                 ${brandSubtitle}
                             </div>
                         </td>
@@ -583,6 +588,7 @@ class EmailService {
 
         const svc = order?.service_type || serviceType || "daily_essentials";
         const isMeat = svc === "meat_seafood";
+        const brandLabel = isMeat ? "KC Meat & Seafood" : "THULIRVA";
         const orderRef = order?.order_number || `#${order?.id || ""}`;
         const custName = order?.customer_name || "Valued Customer";
         const total = Number(order?.total || 0).toFixed(2);
@@ -592,78 +598,78 @@ class EmailService {
 
         const eventConfigs = {
             order_placed: {
-                badge: "Order Placed",
-                heading: `Order ${orderRef} Received`,
-                intro: `Thank you for ordering with ${isMeat ? "THULIRVA Meat & Seafood" : "THULIRVA Daily Essentials"}. We have received your order.`,
-                subject: `[${orderRef}] Order Placed — THULIRVA`
+                badge: isMeat ? "Pre-Order Placed" : "Order Placed",
+                heading: `${isMeat ? "Pre-Order" : "Order"} ${orderRef} Received`,
+                intro: `Thank you for ordering with ${isMeat ? "KC Meat & Seafood" : "THULIRVA Daily Essentials"}. We have received your order.`,
+                subject: `[${orderRef}] ${isMeat ? "Pre-Order" : "Order"} Placed — ${brandLabel}`
             },
             payment_pending: {
                 badge: "Payment Verification Pending",
                 heading: `Payment Under Review for ${orderRef}`,
                 intro: `We have received your payment details (Ref: ${order?.transaction_id || "Pending"}). Our team is verifying it shortly.`,
-                subject: `[${orderRef}] Payment Verification Pending — THULIRVA`
+                subject: `[${orderRef}] Payment Verification Pending — ${brandLabel}`
             },
             payment_verified: {
                 badge: "Payment Verified",
                 heading: `Payment Confirmed for ${orderRef}`,
                 intro: `Your payment of ₹${total} has been verified and confirmed.`,
-                subject: `[${orderRef}] Payment Confirmed — THULIRVA`
+                subject: `[${orderRef}] Payment Confirmed — ${brandLabel}`
             },
             payment_failed: {
                 badge: "Payment Issue",
                 heading: `Payment Verification Failed for ${orderRef}`,
                 intro: `We could not verify your payment${extra.reason ? `: ${extra.reason}` : "."} Please contact support or retry payment.`,
-                subject: `[${orderRef}] Action Required: Payment Verification — THULIRVA`
+                subject: `[${orderRef}] Action Required: Payment Verification — ${brandLabel}`
             },
             preorder_confirmed: {
                 badge: "Pre-Order Confirmed",
                 heading: `Pre-Order ${orderRef} Confirmed`,
-                intro: `Your Meat & Seafood pre-order is confirmed and scheduled for fresh preparation.`,
-                subject: `[${orderRef}] Meat & Seafood Pre-Order Confirmed`
+                intro: `Your KC Meat & Seafood pre-order is confirmed and scheduled for fresh preparation.`,
+                subject: `[${orderRef}] KC Meat & Seafood Pre-Order Confirmed`
             },
             order_preparing: {
                 badge: isMeat ? "Cleaning & Cutting" : "Preparing Order",
                 heading: `${isMeat ? "Fresh Cleaning & Cutting Started" : "Order Being Prepared"} (${orderRef})`,
                 intro: isMeat
-                    ? "Our butchery team is freshly cutting and cleaning your items to your exact preferences."
+                    ? "Our KC Meat & Seafood team is freshly cutting and cleaning your items to your exact preferences."
                     : "Your Daily Essentials order is being packed fresh at our hub.",
-                subject: `[${orderRef}] ${isMeat ? "Cleaning & Cutting in Progress" : "Preparing Your Order"}`
+                subject: `[${orderRef}] ${isMeat ? "Cleaning & Cutting in Progress" : "Preparing Your Order"} — ${brandLabel}`
             },
             packed_ready: {
                 badge: "Packed & Ready",
                 heading: `Order ${orderRef} is Packed & Ready`,
-                intro: "Your order has passed quality check, is sealed hygienically, and is ready for dispatch.",
-                subject: `[${orderRef}] Packed & Ready for Dispatch`
+                intro: `Your ${brandLabel} order has passed quality check, is sealed hygienically, and is ready for dispatch.`,
+                subject: `[${orderRef}] Packed & Ready for Dispatch — ${brandLabel}`
             },
             out_for_delivery: {
                 badge: "Out for Delivery",
                 heading: `Order ${orderRef} is On the Way!`,
                 intro: `${order?.partner_name ? `Our delivery partner ${order.partner_name} is` : "Our delivery partner is"} on the way to your doorstep.`,
-                subject: `[${orderRef}] Out for Delivery — THULIRVA`
+                subject: `[${orderRef}] Out for Delivery — ${brandLabel}`
             },
             delivered: {
                 badge: "Delivered",
                 heading: `Order ${orderRef} Delivered`,
-                intro: "Your order has been delivered! Thank you for choosing THULIRVA.",
-                subject: `[${orderRef}] Delivered Successfully — THULIRVA`
+                intro: `Your order has been delivered! Thank you for choosing ${brandLabel}.`,
+                subject: `[${orderRef}] Delivered Successfully — ${brandLabel}`
             },
             order_cancelled: {
                 badge: "Order Cancelled",
                 heading: `Order ${orderRef} Cancelled`,
                 intro: `Your order has been cancelled${extra.reason ? `: ${extra.reason}` : "."}`,
-                subject: `[${orderRef}] Order Cancelled — THULIRVA`
+                subject: `[${orderRef}] Order Cancelled — ${brandLabel}`
             },
             refund_initiated: {
                 badge: "Refund Initiated",
                 heading: `Refund Initiated for ${orderRef}`,
                 intro: `A refund of ₹${Number(extra.refund_amount || order?.refund_amount || total).toFixed(2)} has been initiated${extra.reason ? ` (${extra.reason})` : ""}.`,
-                subject: `[${orderRef}] Refund Initiated — THULIRVA`
+                subject: `[${orderRef}] Refund Initiated — ${brandLabel}`
             },
             refund_completed: {
                 badge: "Refund Completed",
                 heading: `Refund Completed for ${orderRef}`,
                 intro: `Your refund of ₹${Number(extra.refund_amount || order?.refund_amount || total).toFixed(2)} has been processed.`,
-                subject: `[${orderRef}] Refund Completed — THULIRVA`
+                subject: `[${orderRef}] Refund Completed — ${brandLabel}`
             },
             subscription_activated: {
                 badge: "Subscription Active",
@@ -674,8 +680,8 @@ class EmailService {
             delivery_partner_assigned: {
                 badge: "Partner Assigned",
                 heading: `Delivery Partner Assigned for ${orderRef}`,
-                intro: `${order?.partner_name || "A delivery partner"} has been assigned to deliver your order.`,
-                subject: `[${orderRef}] Delivery Partner Assigned — THULIRVA`
+                intro: `${order?.partner_name || "A delivery partner"} has been assigned to deliver your ${brandLabel} order.`,
+                subject: `[${orderRef}] Delivery Partner Assigned — ${brandLabel}`
             },
             delivery_failed_rescheduled: {
                 badge: "Delivery Rescheduled",

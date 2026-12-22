@@ -526,7 +526,8 @@ const backendAssetsUploadsPath = path.resolve(__dirname, "assets", "images", "up
     }
 });
 
-// 1. Customer Website Frontend
+// 1. Customer Website Frontend (Thulirva + Isolated KC Meat & Seafood)
+app.use("/kc", express.static(path.resolve(websitePath, "kc")));
 app.use(express.static(websitePath));
 
 // 2. Admin Panel Frontend
@@ -542,6 +543,7 @@ const staticUploadOptions = {
     }
 };
 
+app.use("/images", express.static(path.resolve(__dirname, "public", "images")));
 app.use("/assets", express.static(path.resolve(websitePath, "assets")));
 app.use("/assets/images/uploads", express.static(backendAssetsUploadsPath, staticUploadOptions));
 app.use("/assets/images/uploads", express.static(websiteUploadsPath, staticUploadOptions));

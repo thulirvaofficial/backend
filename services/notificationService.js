@@ -469,49 +469,59 @@ async function sendNotification({
  * Notify customer about order status change
  */
 async function notifyOrderStatusChange(order, newStatus) {
-    let title = "Order Update";
-    let message = `Your order #${order.id} status is now ${newStatus}.`;
+    const isKc = String(order.service_type || "").toLowerCase() === "meat_seafood";
+    const brandName = isKc ? "KC Meat & Seafood" : "Thulirva";
+    let title = isKc ? "KC Order Update" : "Order Update";
+    let message = `Your ${brandName} order #${order.id} status is now ${newStatus}.`;
 
     switch (newStatus.toLowerCase()) {
         case "received":
-            title = "Order Placed Successfully 🛍️";
-            message = `We have received your order #${order.id}. Thank you for ordering pure farm goodness!`;
+            title = isKc ? "KC Pre-Order Placed 🥩" : "Order Placed Successfully 🛍️";
+            message = isKc
+                ? `We have received your KC Meat & Seafood pre-order #${order.id}. Fresh cuts will be prepared for your scheduled slot!`
+                : `We have received your order #${order.id}. Thank you for ordering pure goodness!`;
             break;
         case "confirmed":
         case "processing":
-            title = "Order Confirmed ✓";
-            message = "Your Thulirva order has been confirmed! Your fresh items are being prepared.";
+            title = isKc ? "KC Pre-Order Confirmed ✓" : "Order Confirmed ✓";
+            message = isKc
+                ? "Your KC Meat & Seafood pre-order is confirmed! Our team is scheduling fresh cutting and cleaning."
+                : "Your Thulirva order has been confirmed! Your fresh items are being prepared.";
             break;
         case "preparing":
         case "packed":
-            title = "Order Packed 📦";
-            message = "Your order has been safely packed with natural freshness guarantees.";
+            title = isKc ? "Fresh Cuts Packed 🧊" : "Order Packed 📦";
+            message = isKc
+                ? "Your KC Meat & Seafood order has been hygienically cleaned, cut, and chill-packed."
+                : "Your order has been safely packed with natural freshness guarantees.";
             break;
         case "ready_for_pickup":
             title = "Ready for Pickup! 🏪";
-            const store = order.pickup_location_name || "THULIRVA Farm Store";
-            message = `Your order is ready for pickup at ${store}. Please collect at your convenience.`;
+            const store = order.pickup_location_name || (isKc ? "KC Meat & Seafood Counter" : "THULIRVA Store");
+            message = `Your ${brandName} order is ready for pickup at ${store}. Please collect at your convenience.`;
             break;
         case "out_for_delivery":
         case "dispatched":
-            title = "Out for Delivery 🚚";
-            message = "Your early morning farm delivery is on the way! Freshness arriving shortly.";
+            title = isKc ? "KC Order Out for Delivery 🚚" : "Out for Delivery 🚚";
+            message = isKc
+                ? "Your chilled KC Meat & Seafood delivery is on the way!"
+                : "Your early morning delivery is on the way! Freshness arriving shortly.";
             break;
         case "delivered":
-            title = "Order Delivered ✨";
-            message = "Your order has been successfully delivered. Thank you for choosing Thulirva!";
+            title = isKc ? "KC Order Delivered ✨" : "Order Delivered ✨";
+            message = `Your order has been successfully delivered. Thank you for choosing ${brandName}!`;
             break;
         case "collected":
             title = "Order Collected ✓";
-            message = "Your pickup order has been collected. Thank you for choosing Thulirva!";
+            message = `Your pickup order has been collected. Thank you for choosing ${brandName}!`;
             break;
         case "cancelled":
             title = "Order Cancelled ❌";
-            message = `Your order #${order.id} has been cancelled. If any payment was deducted, refund is being processed.`;
+            message = `Your ${brandName} order #${order.id} has been cancelled. If any payment was deducted, refund is being processed.`;
             break;
         case "payment_rejected":
             title = "Payment Verification Issue ⚠️";
-            message = `Payment proof for order #${order.id} could not be verified: ${order.rejection_reason || 'UTR mismatch'}. Please upload valid receipt.`;
+            message = `Payment proof for ${brandName} order #${order.id} could not be verified: ${order.rejection_reason || 'UTR mismatch'}. Please upload valid receipt.`;
             break;
     }
 

@@ -2,12 +2,25 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
+const { KC_STARTER_CATEGORIES, KC_STARTER_PRODUCTS } = require("../config/kcStarterCatalog");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { uploadCategoryImage, CATEGORY_UPLOADS_DIR } = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
 
 const CATEGORIES_FILE = path.resolve(__dirname, "..", "data", "categories.json");
+const PRODUCTS_FILE = path.resolve(__dirname, "..", "data", "products.json");
+
+function loadLocalProducts() {
+    try {
+        if (fs.existsSync(PRODUCTS_FILE)) {
+            const raw = fs.readFileSync(PRODUCTS_FILE, "utf-8");
+            const data = JSON.parse(raw);
+            if (Array.isArray(data)) return data;
+        }
+    } catch (_) {}
+    return [];
+}
 
 function ensureDirectoryExists() {
     const dir = path.dirname(CATEGORIES_FILE);
@@ -197,8 +210,15 @@ router.get(["/", "/all", "/list"], async (req, res) => {
         } catch (_) {}
 
         if (!categories.length) {
-            const localProds = loadLocalProducts();
-            categories = loadLocalCategories().map(c => {
+            const localProds = [...loadLocalProducts()];
+            const localCats = [...loadLocalCategories()];
+            if (!localCats.some(c => String(c.service_type || "").toLowerCase() === "meat_seafood")) {
+                localCats.push(...KC_STARTER_CATEGORIES);
+                if (!localProds.some(p => String(p.service_type || "").toLowerCase() === "meat_seafood")) {
+                    localProds.push(...KC_STARTER_PRODUCTS);
+                }
+            }
+            categories = localCats.map(c => {
                 const norm = normalizeCategory(c);
                 const count = localProds.filter(p =>
                     (p.status === "active" || !p.status) && p.is_active !== false && (

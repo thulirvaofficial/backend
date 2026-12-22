@@ -2,6 +2,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
+const { KC_STARTER_PRODUCTS } = require("../config/kcStarterCatalog");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { uploadProductImage } = require("../middleware/uploadMiddleware");
 
@@ -213,7 +214,13 @@ router.get("/", async (req, res) => {
             const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted'" : "WHERE p.status='active'";
             const result = await pool.query(`
                 SELECT p.*,
-                       COALESCE(p.service_type, c.service_type, 'daily_essentials') AS service_type,
+                       CASE
+                           WHEN LOWER(COALESCE(p.service_type, '')) = 'meat_seafood'
+                             OR LOWER(COALESCE(c.service_type, '')) = 'meat_seafood'
+                             OR LOWER(COALESCE(p.category, c.name, '')) IN ('chicken','country chicken','mutton','fish','prawns','crab','squid','seafood','meat & seafood')
+                           THEN 'meat_seafood'
+                           ELSE COALESCE(NULLIF(p.service_type, ''), NULLIF(c.service_type, ''), 'daily_essentials')
+                       END AS service_type,
                        COALESCE(NULLIF(p.category, ''), c.name) AS category,
                        c.name AS category_name,
                        c.display_name AS category_display_name,
@@ -229,7 +236,19 @@ router.get("/", async (req, res) => {
         } catch (_) { }
 
         if (!dbSucceeded) {
-            const allLocal = loadLocalProducts();
+            const rawLocal = [...loadLocalProducts()];
+            const hasLocalMeat = rawLocal.some(p => {
+                const catLow = String(p.category || p.category_name || "").toLowerCase();
+                return String(p.service_type || "").toLowerCase() === "meat_seafood" ||
+                    ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood", "meat & seafood"].includes(catLow);
+            });
+            if (!hasLocalMeat) rawLocal.push(...KC_STARTER_PRODUCTS);
+            const allLocal = rawLocal.map(p => {
+                const catLow = String(p.category || p.category_name || "").toLowerCase();
+                const isMeat = String(p.service_type || "").toLowerCase() === "meat_seafood" ||
+                    ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood", "meat & seafood"].includes(catLow);
+                return { ...p, service_type: isMeat ? "meat_seafood" : (p.service_type || "daily_essentials") };
+            });
             list = includeInactive
                 ? allLocal.filter(p => p.status !== "deleted")
                 : allLocal.filter(p => p.status === "active" && p.is_active !== false);
@@ -295,7 +314,16 @@ router.get("/:id", async (req, res) => {
         let product = null;
         try {
             const result = await pool.query(`
-                SELECT p.*, c.name AS category_name
+                SELECT p.*,
+                       CASE
+                           WHEN LOWER(COALESCE(p.service_type, '')) = 'meat_seafood'
+                             OR LOWER(COALESCE(c.service_type, '')) = 'meat_seafood'
+                             OR LOWER(COALESCE(p.category, c.name, '')) IN ('chicken','country chicken','mutton','fish','prawns','crab','squid','seafood','meat & seafood')
+                           THEN 'meat_seafood'
+                           ELSE COALESCE(NULLIF(p.service_type, ''), NULLIF(c.service_type, ''), 'daily_essentials')
+                       END AS service_type,
+                       COALESCE(NULLIF(p.category, ''), c.name) AS category,
+                       c.name AS category_name
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
                 WHERE p.id = $1
@@ -306,8 +334,8 @@ router.get("/:id", async (req, res) => {
         } catch (_) { }
 
         if (!product) {
-            const all = loadLocalProducts();
-            product = all.find(p => p.id === id);
+            const all = [...loadLocalProducts(), ...KC_STARTER_PRODUCTS];
+            product = all.find(p => Number(p.id) === id);
         }
 
         if (!product) {
@@ -573,7 +601,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
             name, description, short_description, category, category_id,
             price, compare_price, sku, stock, weight, image, badge, status,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description
+            seo_title, seo_description, service_type
         } = req.body;
 
         const trimmedName = (name || "").toString().trim();
@@ -587,6 +615,19 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         }
         const resolvedCatId = catCheck.category_id;
         const resolvedCatName = catCheck.category_name || category;
+        let resolvedServiceType = (service_type || "").toLowerCase().trim();
+        if (!resolvedServiceType && resolvedCatId) {
+            try {
+                const cRes = await pool.query("SELECT service_type, name FROM categories WHERE id = $1 LIMIT 1", [resolvedCatId]);
+                if (cRes.rows.length) resolvedServiceType = (cRes.rows[0].service_type || "").toLowerCase().trim();
+            } catch (_) {}
+        }
+        if (!resolvedServiceType) {
+            const catLow = String(resolvedCatName || "").toLowerCase().trim();
+            resolvedServiceType = ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood"].includes(catLow)
+                ? "meat_seafood"
+                : "daily_essentials";
+        }
         const savedImage = saveBase64Image(image);
         let newProd = null;
 
@@ -600,9 +641,9 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                     name, description, short_description, category_id, price, compare_price,
                     sku, stock, weight, image, badge, status,
                     feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-                    seo_title, seo_description
+                    seo_title, seo_description, service_type
                 )
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
                 RETURNING *
             `, [
                 trimmedName,
@@ -623,7 +664,8 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 storage_instructions || "",
                 usage_instructions || "",
                 seo_title || null,
-                seo_description || null
+                seo_description || null,
+                resolvedServiceType
             ]);
             if (result.rows && result.rows[0]) {
                 newProd = {
