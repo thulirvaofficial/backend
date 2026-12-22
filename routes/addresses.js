@@ -102,6 +102,10 @@ router.get("/user/:userId", async (req, res) => {
         return {
             ...addr,
             is_serviceable: sCheck.serviceable,
+            availability_mode: sCheck.availability_mode || "none",
+            services: sCheck.services || null,
+            thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
+            kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available),
             serviceable_area_id: sCheck.area ? sCheck.area.id : addr.serviceable_area_id,
             serviceability_message: sCheck.message
         };
@@ -180,7 +184,19 @@ router.post("/", async (req, res) => {
     MOCK_ADDRESSES.unshift(newAddr);
     saveAddresses(MOCK_ADDRESSES);
 
-    res.json({ success: true, address: newAddr, serviceable: is_serviceable, message: "Address added successfully" });
+    res.json({
+        success: true,
+        address: {
+            ...newAddr,
+            availability_mode: sCheck.availability_mode || "none",
+            services: sCheck.services || null,
+            thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
+            kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available)
+        },
+        serviceable: is_serviceable,
+        services: sCheck.services || null,
+        message: "Address added successfully"
+    });
 });
 
 /* UPDATE ADDRESS */

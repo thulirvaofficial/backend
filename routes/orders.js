@@ -1403,9 +1403,22 @@ router.get("/user/:identifier", async (req, res) => {
         });
 
         let allUserOrders = [...orders, ...memOrders];
-        const serviceTypeFilter = req.query.service_type ? String(req.query.service_type).toLowerCase().trim() : null;
+        const resolveOrderSvc = (o) => {
+            if (!o) return DAILY_SERVICE;
+            if (o.service_type) return normalizeServiceType(o.service_type, DAILY_SERVICE, false);
+            if (o.scheduled_slot_id || o.scheduled_slot_label || o.preparation_status) return MEAT_SERVICE;
+            const items = Array.isArray(o.items) ? o.items : [];
+            if (items.length && items.every(it => classifyProductService(it) === MEAT_SERVICE)) return MEAT_SERVICE;
+            return DAILY_SERVICE;
+        };
+        allUserOrders = allUserOrders.map(o => ({ ...o, service_type: resolveOrderSvc(o) }));
+        const serviceTypeFilter = req.query.service_type
+            ? (String(req.query.service_type).toLowerCase().trim() === "all"
+                ? "all"
+                : normalizeServiceType(req.query.service_type, null, false))
+            : null;
         if (serviceTypeFilter && serviceTypeFilter !== "all") {
-            allUserOrders = allUserOrders.filter(o => String(o.service_type || "daily_essentials").toLowerCase().trim() === serviceTypeFilter);
+            allUserOrders = allUserOrders.filter(o => o.service_type === serviceTypeFilter);
         }
         allUserOrders.sort((a, b) => {
             const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
