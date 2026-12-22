@@ -3,7 +3,7 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const cors = require("cors");
-require("dotenv").config();
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const {
     initializeDatabase,

@@ -714,45 +714,85 @@ router.get("/place-details", async (req, res) => {
     }
 
     const _pdKey = getGeocodingApiKey();
-    if (_pdKey) try {
-        const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry,formatted_address,address_components,name&key=${_pdKey}`;
-        const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
-        const data = await resp.json();
-        if (data && data.result && data.result.geometry && data.result.geometry.location) {
-            const loc = data.result.geometry.location;
-            let area = "";
-            let city = "Chennai";
-            let state = "Tamil Nadu";
-            let pincode = "";
-
-            (data.result.address_components || []).forEach(comp => {
-                if (comp.types.includes("sublocality") || comp.types.includes("sublocality_level_1") || comp.types.includes("neighborhood")) {
-                    if (!area) area = comp.long_name;
-                }
-                if (comp.types.includes("locality")) {
-                    city = comp.long_name;
-                }
-                if (comp.types.includes("administrative_area_level_1")) {
-                    state = comp.long_name;
-                }
-                if (comp.types.includes("postal_code")) {
-                    pincode = comp.long_name;
-                }
+    if (_pdKey) {
+        // Tier 1: Places API (New)
+        try {
+            const newUrl = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`;
+            const newResp = await fetch(newUrl, {
+                headers: {
+                    "X-Goog-Api-Key": _pdKey,
+                    "X-Goog-FieldMask": "location,formattedAddress,displayName,addressComponents"
+                },
+                signal: AbortSignal.timeout(3500)
             });
+            if (newResp.ok) {
+                const nd = await newResp.json();
+                if (nd && nd.location && Number.isFinite(nd.location.latitude) && Number.isFinite(nd.location.longitude)) {
+                    let area = "";
+                    let city = "Chennai";
+                    let state = "Tamil Nadu";
+                    let pincode = "";
+                    (nd.addressComponents || []).forEach(comp => {
+                        const types = comp.types || [];
+                        const text = comp.longText || comp.shortText || "";
+                        if (!area && (types.includes("sublocality") || types.includes("sublocality_level_1") || types.includes("neighborhood"))) area = text;
+                        if (types.includes("locality")) city = text;
+                        if (types.includes("administrative_area_level_1")) state = text;
+                        if (types.includes("postal_code")) pincode = text;
+                    });
+                    const disp = nd.displayName?.text || "";
+                    return res.json({
+                        success: true,
+                        latitude: nd.location.latitude,
+                        longitude: nd.location.longitude,
+                        formatted_address: nd.formattedAddress || disp,
+                        name: disp,
+                        area: area || city || disp,
+                        city,
+                        state,
+                        pincode,
+                        source: "places_new"
+                    });
+                }
+            }
+        } catch (_) {}
 
-            return res.json({
-                success: true,
-                latitude: loc.lat,
-                longitude: loc.lng,
-                formatted_address: data.result.formatted_address,
-                name: data.result.name,
-                area: area || city || data.result.name,
-                city,
-                state,
-                pincode
-            });
-        }
-    } catch (_) {}
+        // Tier 2: Legacy Places Details fallback
+        try {
+            const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry,formatted_address,address_components,name&key=${_pdKey}`;
+            const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
+            const data = await resp.json();
+            if (data && data.result && data.result.geometry && data.result.geometry.location) {
+                const loc = data.result.geometry.location;
+                let area = "";
+                let city = "Chennai";
+                let state = "Tamil Nadu";
+                let pincode = "";
+
+                (data.result.address_components || []).forEach(comp => {
+                    if (comp.types.includes("sublocality") || comp.types.includes("sublocality_level_1") || comp.types.includes("neighborhood")) {
+                        if (!area) area = comp.long_name;
+                    }
+                    if (comp.types.includes("locality")) city = comp.long_name;
+                    if (comp.types.includes("administrative_area_level_1")) state = comp.long_name;
+                    if (comp.types.includes("postal_code")) pincode = comp.long_name;
+                });
+
+                return res.json({
+                    success: true,
+                    latitude: loc.lat,
+                    longitude: loc.lng,
+                    formatted_address: data.result.formatted_address,
+                    name: data.result.name,
+                    area: area || city || data.result.name,
+                    city,
+                    state,
+                    pincode,
+                    source: "places_legacy"
+                });
+            }
+        } catch (_) {}
+    }
 
     return res.status(404).json({
         success: false,
@@ -762,7 +802,7 @@ router.get("/place-details", async (req, res) => {
 
 /**
  * GET /api/serviceability/autocomplete
- * Search places, streets, and areas
+ * Search places, streets, and areas (Places API New first, legacy fallback, then local zones)
  */
 router.get("/autocomplete", async (req, res) => {
     const input = (req.query.input || req.query.q || "").trim();
@@ -771,20 +811,55 @@ router.get("/autocomplete", async (req, res) => {
     }
 
     const _acKey = getGeocodingApiKey();
-    if (_acKey) try {
-        const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&components=country:in&key=${_acKey}`;
-        const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
-        const data = await resp.json();
-        if (data && data.predictions) {
-            const predictions = data.predictions.map(p => ({
-                place_id: p.place_id,
-                description: p.description,
-                main_text: p.structured_formatting?.main_text || p.description,
-                secondary_text: p.structured_formatting?.secondary_text || ""
-            }));
-            return res.json({ success: true, predictions });
-        }
-    } catch (_) {}
+    if (_acKey) {
+        // Tier 1: Places API (New)
+        try {
+            const newResp = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Goog-Api-Key": _acKey
+                },
+                body: JSON.stringify({
+                    input,
+                    includedRegionCodes: ["in"]
+                }),
+                signal: AbortSignal.timeout(3500)
+            });
+            if (newResp.ok) {
+                const nd = await newResp.json();
+                const suggs = Array.isArray(nd?.suggestions) ? nd.suggestions : [];
+                const predictions = suggs
+                    .map(s => s.placePrediction)
+                    .filter(Boolean)
+                    .map(p => ({
+                        place_id: p.placeId,
+                        description: p.text?.text || "",
+                        main_text: p.structuredFormat?.mainText?.text || p.text?.text || "",
+                        secondary_text: p.structuredFormat?.secondaryText?.text || ""
+                    }));
+                if (predictions.length) {
+                    return res.json({ success: true, predictions, source: "places_new" });
+                }
+            }
+        } catch (_) {}
+
+        // Tier 2: Legacy Places Autocomplete fallback
+        try {
+            const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&components=country:in&key=${_acKey}`;
+            const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
+            const data = await resp.json();
+            if (data && data.predictions && data.predictions.length) {
+                const predictions = data.predictions.map(p => ({
+                    place_id: p.place_id,
+                    description: p.description,
+                    main_text: p.structured_formatting?.main_text || p.description,
+                    secondary_text: p.structured_formatting?.secondary_text || ""
+                }));
+                return res.json({ success: true, predictions, source: "places_legacy" });
+            }
+        } catch (_) {}
+    }
 
     // Fallback: search local serviceable areas
     const { areas } = await getAllAreas({ includeInactive: false });

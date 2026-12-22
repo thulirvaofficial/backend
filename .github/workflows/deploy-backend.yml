@@ -28,7 +28,8 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            # Ensure SMTP submission port 587, TLS, and Admin Email are configured in VPS .env
+            # Ensure SMTP submission port 587, TLS, Admin Email, and Maps keys are configured in VPS .env
+            touch .env
             if [ -f .env ]; then
               sed -i 's/^SMTP_PORT=.*/SMTP_PORT=587/g' .env
               sed -i 's/^ADMIN_EMAIL=.*/ADMIN_EMAIL=thulirvaofficial@gmail.com/g' .env
