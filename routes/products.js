@@ -3,6 +3,13 @@ const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
 const { KC_STARTER_PRODUCTS } = require("../config/kcStarterCatalog");
+const {
+    DAILY_SERVICE,
+    MEAT_SERVICE,
+    normalizeServiceType,
+    classifyProductService,
+    SQL_PRODUCT_SERVICE_CASE
+} = require("../utils/serviceIsolation");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { uploadProductImage } = require("../middleware/uploadMiddleware");
 
@@ -214,41 +221,29 @@ router.get("/", async (req, res) => {
             const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted'" : "WHERE p.status='active'";
             const result = await pool.query(`
                 SELECT p.*,
-                       CASE
-                           WHEN LOWER(COALESCE(p.service_type, '')) = 'meat_seafood'
-                             OR LOWER(COALESCE(c.service_type, '')) = 'meat_seafood'
-                             OR LOWER(COALESCE(p.category, c.name, '')) IN ('chicken','country chicken','mutton','fish','prawns','crab','squid','seafood','meat & seafood')
-                           THEN 'meat_seafood'
-                           ELSE COALESCE(NULLIF(p.service_type, ''), NULLIF(c.service_type, ''), 'daily_essentials')
-                       END AS service_type,
+                       ${SQL_PRODUCT_SERVICE_CASE} AS service_type,
                        COALESCE(NULLIF(p.category, ''), c.name) AS category,
                        c.name AS category_name,
                        c.display_name AS category_display_name,
                        c.slug AS category_slug,
-                       c.category_key AS category_key
+                       c.category_key AS category_key,
+                       c.service_type AS category_service_type
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
                 ${whereClause}
                 ORDER BY p.id DESC
             `);
-            list = result.rows || [];
+            list = (result.rows || []).map(p => ({ ...p, service_type: classifyProductService(p) }));
             dbSucceeded = true;
         } catch (_) { }
 
         if (!dbSucceeded) {
             const rawLocal = [...loadLocalProducts()];
-            const hasLocalMeat = rawLocal.some(p => {
-                const catLow = String(p.category || p.category_name || "").toLowerCase();
-                return String(p.service_type || "").toLowerCase() === "meat_seafood" ||
-                    ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood", "meat & seafood"].includes(catLow);
-            });
+            const hasLocalMeat = rawLocal.some(p =>
+                p.status === "active" && p.is_active !== false && classifyProductService(p) === MEAT_SERVICE
+            );
             if (!hasLocalMeat) rawLocal.push(...KC_STARTER_PRODUCTS);
-            const allLocal = rawLocal.map(p => {
-                const catLow = String(p.category || p.category_name || "").toLowerCase();
-                const isMeat = String(p.service_type || "").toLowerCase() === "meat_seafood" ||
-                    ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood", "meat & seafood"].includes(catLow);
-                return { ...p, service_type: isMeat ? "meat_seafood" : (p.service_type || "daily_essentials") };
-            });
+            const allLocal = rawLocal.map(p => ({ ...p, service_type: classifyProductService(p) }));
             list = includeInactive
                 ? allLocal.filter(p => p.status !== "deleted")
                 : allLocal.filter(p => p.status === "active" && p.is_active !== false);
@@ -265,9 +260,24 @@ router.get("/", async (req, res) => {
             }
         }
 
-        if (req.query.service_type && req.query.service_type !== "all") {
-            const targetSvc = String(req.query.service_type).toLowerCase().trim();
-            list = list.filter(p => String(p.service_type || "daily_essentials").toLowerCase().trim() === targetSvc);
+        // Strict backend service isolation: public requests default to daily_essentials (Thulirva)
+        // Only admin endpoints or explicit service_type=all return both services.
+        const rawSvcParam = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const targetSvc = isAdminEndpoint
+            ? normalizeServiceType(rawSvcParam, "all", true)
+            : normalizeServiceType(rawSvcParam, DAILY_SERVICE, true);
+        if (targetSvc !== "all") {
+            list = list.filter(p => classifyProductService(p) === targetSvc);
+        }
+
+        const searchQuery = String(req.query.q || req.query.search || "").toLowerCase().trim();
+        if (searchQuery) {
+            list = list.filter(p =>
+                String(p.name || "").toLowerCase().includes(searchQuery) ||
+                String(p.category || p.category_name || "").toLowerCase().includes(searchQuery) ||
+                String(p.short_description || p.description || "").toLowerCase().includes(searchQuery) ||
+                String(p.sku || "").toLowerCase().includes(searchQuery)
+            );
         }
 
         if (req.query.category_id) {
@@ -294,8 +304,12 @@ router.get("/", async (req, res) => {
         const enriched = attachContentToProducts(productsWithVariants);
         return res.json({ success: true, products: enriched });
     } catch (err) {
-        const fallback = loadLocalProducts().filter(p => p.status === "active");
-        const enriched = attachContentToProducts(fallback);
+        const rawFallback = [...loadLocalProducts(), ...KC_STARTER_PRODUCTS]
+            .filter(p => p.status === "active" && p.is_active !== false)
+            .map(p => ({ ...p, service_type: classifyProductService(p) }));
+        const targetSvc = normalizeServiceType(req.query.service_type || req.query.serviceType, DAILY_SERVICE, true);
+        const scoped = targetSvc === "all" ? rawFallback : rawFallback.filter(p => p.service_type === targetSvc);
+        const enriched = attachContentToProducts(scoped);
         return res.json({ success: true, products: enriched });
     }
 });
@@ -315,31 +329,34 @@ router.get("/:id", async (req, res) => {
         try {
             const result = await pool.query(`
                 SELECT p.*,
-                       CASE
-                           WHEN LOWER(COALESCE(p.service_type, '')) = 'meat_seafood'
-                             OR LOWER(COALESCE(c.service_type, '')) = 'meat_seafood'
-                             OR LOWER(COALESCE(p.category, c.name, '')) IN ('chicken','country chicken','mutton','fish','prawns','crab','squid','seafood','meat & seafood')
-                           THEN 'meat_seafood'
-                           ELSE COALESCE(NULLIF(p.service_type, ''), NULLIF(c.service_type, ''), 'daily_essentials')
-                       END AS service_type,
+                       ${SQL_PRODUCT_SERVICE_CASE} AS service_type,
                        COALESCE(NULLIF(p.category, ''), c.name) AS category,
-                       c.name AS category_name
+                       c.name AS category_name,
+                       c.service_type AS category_service_type
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
                 WHERE p.id = $1
             `, [id]);
             if (result.rows.length > 0) {
-                product = result.rows[0];
+                product = { ...result.rows[0], service_type: classifyProductService(result.rows[0]) };
             }
         } catch (_) { }
 
         if (!product) {
             const all = [...loadLocalProducts(), ...KC_STARTER_PRODUCTS];
-            product = all.find(p => Number(p.id) === id);
+            const found = all.find(p => Number(p.id) === id);
+            if (found) product = { ...found, service_type: classifyProductService(found) };
         }
 
         if (!product) {
             return res.status(404).json({ success: false, message: "Product not found" });
+        }
+
+        if (req.query.service_type && String(req.query.service_type).toLowerCase() !== "all") {
+            const expectedSvc = normalizeServiceType(req.query.service_type, DAILY_SERVICE, false);
+            if (classifyProductService(product) !== expectedSvc) {
+                return res.status(404).json({ success: false, message: "Product not found in this service", actual_service_type: classifyProductService(product) });
+            }
         }
 
         if (req.query.include_inactive !== "true") {
@@ -374,16 +391,24 @@ router.get("/admin/all", async (req, res) => {
         let list = [];
         try {
             const result = await pool.query(`
-                SELECT p.*, c.name AS category_name
+                SELECT p.*,
+                       ${SQL_PRODUCT_SERVICE_CASE} AS service_type,
+                       c.name AS category_name,
+                       c.service_type AS category_service_type
                 FROM products p
                 LEFT JOIN categories c ON p.category_id = c.id
                 ORDER BY p.id DESC
             `);
-            list = result.rows || [];
+            list = (result.rows || []).map(p => ({ ...p, service_type: classifyProductService(p) }));
         } catch (_) { }
 
         if (!list.length) {
-            list = loadLocalProducts();
+            list = [...loadLocalProducts(), ...KC_STARTER_PRODUCTS].map(p => ({ ...p, service_type: classifyProductService(p) }));
+        }
+
+        if (req.query.service_type && String(req.query.service_type).toLowerCase() !== "all") {
+            const expectedSvc = normalizeServiceType(req.query.service_type, "all", true);
+            if (expectedSvc !== "all") list = list.filter(p => p.service_type === expectedSvc);
         }
 
         const withVariants = await attachVariantsToProducts(list);
@@ -615,18 +640,17 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         }
         const resolvedCatId = catCheck.category_id;
         const resolvedCatName = catCheck.category_name || category;
-        let resolvedServiceType = (service_type || "").toLowerCase().trim();
+        let resolvedServiceType = normalizeServiceType(service_type, null, false);
         if (!resolvedServiceType && resolvedCatId) {
             try {
                 const cRes = await pool.query("SELECT service_type, name FROM categories WHERE id = $1 LIMIT 1", [resolvedCatId]);
-                if (cRes.rows.length) resolvedServiceType = (cRes.rows[0].service_type || "").toLowerCase().trim();
+                if (cRes.rows.length) {
+                    resolvedServiceType = normalizeServiceType(cRes.rows[0].service_type, null, false);
+                }
             } catch (_) {}
         }
         if (!resolvedServiceType) {
-            const catLow = String(resolvedCatName || "").toLowerCase().trim();
-            resolvedServiceType = ["chicken", "country chicken", "mutton", "fish", "prawns", "crab", "squid", "seafood"].includes(catLow)
-                ? "meat_seafood"
-                : "daily_essentials";
+            resolvedServiceType = classifyProductService({ name: trimmedName, category: resolvedCatName, sku });
         }
         const savedImage = saveBase64Image(image);
         let newProd = null;
@@ -696,6 +720,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
                 image: savedImage || "/assets/images/products/fresh_cow_milk.jpg",
                 badge: badge || null,
                 status: status || "active",
+                service_type: resolvedServiceType,
                 feature_badges: Array.isArray(feature_badges) ? feature_badges : [],
                 highlights: Array.isArray(highlights) ? highlights : [],
                 ingredients: Array.isArray(ingredients) ? ingredients : [],
@@ -752,8 +777,9 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
             name, description, short_description, category, category_id,
             price, compare_price, sku, stock, weight, image, status, badge,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description
+            seo_title, seo_description, service_type
         } = req.body;
+        const normalizedSvcUpdate = service_type !== undefined ? normalizeServiceType(service_type, null, false) : null;
         const savedImage = saveBase64Image(image);
         let updatedProd = null;
 
@@ -794,8 +820,9 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                     usage_instructions=COALESCE($17, usage_instructions),
                     seo_title=COALESCE($18, seo_title),
                     seo_description=COALESCE($19, seo_description),
+                    service_type=COALESCE($20, service_type),
                     updated_at=CURRENT_TIMESTAMP
-                WHERE id=$20
+                WHERE id=$21
                 RETURNING *
             `, [
                 name, description, short_description, resolvedCatId,
@@ -806,6 +833,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 featureBadgesJson, highlightsJson, ingredientsJson,
                 storage_instructions, usage_instructions,
                 seo_title, seo_description,
+                normalizedSvcUpdate,
                 id
             ]);
             if (result.rows.length > 0) {
@@ -842,7 +870,8 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 storage_instructions: storage_instructions !== undefined ? storage_instructions : localList[idx].storage_instructions,
                 usage_instructions: usage_instructions !== undefined ? usage_instructions : localList[idx].usage_instructions,
                 seo_title: seo_title !== undefined ? seo_title : localList[idx].seo_title,
-                seo_description: seo_description !== undefined ? seo_description : localList[idx].seo_description
+                seo_description: seo_description !== undefined ? seo_description : localList[idx].seo_description,
+                service_type: normalizedSvcUpdate || localList[idx].service_type || classifyProductService(localList[idx])
             });
             if (!updatedProd) updatedProd = localList[idx];
             saveLocalProducts(localList);

@@ -1,6 +1,7 @@
 const express = require("express");
 const { pool } = require("../config/database");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { DAILY_SERVICE, MEAT_SERVICE, normalizeServiceType } = require("../utils/serviceIsolation");
 
 const router = express.Router();
 
@@ -19,8 +20,9 @@ const DEFAULT_BANNER = {
 /* GET ACTIVE BANNERS */
 router.get("/", async (req, res) => {
     try {
-        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
-        const result = svc
+        const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const svc = normalizeServiceType(rawSvc, DAILY_SERVICE, true);
+        const result = svc !== "all"
             ? await pool.query(
                 "SELECT * FROM banners WHERE is_active = true AND COALESCE(service_type, 'daily_essentials') = $1 ORDER BY sort_order ASC, created_at DESC",
                 [svc]
@@ -31,16 +33,16 @@ router.get("/", async (req, res) => {
         if (result.rows.length > 0) {
             return res.json({ success: true, banners: result.rows });
         }
-        if (svc === "meat_seafood") {
+        if (svc === MEAT_SERVICE) {
             return res.json({
                 success: true,
                 banners: [{
                     id: 2,
-                    title: "Fresh Meat & Coastal Seafood",
+                    title: "Fresh Cuts & Coastal Catch",
                     description: "Custom cuts, hygienically cleaned, and delivered in your scheduled pre-order slot.",
-                    image: "/images/meat_seafood_logo.png",
+                    image: "/assets/images/kari_and_catch_logo.png",
                     button_label: "Pre-Order Now",
-                    destination: "/shop?service=meat_seafood",
+                    destination: "/kc/shop.html",
                     service_type: "meat_seafood",
                     is_active: true,
                     sort_order: 1
@@ -48,6 +50,22 @@ router.get("/", async (req, res) => {
             });
         }
     } catch {}
+    if (normalizeServiceType(req.query.service_type || req.query.serviceType, DAILY_SERVICE, true) === MEAT_SERVICE) {
+        return res.json({
+            success: true,
+            banners: [{
+                id: 2,
+                title: "Fresh Cuts & Coastal Catch",
+                description: "Custom cuts, hygienically cleaned, and delivered in your scheduled pre-order slot.",
+                image: "/assets/images/kari_and_catch_logo.png",
+                button_label: "Pre-Order Now",
+                destination: "/kc/shop.html",
+                service_type: "meat_seafood",
+                is_active: true,
+                sort_order: 1
+            }]
+        });
+    }
     res.json({ success: true, banners: [DEFAULT_BANNER] });
 });
 

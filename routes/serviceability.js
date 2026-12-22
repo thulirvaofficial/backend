@@ -5,9 +5,12 @@ const {
     createArea,
     updateArea,
     toggleAreaStatus,
-    deleteArea
+    deleteArea,
+    getZoneInsights
 } = require("../services/serviceabilityService");
 const { emitToAdmin } = require("../services/socketService");
+const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { normalizeServiceType, DAILY_SERVICE } = require("../utils/serviceIsolation");
 
 const router = express.Router();
 const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || "AIzaSyDqhJ1XV_YMFmlEAGYkBxnHhNPCnjGhO8U";
@@ -17,19 +20,55 @@ const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || "AIzaSyDqhJ1XV_YM
 ============================================================ */
 
 /**
+ * GET /api/serviceability/maps-config
+ * Returns browser-safe Google Maps JS SDK configuration without hardcoding keys in HTML
+ */
+router.get("/maps-config", (req, res) => {
+    return res.json({
+        success: true,
+        keyConfigured: Boolean(GOOGLE_MAPS_API_KEY),
+        apiKey: GOOGLE_MAPS_API_KEY || ""
+    });
+});
+
+/**
  * POST /api/serviceability/check
- * Validates whether a given lat/lng or pincode falls into an active serviceable area
+ * Validates whether coordinates/pincode fall into an active Thulirva and/or KC delivery zone
  */
 router.post("/check", async (req, res) => {
     try {
-        const { latitude, longitude, pincode } = req.body;
-        const result = await checkServiceability({ latitude, longitude, pincode });
+        const {
+            latitude,
+            longitude,
+            lat,
+            lng,
+            pincode,
+            area_name,
+            locality,
+            address,
+            service_type,
+            serviceType,
+            product_id,
+            category
+        } = req.body || {};
+        const result = await checkServiceability({
+            latitude: latitude !== undefined ? latitude : lat,
+            longitude: longitude !== undefined ? longitude : lng,
+            pincode,
+            area_name,
+            locality,
+            address,
+            service_type: service_type || serviceType,
+            product_id,
+            category
+        });
         return res.json(result);
     } catch (err) {
         console.error("[SERVICEABILITY CHECK ERROR]:", err.message);
         return res.status(500).json({
             success: false,
             serviceable: false,
+            availability_mode: "none",
             message: "Unable to verify serviceability at this moment",
             error: err.message
         });
@@ -37,12 +76,63 @@ router.post("/check", async (req, res) => {
 });
 
 /**
+ * GET /api/serviceability/services-by-location?lat=...&lng=...&pincode=...
+ * Returns independent availability for Thulirva & Kari & Catch
+ */
+router.get("/services-by-location", async (req, res) => {
+    try {
+        const result = await checkServiceability({
+            latitude: req.query.lat ?? req.query.latitude,
+            longitude: req.query.lng ?? req.query.longitude,
+            pincode: req.query.pincode,
+            locality: req.query.locality,
+            address: req.query.address,
+            product_id: req.query.product_id,
+            category: req.query.category
+        });
+        return res.json(result);
+    } catch (err) {
+        return res.status(500).json({ success: false, availability_mode: "none", message: err.message });
+    }
+});
+
+/**
+ * GET /api/serviceability/delivery-charge?lat=...&lng=...&service_type=...
+ */
+router.get("/delivery-charge", async (req, res) => {
+    try {
+        const svc = normalizeServiceType(req.query.service_type || req.query.serviceType, DAILY_SERVICE, false);
+        const result = await checkServiceability({
+            latitude: req.query.lat ?? req.query.latitude,
+            longitude: req.query.lng ?? req.query.longitude,
+            pincode: req.query.pincode,
+            service_type: svc
+        });
+        const state = result.services?.[svc] || { available: false };
+        return res.json({
+            success: true,
+            service_type: svc,
+            available: Boolean(state.available),
+            delivery_charge: state.available ? Number(state.delivery_charge || 0) : null,
+            min_order: state.available ? Number(state.min_order || 0) : null,
+            eta: state.available ? state.eta : null,
+            zone_id: state.zone_id || null,
+            zone_name: state.zone_name || null,
+            message: state.reason || result.message
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/**
  * GET /api/serviceability/active
- * Returns all active delivery areas
+ * Returns all active delivery areas (optionally filtered by service_type=thulirva|kc)
  */
 router.get("/active", async (req, res) => {
     try {
-        const { areas } = await getAllAreas({ includeInactive: false });
+        const svcParam = req.query.service_type || req.query.serviceType || null;
+        const { areas } = await getAllAreas({ includeInactive: false, service_type: svcParam });
         return res.json({
             success: true,
             count: areas.length,
@@ -60,11 +150,13 @@ router.get("/active", async (req, res) => {
 
 const getAreasHandler = async (req, res) => {
     try {
-        const result = await getAllAreas({ includeInactive: true });
+        const svcParam = req.query.service_type || req.query.serviceType || null;
+        const result = await getAllAreas({ includeInactive: true, service_type: svcParam });
         return res.json({
             success: true,
             total: result.total,
             activeCount: result.active,
+            suspendedCount: result.suspended || 0,
             inactiveCount: result.inactive,
             areas: result.areas
         });
@@ -75,24 +167,8 @@ const getAreasHandler = async (req, res) => {
 
 const createAreaHandler = async (req, res) => {
     try {
-        const {
-            area_name,
-            city,
-            state,
-            pincode,
-            boundary_type,
-            boundary_coordinates,
-            latitude,
-            longitude,
-            radius_meters,
-            is_serviceable,
-            is_active,
-            delivery_charge,
-            minimum_order_amount,
-            estimated_delivery_time
-        } = req.body;
-
-        if (!area_name || !pincode) {
+        const body = req.body || {};
+        if (!body.area_name || !body.pincode) {
             return res.status(400).json({
                 success: false,
                 message: "Area name and postal PIN code are required"
@@ -100,20 +176,11 @@ const createAreaHandler = async (req, res) => {
         }
 
         const newArea = await createArea({
-            area_name: area_name.trim(),
-            city: city ? city.trim() : "Chennai",
-            state: state ? state.trim() : "Tamil Nadu",
-            pincode: pincode.trim(),
-            boundary_type: boundary_type || "polygon",
-            boundary_coordinates,
-            latitude: latitude ? Number(latitude) : 13.0827,
-            longitude: longitude ? Number(longitude) : 80.2707,
-            radius_meters: radius_meters ? Number(radius_meters) : 5000,
-            is_serviceable: is_serviceable !== undefined ? Boolean(is_serviceable) : true,
-            is_active: is_active !== undefined ? Boolean(is_active) : true,
-            delivery_charge: delivery_charge !== undefined ? Number(delivery_charge) : 0,
-            minimum_order_amount: minimum_order_amount !== undefined ? Number(minimum_order_amount) : 0,
-            estimated_delivery_time: estimated_delivery_time || "30-45 minutes"
+            ...body,
+            area_name: String(body.area_name).trim(),
+            city: body.city ? String(body.city).trim() : "Chennai",
+            state: body.state ? String(body.state).trim() : "Tamil Nadu",
+            pincode: String(body.pincode).trim()
         });
 
         // Real-time broadcast to admin and all connected apps
@@ -206,20 +273,32 @@ const deleteAreaHandler = async (req, res) => {
     }
 };
 
+const zoneInsightsHandler = async (req, res) => {
+    try {
+        const data = await getZoneInsights(req.params.id);
+        if (!data) return res.status(404).json({ success: false, message: "Zone not found" });
+        return res.json({ success: true, ...data });
+    } catch (err) {
+        return res.status(500).json({ success: false, error: err.message });
+    }
+};
+
 router.get("/areas", getAreasHandler);
 router.get("/", getAreasHandler);
+router.get("/areas/:id/insights", authenticateToken, adminOnly, zoneInsightsHandler);
+router.get("/:id/insights", authenticateToken, adminOnly, zoneInsightsHandler);
 
-router.post("/areas", createAreaHandler);
-router.post("/", createAreaHandler);
+router.post("/areas", authenticateToken, adminOnly, createAreaHandler);
+router.post("/", authenticateToken, adminOnly, createAreaHandler);
 
-router.put("/areas/:id", updateAreaHandler);
-router.put("/:id", updateAreaHandler);
+router.put("/areas/:id", authenticateToken, adminOnly, updateAreaHandler);
+router.put("/:id", authenticateToken, adminOnly, updateAreaHandler);
 
-router.patch("/areas/:id/status", toggleStatusHandler);
-router.patch("/:id/status", toggleStatusHandler);
+router.patch("/areas/:id/status", authenticateToken, adminOnly, toggleStatusHandler);
+router.patch("/:id/status", authenticateToken, adminOnly, toggleStatusHandler);
 
-router.delete("/areas/:id", deleteAreaHandler);
-router.delete("/:id", deleteAreaHandler);
+router.delete("/areas/:id", authenticateToken, adminOnly, deleteAreaHandler);
+router.delete("/:id", authenticateToken, adminOnly, deleteAreaHandler);
 
 /* ============================================================
    GOOGLE MAPS LOCATION HELPER PROXIES

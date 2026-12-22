@@ -76,7 +76,8 @@
     "usage_instructions": "Boil gently before consumption. Suitable for daily consumption, tea, coffee, and cooking.",
     "seo_title": "Fresh Cow Milk (500 ml) | THULIRVA",
     "seo_description": "Order fresh cow milk supplied for everyday use with a naturally creamy taste, delivered fresh to your doorstep.",
-    "updated_at": "2026-11-28T06:33:41.533Z"
+    "updated_at": "2026-11-28T06:33:41.533Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 2,
@@ -155,7 +156,8 @@
     "usage_instructions": "Boil gently before consumption. Suitable for daily consumption, tea, coffee, and cooking.",
     "seo_title": "Fresh Cow Milk (1 Litre) | THULIRVA",
     "seo_description": "Order fresh cow milk 1 Litre supplied for everyday use with a naturally creamy taste, delivered fresh to your doorstep.",
-    "updated_at": "2026-11-28T06:33:41.533Z"
+    "updated_at": "2026-11-28T06:33:41.533Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 3,
@@ -230,7 +232,8 @@
     "usage_instructions": "Suitable for everyday cooking and traditional recipes.",
     "seo_title": "Fresh Cow Ghee (1 Litre) | THULIRVA",
     "seo_description": "Traditional cow milk ghee with a rich aroma, golden colour, and smooth texture, suitable for everyday cooking and traditional recipes.",
-    "updated_at": "2026-11-28T06:33:41.533Z"
+    "updated_at": "2026-11-28T06:33:41.533Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 12,
@@ -298,7 +301,8 @@
     "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
     "seo_title": "Pure Pure Vedic Desi Gir Cow Milk | THULIRVA Farms",
     "seo_description": "Order fresh pure raw Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram.",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 11,
@@ -366,7 +370,8 @@
     "usage_instructions": "Boil gently before consumption. Perfect for traditional filter coffee and curd.",
     "seo_title": "Pure Pure Vedic Desi Gir Cow Milk | THULIRVA Farms",
     "seo_description": "Order fresh pure raw Desi Gir cow milk delivered daily morning before 7 AM across Chennai and Kanchipuram.",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 4,
@@ -382,7 +387,8 @@
     "image": "/assets/images/products/fresh_paneer.jpg",
     "badge": "Fresh Batch",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 5,
@@ -398,7 +404,8 @@
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Daily Essential",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 6,
@@ -414,7 +421,8 @@
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Cold Pressed",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 7,
@@ -430,7 +438,8 @@
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Cold Pressed",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 8,
@@ -446,7 +455,8 @@
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Pure Spice",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   },
   {
     "id": 9,
@@ -462,7 +472,8 @@
     "image": "/assets/images/products/fresh_paneer.jpg",
     "badge": "Free Range",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "meat_seafood"
   },
   {
     "id": 10,
@@ -478,6 +489,7 @@
     "image": "/assets/images/products/product_lineup.jpg",
     "badge": "Wild Harvest",
     "status": "archived",
-    "is_active": false
+    "is_active": false,
+    "service_type": "daily_essentials"
   }
 ]

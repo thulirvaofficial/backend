@@ -20,7 +20,8 @@
     "is_active": true,
     "display_order": 1,
     "itemCount": 2,
-    "updated_at": "2026-11-28T06:33:41.521Z"
+    "updated_at": "2026-11-28T06:33:41.521Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 2,
@@ -43,7 +44,8 @@
     "is_active": true,
     "display_order": 2,
     "updated_at": "2026-12-03T17:01:52.687Z",
-    "itemCount": 1
+    "itemCount": 1,
+    "service_type": "daily_essentials"
   },
   {
     "id": 3,
@@ -66,7 +68,8 @@
     "emoji": "🧀",
     "category_icon": "🧀",
     "itemCount": 2,
-    "updated_at": "2026-11-19T10:00:00.000Z"
+    "updated_at": "2026-11-19T10:00:00.000Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 8,
@@ -89,7 +92,8 @@
     "is_active": true,
     "display_order": 3,
     "itemCount": 35,
-    "updated_at": "2026-11-28T10:10:42.921Z"
+    "updated_at": "2026-11-28T10:10:42.921Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 13,
@@ -112,7 +116,8 @@
     "is_active": true,
     "display_order": 3,
     "updated_at": "2026-12-03T16:54:08.013Z",
-    "itemCount": 0
+    "itemCount": 0,
+    "service_type": "daily_essentials"
   },
   {
     "id": 4,
@@ -135,7 +140,8 @@
     "emoji": "🫙",
     "category_icon": "🫙",
     "itemCount": 1,
-    "updated_at": "2026-11-19T10:00:00.000Z"
+    "updated_at": "2026-11-19T10:00:00.000Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 9,
@@ -158,7 +164,8 @@
     "is_active": true,
     "display_order": 4,
     "itemCount": 14,
-    "updated_at": "2026-11-28T10:10:42.935Z"
+    "updated_at": "2026-11-28T10:10:42.935Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 5,
@@ -181,7 +188,8 @@
     "emoji": "🫗",
     "category_icon": "🫗",
     "itemCount": 2,
-    "updated_at": "2026-11-19T10:00:00.000Z"
+    "updated_at": "2026-11-19T10:00:00.000Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 10,
@@ -204,7 +212,8 @@
     "is_active": true,
     "display_order": 5,
     "itemCount": 18,
-    "updated_at": "2026-11-28T10:10:42.936Z"
+    "updated_at": "2026-11-28T10:10:42.936Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 6,
@@ -227,7 +236,8 @@
     "emoji": "🌶️",
     "category_icon": "🌶️",
     "itemCount": 1,
-    "updated_at": "2026-11-19T10:00:00.000Z"
+    "updated_at": "2026-11-19T10:00:00.000Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 11,
@@ -250,7 +260,8 @@
     "is_active": true,
     "display_order": 6,
     "itemCount": 25,
-    "updated_at": "2026-11-28T10:10:42.936Z"
+    "updated_at": "2026-11-28T10:10:42.936Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 7,
@@ -273,7 +284,8 @@
     "emoji": "🌱",
     "category_icon": "🌱",
     "itemCount": 3,
-    "updated_at": "2026-11-19T10:00:00.000Z"
+    "updated_at": "2026-11-19T10:00:00.000Z",
+    "service_type": "daily_essentials"
   },
   {
     "id": 12,
@@ -296,6 +308,7 @@
     "is_active": true,
     "display_order": 7,
     "itemCount": 10,
-    "updated_at": "2026-11-28T10:10:42.936Z"
+    "updated_at": "2026-11-28T10:10:42.936Z",
+    "service_type": "daily_essentials"
   }
 ]

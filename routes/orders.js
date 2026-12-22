@@ -8,6 +8,8 @@ const { notifyAdminNewOrder, notifyOrderStatusChange, sendNotification, sendPaym
 const emailService = require("../services/emailService");
 const { computeAvailableDates } = require("./meatPreorder");
 const { validatePhone, validateAddress } = require("../utils/validators");
+const { DAILY_SERVICE, MEAT_SERVICE, normalizeServiceType, classifyProductService } = require("../utils/serviceIsolation");
+const { checkServiceability } = require("../services/serviceabilityService");
 
 const router = express.Router();
 
@@ -109,7 +111,7 @@ router.post("/", async (req, res) => {
                 const token = authHeader.substring(7);
                 const decoded = jwt.verify(token, process.env.JWT_SECRET || "thulirva_secret_key_2026");
                 authenticatedUserId = decoded.id;
-            } catch (_) {}
+            } catch (_) { }
         }
         const user_id = authenticatedUserId || req.body.user_id || req.body.userId || null;
         const order_type = req.body.order_type || (req.body.is_pickup ? "pickup" : "delivery");
@@ -190,38 +192,46 @@ router.post("/", async (req, res) => {
         items = normalOrderItems;
 
         // Enforce strict Service Separation (daily_essentials vs meat_seafood)
+        // Always derive service ownership from backend catalog records when possible.
         try {
             const detectedServices = new Set();
             for (const it of items) {
-                if (it.service_type) {
-                    detectedServices.add(String(it.service_type).toLowerCase().trim());
-                } else {
-                    const pId = Number(it.product_id || it.id);
-                    if (pId) {
-                        const sRes = await pool.query(
-                            `SELECT COALESCE(p.service_type, c.service_type, 'daily_essentials') AS service_type
-                             FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = $1 LIMIT 1`,
-                            [pId]
-                        ).catch(() => ({ rows: [] }));
-                        if (sRes.rows?.[0]?.service_type) {
-                            detectedServices.add(String(sRes.rows[0].service_type).toLowerCase().trim());
-                        }
+                let itemSvc = null;
+                const pId = Number(it.product_id || it.id);
+                if (pId) {
+                    const sRes = await pool.query(
+                        `SELECT p.name, p.sku, p.service_type, c.name AS category_name, c.slug AS category_slug, c.service_type AS category_service_type
+                         FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.id = $1 LIMIT 1`,
+                        [pId]
+                    ).catch(() => ({ rows: [] }));
+                    if (sRes.rows?.[0]) {
+                        itemSvc = classifyProductService(sRes.rows[0]);
                     }
                 }
+                if (!itemSvc) {
+                    itemSvc = classifyProductService(it);
+                }
+                detectedServices.add(itemSvc);
             }
             if (detectedServices.size > 1) {
                 return res.status(400).json({
                     success: false,
-                    message: "Daily Essentials and Meat & Seafood items cannot be mixed in a single order. Please place separate orders."
+                    message: "Thulirva (Daily Essentials) and Kari & Catch (Meat & Seafood) items cannot be mixed in a single order. Please place separate orders."
                 });
             }
-            if (!service_type) {
-                service_type = detectedServices.size === 1 ? [...detectedServices][0] : "daily_essentials";
+            const resolvedOrderSvc = detectedServices.size === 1 ? [...detectedServices][0] : null;
+            const requestedSvc = service_type ? normalizeServiceType(service_type, null, false) : null;
+            if (resolvedOrderSvc && requestedSvc && resolvedOrderSvc !== requestedSvc) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Order service type does not match the products in your cart."
+                });
             }
+            service_type = resolvedOrderSvc || requestedSvc || DAILY_SERVICE;
         } catch (_) {
-            if (!service_type) service_type = "daily_essentials";
+            service_type = normalizeServiceType(service_type, DAILY_SERVICE, false);
         }
-        if (service_type !== "meat_seafood") service_type = "daily_essentials";
+        if (service_type !== MEAT_SERVICE) service_type = DAILY_SERVICE;
 
         // Meat & Seafood Pre-Order Schedule & Slot Validation
         let validatedMeatSlot = null;
@@ -249,6 +259,58 @@ router.post("/", async (req, res) => {
             scheduled_slot_label = scheduled_slot_label || validatedMeatSlot.slot_label;
         }
 
+        // Strict Server-Side Polygon/Zone Serviceability Enforcement (for Delivery Orders)
+        const ordLat = req.body.latitude ?? req.body.delivery_latitude ?? null;
+        const ordLng = req.body.longitude ?? req.body.delivery_longitude ?? null;
+        if (order_type !== "pickup" && ordLat !== null && ordLng !== null && ordLat !== "" && ordLng !== "") {
+            const svcCheck = await checkServiceability({
+                latitude: Number(ordLat),
+                longitude: Number(ordLng),
+                pincode,
+                service_type,
+                bypass_cache: true
+            });
+            const svcState = svcCheck.services?.[service_type];
+            if (!svcCheck.serviceable || !svcState?.available) {
+                return res.status(400).json({
+                    success: false,
+                    code: "OUT_OF_SERVICE_AREA",
+                    availability_mode: svcCheck.availability_mode,
+                    message: (svcState && svcState.reason) || svcCheck.message || "Delivery is not available at your selected location."
+                });
+            }
+            if (service_type === MEAT_SERVICE && svcState.preorder_enabled === false) {
+                return res.status(400).json({
+                    success: false,
+                    code: "PREORDER_DISABLED_IN_ZONE",
+                    message: `Kari & Catch pre-orders are currently disabled in ${svcState.zone_name || "your zone"}.`
+                });
+            }
+            // Enforce per-zone unavailable product IDs & allowed categories
+            for (const it of items) {
+                const itemCheck = await checkServiceability({
+                    latitude: Number(ordLat),
+                    longitude: Number(ordLng),
+                    service_type,
+                    product_id: it.product_id || it.id,
+                    category: it.category,
+                    bypass_cache: false
+                });
+                const iState = itemCheck.services?.[service_type];
+                if (iState && !iState.available) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "ITEM_UNAVAILABLE_IN_ZONE",
+                        message: iState.reason || `${it.name || "Item"} is unavailable in ${svcState.zone_name || "your zone"}.`
+                    });
+                }
+            }
+            // Persist resolved zone ID for partner routing & admin zone insights
+            if (svcState.zone_id && !req.body.serviceable_area_id) {
+                req.body.serviceable_area_id = svcState.zone_id;
+            }
+        }
+
         // Enforce category visibility & product stock validation on backend
         try {
             const fsOrderCat = require("fs");
@@ -260,14 +322,14 @@ router.post("/", async (req, res) => {
             try {
                 const cRes = await pool.query("SELECT id, name, slug, is_active FROM categories");
                 if (cRes.rows && cRes.rows.length) allCats = cRes.rows;
-            } catch (_) {}
+            } catch (_) { }
             if (!allCats.length && fsOrderCat.existsSync(catFile)) {
                 allCats = JSON.parse(fsOrderCat.readFileSync(catFile, "utf-8"));
             }
             try {
                 const pRes = await pool.query("SELECT id, name, category, category_id, stock, status FROM products");
                 if (pRes.rows && pRes.rows.length) allProds = pRes.rows;
-            } catch (_) {}
+            } catch (_) { }
             if (!allProds.length && fsOrderCat.existsSync(prodFile)) {
                 allProds = JSON.parse(fsOrderCat.readFileSync(prodFile, "utf-8"));
             }
@@ -306,8 +368,8 @@ router.post("/", async (req, res) => {
         }
 
         // Strict Master Switch Check: Cash on Delivery (COD) Validation (Module 4)
-        const isCodOrder = String(payment_method || "").toLowerCase().includes("cod") || 
-                           String(payment_method || "").toLowerCase().includes("cash on delivery");
+        const isCodOrder = String(payment_method || "").toLowerCase().includes("cod") ||
+            String(payment_method || "").toLowerCase().includes("cash on delivery");
         if (isCodOrder && (req.body.is_prepaid_pickup === true || req.body.prepaid_pickup === true)) {
             return res.status(400).json({
                 success: false,
@@ -339,7 +401,7 @@ router.post("/", async (req, res) => {
         // Order Idempotency Guard (Prevents double order submission for same payment reference)
         if (transaction_id && transaction_id.trim().length > 3) {
             const cleanTx = transaction_id.trim().toLowerCase();
-            const existingOrder = getMockOrders().find(o => 
+            const existingOrder = getMockOrders().find(o =>
                 ((o.transaction_id || o.transactionId || "").trim().toLowerCase() === cleanTx)
             );
             if (existingOrder) {
@@ -390,7 +452,7 @@ router.post("/", async (req, res) => {
             try {
                 const prodFile = path.resolve(__dirname, "..", "data", "products.json");
                 if (fs.existsSync(prodFile)) return JSON.parse(fs.readFileSync(prodFile, "utf-8"));
-            } catch (_) {}
+            } catch (_) { }
             return [];
         })();
 
@@ -408,7 +470,7 @@ router.post("/", async (req, res) => {
                         productRecord = dbRes.rows[0];
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
 
             if (!productRecord && pId) {
                 productRecord = localProds.find(p => Number(p.id) === pId);
@@ -528,20 +590,20 @@ router.post("/", async (req, res) => {
             try {
                 const uChk = await pool.query("SELECT id FROM users WHERE id = $1", [Number(user_id)]);
                 if (uChk.rows.length > 0) validUserId = uChk.rows[0].id;
-            } catch (_) {}
+            } catch (_) { }
         }
         if (!validUserId && customer_email && customer_email.includes("@")) {
             try {
                 const uEmail = await pool.query("SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [customer_email.trim()]);
                 if (uEmail.rows.length > 0) validUserId = uEmail.rows[0].id;
-            } catch (_) {}
+            } catch (_) { }
         }
         if (!validUserId && customer_phone && customer_phone.length >= 10) {
             try {
                 const cleanPh = customer_phone.replace(/\D/g, "");
                 const uPh = await pool.query("SELECT id FROM users WHERE REPLACE(phone, ' ', '') = $1 OR phone = $2 LIMIT 1", [cleanPh, customer_phone]);
                 if (uPh.rows.length > 0) validUserId = uPh.rows[0].id;
-            } catch (_) {}
+            } catch (_) { }
         }
         // Auto-provision user account in PostgreSQL if not present so foreign key passes and order history links
         if (!validUserId && (customer_email || customer_phone)) {
@@ -668,7 +730,7 @@ router.post("/", async (req, res) => {
                                 type: "low_stock",
                                 targetId: validProdId.toString(),
                                 forAdmin: true
-                            }).catch(() => {});
+                            }).catch(() => { });
                         }
                     }
                 }
@@ -821,11 +883,11 @@ router.post("/", async (req, res) => {
 
         // Safely increment coupon usage count on successful order placement
         if (coupon_code) {
-            pool.query("UPDATE coupons SET usage_count = usage_count + 1 WHERE UPPER(code) = UPPER($1)", [coupon_code.trim()]).catch(() => {});
+            pool.query("UPDATE coupons SET usage_count = usage_count + 1 WHERE UPPER(code) = UPPER($1)", [coupon_code.trim()]).catch(() => { });
         }
 
         // Instant admin notification with sound alert & customer notification
-        notifyAdminNewOrder(orderData).catch(() => {});
+        notifyAdminNewOrder(orderData).catch(() => { });
         sendNotification({
             userId: orderData.user_id,
             title: service_type === "meat_seafood" ? "Pre-Order Confirmed! 🥩" : "Order Placed! 🌾",
@@ -834,20 +896,20 @@ router.post("/", async (req, res) => {
             targetId: orderData.id,
             serviceType: service_type,
             forAdmin: false
-        }).catch(() => {});
+        }).catch(() => { });
 
         if (orderData.customer_email) {
             emailService.sendOrderLifecycleEmail({
                 eventType: service_type === "meat_seafood" ? "preorder_confirmed" : "order_placed",
                 order: orderData,
                 serviceType: service_type
-            }).catch(() => {});
+            }).catch(() => { });
             if (transaction_id || savedProof) {
                 emailService.sendOrderLifecycleEmail({
                     eventType: "payment_pending",
                     order: orderData,
                     serviceType: service_type
-                }).catch(() => {});
+                }).catch(() => { });
             }
         }
 
@@ -863,7 +925,7 @@ router.post("/", async (req, res) => {
         try {
             const { resetOrderGeofence } = require("../services/geofenceService");
             resetOrderGeofence(finalId);
-        } catch (_) {}
+        } catch (_) { }
 
         // Payment notifications if proof or transaction ID is present
         if (transaction_id || savedProof) {
@@ -872,13 +934,13 @@ router.post("/", async (req, res) => {
                 status: "verification_required",
                 amount: orderData.total,
                 forAdmin: true
-            }).catch(() => {});
+            }).catch(() => { });
             sendPaymentNotification({
                 orderOrSub: orderData,
                 status: "pending",
                 amount: orderData.total,
                 forAdmin: false
-            }).catch(() => {});
+            }).catch(() => { });
         }
 
         res.json({ success: true, order: orderData });
@@ -943,7 +1005,7 @@ async function enrichOrderWithPartner(order) {
                                 pLng = Number(partner.current_longitude);
                             }
                         }
-                    } catch (_) {}
+                    } catch (_) { }
                 }
 
                 const cLat = order.latitude ? Number(order.latitude) : null;
@@ -969,7 +1031,7 @@ async function enrichOrderWithPartner(order) {
                     eta_display: etaDisplay
                 };
             }
-        } catch (_) {}
+        } catch (_) { }
     }
 
     return {
@@ -1062,7 +1124,7 @@ router.get("/", authenticateToken, adminOnly, async (req, res) => {
         const orders = await getOrdersWithItems();
         const dbIds = new Set(orders.map(o => o.id.toString()));
         const memOrders = (getMockOrders() || []).filter(o => !dbIds.has(o.id.toString()));
-        
+
         let allOrders = [...orders, ...memOrders].filter(o => {
             const isSub = (o.delivery_type === "subscription" || o.order_type === "subscription" || (o.id && o.id.toString().startsWith("SUB-")));
             return !isSub;
@@ -1119,7 +1181,7 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
         const orders = await getOrdersWithItems();
         const dbIds = new Set(orders.map(o => o.id.toString()));
         const memOrders = (getMockOrders() || []).filter(o => !dbIds.has(o.id.toString()));
-        
+
         // Strict Product Orders partition: NEVER include subscriptions unless explicitly requested with include_subscriptions=true
         let allOrders = [...orders, ...memOrders].filter(o => {
             const isSub = (o.delivery_type === "subscription" || o.order_type === "subscription" || (o.id && o.id.toString().startsWith("SUB-")));
@@ -1137,7 +1199,7 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
                 const subsFilePath = path.resolve(__dirname, "..", "data", "mock_subscriptions.json");
                 let memSubs = [];
                 if (fs.existsSync(subsFilePath)) {
-                    try { memSubs = JSON.parse(fs.readFileSync(subsFilePath, "utf8")); } catch (_) {}
+                    try { memSubs = JSON.parse(fs.readFileSync(subsFilePath, "utf8")); } catch (_) { }
                 }
                 const extraSubs = (memSubs || []).filter(m => !subDbIds.has(m.id.toString()));
                 const mappedSubs = [...subRows, ...extraSubs].map(s => ({
@@ -1173,7 +1235,7 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
                     raw_subscription: s
                 }));
                 allOrders = [...allOrders, ...mappedSubs];
-            } catch (_) {}
+            } catch (_) { }
         }
 
         if (dateFilter) {
@@ -1235,7 +1297,7 @@ router.get("/admin/pickup", authenticateToken, adminOnly, async (req, res) => {
         const dbIds = new Set(orders.map(o => o.id.toString()));
         const memPickups = getMockOrders().filter(o => (o.delivery_type === "pickup" || o.is_pickup === true) && !dbIds.has(o.id.toString()));
         return res.json({ success: true, orders: [...orders, ...memPickups] });
-    } catch {}
+    } catch { }
 
     const pickupList = getMockOrders().filter(o => o.delivery_type === "pickup" || o.is_pickup === true);
     res.json({ success: true, orders: pickupList });
@@ -1298,7 +1360,7 @@ router.get("/user/:identifier", async (req, res) => {
         } catch (dbErr) {
             orders = [];
         }
-        
+
         // Merge in-memory / disk orders safely (strictly product orders only)
         const dbIds = new Set((orders || []).filter(o => o && o.id != null).map(o => o.id.toString()));
         const memOrders = (getMockOrders() || []).filter(o => {
@@ -1368,7 +1430,7 @@ router.get("/:id", async (req, res) => {
             const enriched = await enrichOrderWithPartner(orders[0]);
             return res.json({ success: true, order: enriched, history: histRes.rows });
         }
-    } catch {}
+    } catch { }
 
     const mem = getMockOrders().find(o => o.id == idParam || o.order_number == idParam);
     if (mem) {
@@ -1382,7 +1444,7 @@ async function getOrderForNotification(id) {
     try {
         const res = await pool.query("SELECT * FROM orders WHERE id::text = $1 OR order_number = $1", [id.toString()]);
         if (res.rows.length) return res.rows[0];
-    } catch {}
+    } catch { }
     const diskList = getMockOrders();
     return diskList.find(o => o.id?.toString() === id?.toString() || o.order_number === id?.toString()) || null;
 }
@@ -1486,7 +1548,7 @@ const updateOrderStatusHandler = async (req, res) => {
                         partner.today_deliveries_count = (partner.today_deliveries_count || 0) + 1;
                         await savePartner(partner);
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
         }
     }
@@ -1502,7 +1564,7 @@ const updateOrderStatusHandler = async (req, res) => {
             userId: order.user_id,
             additionalData: { delivered_at: order.delivered_at }
         });
-    } catch (_) {}
+    } catch (_) { }
 
     if (status) {
         notifyOrderStatusChange(order, normStatus).catch(e => {
@@ -1517,14 +1579,14 @@ const updateOrderStatusHandler = async (req, res) => {
                 orderAmount: amt,
                 items: order.items || [],
                 trigger: "on_delivery"
-            }).catch(() => {});
+            }).catch(() => { });
             if (String(order.payment_status || "").toLowerCase() === "verified") {
                 rewardsService.awardLoyaltyPoints({
                     userId: order.user_id,
                     orderId: order.id,
                     orderAmount: amt,
                     isPaid: true
-                }).catch(() => {});
+                }).catch(() => { });
             }
         }
     }
@@ -1555,7 +1617,7 @@ const verifyPaymentHandler = async (req, res) => {
                 message: "Payment for this order is already verified."
             });
         }
-    } catch (_) {}
+    } catch (_) { }
     const existingMem = getMockOrders().find(o => o.id == rawId || o.id == id || o.order_number == rawId);
     if (existingMem && ["verified", "paid"].includes(String(existingMem.payment_status || "").toLowerCase())) {
         return res.status(409).json({
@@ -1581,7 +1643,7 @@ const verifyPaymentHandler = async (req, res) => {
                 `INSERT INTO order_status_history (order_id, status, comment)
                  VALUES ($1, 'payment_verified', $2)`,
                 [id, `Payment verified by ${verifiedBy}`]
-            ).catch(() => {});
+            ).catch(() => { });
         }
     } catch (err) {
         console.error("Verify payment DB error:", err.message);
@@ -1631,12 +1693,12 @@ const verifyPaymentHandler = async (req, res) => {
                     "UPDATE orders SET pickup_id = COALESCE(pickup_id, $1), pickup_generated_at = COALESCE(pickup_generated_at, CURRENT_TIMESTAMP), pickup_expires_at = COALESCE(pickup_expires_at, CURRENT_TIMESTAMP + INTERVAL '48 hours') WHERE id = $2 OR order_number = $3",
                     [order.pickup_id, id, rawId]
                 );
-            } catch (_) {}
+            } catch (_) { }
         }
         notifyOrderStatusChange(order, order.order_status).catch(e => {
             console.error("[NOTIFY PAYMENT VERIFIED ERROR]", e.message);
         });
-        sendPaymentNotification({ orderOrSub: order, status: "verified", amount: order.total }).catch(() => {});
+        sendPaymentNotification({ orderOrSub: order, status: "verified", amount: order.total }).catch(() => { });
         saveOrdersToDisk(getMockOrders());
         if (order.user_id) {
             const rewardsService = require("../services/rewardsService");
@@ -1646,14 +1708,14 @@ const verifyPaymentHandler = async (req, res) => {
                 orderId: order.id,
                 orderAmount: amt,
                 isPaid: true
-            }).catch(() => {});
+            }).catch(() => { });
             rewardsService.awardCashbackForOrder({
                 userId: order.user_id,
                 orderId: order.id,
                 orderAmount: amt,
                 items: order.items || [],
                 trigger: "on_payment"
-            }).catch(() => {});
+            }).catch(() => { });
         }
     }
 
@@ -1667,7 +1729,7 @@ const verifyPaymentHandler = async (req, res) => {
             reason: `Verified payment for order ${rawId}`,
             afterState: { order_id: order?.id || rawId, payment_status: "verified", verified_by: verifiedBy, verified_at: new Date().toISOString() }
         });
-    } catch (_) {}
+    } catch (_) { }
 
     res.json({ success: true, message: "Payment verified successfully", order });
 };
@@ -1708,7 +1770,7 @@ const rejectPaymentHandler = async (req, res) => {
                 `INSERT INTO order_status_history (order_id, status, comment)
                  VALUES ($1, 'payment_rejected', $2)`,
                 [id, `Payment rejected: ${reason}`]
-            ).catch(() => {});
+            ).catch(() => { });
         }
     } catch (err) {
         console.error("Reject payment DB error:", err.message);
@@ -1731,7 +1793,7 @@ const rejectPaymentHandler = async (req, res) => {
         notifyOrderStatusChange(order, "payment_rejected").catch(e => {
             console.error("[NOTIFY PAYMENT REJECTED ERROR]", e.message);
         });
-        sendPaymentNotification({ orderOrSub: order, status: "rejected", amount: order.total, reason }).catch(() => {});
+        sendPaymentNotification({ orderOrSub: order, status: "rejected", amount: order.total, reason }).catch(() => { });
         saveOrdersToDisk(getMockOrders());
     }
 
@@ -1745,7 +1807,7 @@ const rejectPaymentHandler = async (req, res) => {
             reason,
             afterState: { order_id: order?.id || rawId, payment_status: "rejected", rejected_by: rejectedBy, rejected_at: new Date().toISOString(), rejection_reason: reason }
         });
-    } catch (_) {}
+    } catch (_) { }
 
     res.json({ success: true, message: "Payment rejected", reason, order });
 };
@@ -1788,7 +1850,7 @@ const cancelOrderHandler = async (req, res) => {
                 `INSERT INTO order_status_history (order_id, status, comment)
                  VALUES ($1, 'cancelled', $2)`,
                 [id, `Order cancelled: ${reason}`]
-            ).catch(() => {});
+            ).catch(() => { });
         }
     } catch (err) {
         console.error("Cancel order DB error:", err.message);
@@ -1817,10 +1879,10 @@ const cancelOrderHandler = async (req, res) => {
             type: "order_cancelled",
             targetId: order.id,
             forAdmin: true
-        }).catch(() => {});
+        }).catch(() => { });
         if (order.user_id) {
             const rewardsService = require("../services/rewardsService");
-            rewardsService.reverseLoyaltyForOrder(order.user_id, order.id, reason).catch(() => {});
+            rewardsService.reverseLoyaltyForOrder(order.user_id, order.id, reason).catch(() => { });
             if (Number(order.wallet_used || 0) > 0) {
                 rewardsService.creditWallet({
                     userId: order.user_id,
@@ -1829,7 +1891,7 @@ const cancelOrderHandler = async (req, res) => {
                     referenceId: String(order.id),
                     idempotencyKey: `ORD_REFUND_${order.id}`,
                     description: `Wallet refund for cancelled order #${order.order_number || order.id}`
-                }).catch(() => {});
+                }).catch(() => { });
             }
         }
     }
@@ -1844,7 +1906,7 @@ router.put("/:id/ready-pickup", authenticateToken, adminOnly, async (req, res) =
     const id = parseInt(req.params.id);
     try {
         await pool.query(`UPDATE orders SET order_status = 'ready_for_pickup', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
-    } catch {}
+    } catch { }
 
     const cancelMocks = getMockOrders();
     const cancelMem = cancelMocks.find(o => o.id == id || o.id == req.params.id || o.order_number == req.params.id);
@@ -1881,7 +1943,7 @@ router.put("/:id/collect-pickup", authenticateToken, adminOnly, async (req, res)
     try {
         const q = await pool.query("SELECT * FROM orders WHERE id = $1 OR order_number = $2 OR pickup_id = $2 LIMIT 1", [isNaN(id) ? -1 : id, rawId]);
         if (q.rows[0]) targetOrder = q.rows[0];
-    } catch (_) {}
+    } catch (_) { }
     if (!targetOrder) {
         targetOrder = getMockOrders().find(o => o.id == rawId || o.id == id || o.order_number == rawId || o.pickup_id == rawId) || null;
     }
@@ -1910,7 +1972,7 @@ router.put("/:id/collect-pickup", authenticateToken, adminOnly, async (req, res)
              WHERE id = $3 OR order_number = $4 OR pickup_id = $4`,
             [collectedBy, staffId, isNaN(id) ? -1 : id, rawId]
         );
-    } catch {}
+    } catch { }
 
     const memOrd = getMockOrders().find(o => o.id == targetOrder.id);
     if (memOrd) {
@@ -1955,7 +2017,7 @@ router.post("/:id/rate", async (req, res) => {
         try {
             const dbRes = await pool.query("SELECT * FROM orders WHERE id = $1 OR order_number = $1", [orderId]);
             if (dbRes.rows.length > 0) order = dbRes.rows[0];
-        } catch (_) {}
+        } catch (_) { }
 
         if (!order) {
             return res.status(404).json({ success: false, message: "Order not found." });
@@ -1987,7 +2049,7 @@ router.post("/:id/rate", async (req, res) => {
                 ALTER TABLE orders ADD COLUMN IF NOT EXISTS rated_at TIMESTAMP;
                 UPDATE orders SET rating = $1, feedback = $2, rated_at = NOW() WHERE id = $3;
             `, [ratingNum, feedback || "", order.id]);
-        } catch (_) {}
+        } catch (_) { }
 
         // Recalculate partner's real average rating across all their delivered rated orders
         const partnersFile = path.resolve(__dirname, "..", "data", "delivery_partners.json");
@@ -1996,7 +2058,7 @@ router.post("/:id/rate", async (req, res) => {
             if (fs.existsSync(partnersFile)) {
                 partners = JSON.parse(fs.readFileSync(partnersFile, "utf-8"));
             }
-        } catch (_) {}
+        } catch (_) { }
 
         const partner = partners.find(p => p.partner_id === partnerId);
         let newAverage = ratingNum;
@@ -2018,7 +2080,7 @@ router.post("/:id/rate", async (req, res) => {
                     "UPDATE delivery_partners SET rating = $1 WHERE partner_id = $2",
                     [newAverage, partnerId]
                 );
-            } catch (_) {}
+            } catch (_) { }
         }
 
         // Real-time broadcast
@@ -2041,7 +2103,7 @@ router.post("/:id/rate", async (req, res) => {
                     feedback: feedback || ""
                 });
             }
-        } catch (_) {}
+        } catch (_) { }
 
         return res.json({
             success: true,
@@ -2081,7 +2143,7 @@ router.post("/:orderId/delivery-proof", uploadDeliveryProof, async (req, res) =>
                 const token = req.headers.authorization.split(" ")[1];
                 const decoded = jwt.decode(token);
                 if (decoded) resolvedPartnerId = decoded.partner_id || decoded.id;
-            } catch (_) {}
+            } catch (_) { }
         }
         const result = await saveDeliveryProof({
             orderId,
@@ -2155,7 +2217,7 @@ router.get("/:orderId/tracking", async (req, res) => {
             try {
                 const { getPartnerLiveLocation } = require("../services/gpsService");
                 partnerLocation = await getPartnerLiveLocation(partnerId);
-            } catch (_) {}
+            } catch (_) { }
 
             try {
                 const { getPartnerById } = require("../services/deliveryPartnerService");
@@ -2200,10 +2262,10 @@ router.get("/:orderId/tracking", async (req, res) => {
                                     };
                                 }
                             }
-                        } catch (_) {}
+                        } catch (_) { }
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         // Genuine geocoding resolution for customer delivery destination

@@ -419,7 +419,25 @@ async function initializeDatabase() {
             "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS longitude NUMERIC(10,7)",
             "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS landmark VARCHAR(255)",
             "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS delivery_instructions TEXT",
-            "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS serviceable_area_id INTEGER"
+            "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS serviceable_area_id INTEGER",
+            // Dual-service independent delivery zone columns (Thulirva & Kari & Catch)
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_enabled BOOLEAN DEFAULT true",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_enabled BOOLEAN DEFAULT false",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS service_status VARCHAR(30) DEFAULT 'active'",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS suspension_reason TEXT",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_delivery_charge NUMERIC(10,2)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_delivery_charge NUMERIC(10,2)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_min_order NUMERIC(10,2)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_min_order NUMERIC(10,2)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_eta VARCHAR(100)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_eta VARCHAR(100)",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS delivery_slots JSONB",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS available_categories JSONB",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS unavailable_product_ids JSONB",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_preorder_enabled BOOLEAN DEFAULT true",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS assigned_hub VARCHAR(150)",
+            "ALTER TABLE delivery_partners ADD COLUMN IF NOT EXISTS assigned_zone_ids JSONB",
+            "ALTER TABLE delivery_partners ADD COLUMN IF NOT EXISTS service_types JSONB"
         ];
         for (const sql of geoCols) {
             await pool.query(sql).catch(e => console.warn("Geo migration warn:", e.message));

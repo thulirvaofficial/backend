@@ -1,6 +1,7 @@
 const express = require("express");
 const { pool } = require("../config/database");
 const { sendNotification } = require("../services/notificationService");
+const { DAILY_SERVICE, normalizeServiceType } = require("../utils/serviceIsolation");
 
 const router = express.Router();
 
@@ -21,8 +22,9 @@ const DEFAULT_OFFER = {
 router.get("/", async (req, res) => {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     try {
-        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
-        const result = svc
+        const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const svc = normalizeServiceType(rawSvc, DAILY_SERVICE, true);
+        const result = svc !== "all"
             ? await pool.query(
                 "SELECT * FROM offers WHERE is_active = true AND is_published = true AND COALESCE(service_type, 'daily_essentials') = $1 ORDER BY created_at DESC",
                 [svc]

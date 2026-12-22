@@ -421,61 +421,183 @@ function matchPincode(targetPin, areaPincodes) {
    SERVICEABILITY CORE METHODS
 ============================================================ */
 
+const { DAILY_SERVICE, MEAT_SERVICE, normalizeServiceType } = require("../utils/serviceIsolation");
+
+// Short-lived in-memory cache for coordinate serviceability lookups (invalidated on every zone write)
+const SERVICEABILITY_CACHE = new Map();
+const CACHE_TTL_MS = 30 * 1000;
+const CACHE_MAX_SIZE = 500;
+
+function invalidateServiceabilityCache() {
+    SERVICEABILITY_CACHE.clear();
+}
+
+function getCachedCheck(key) {
+    const entry = SERVICEABILITY_CACHE.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+        SERVICEABILITY_CACHE.delete(key);
+        return null;
+    }
+    return { ...entry.value, cached: true };
+}
+
+function setCachedCheck(key, value) {
+    if (SERVICEABILITY_CACHE.size >= CACHE_MAX_SIZE) {
+        const firstKey = SERVICEABILITY_CACHE.keys().next().value;
+        if (firstKey !== undefined) SERVICEABILITY_CACHE.delete(firstKey);
+    }
+    SERVICEABILITY_CACHE.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+function parseJsonArray(raw, fallback = []) {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string" && raw.trim()) {
+        try {
+            const p = JSON.parse(raw);
+            return Array.isArray(p) ? p : fallback;
+        } catch (_) {}
+    }
+    return fallback;
+}
+
+function normalizeZoneRecord(r) {
+    if (!r) return null;
+    const coords = typeof r.boundary_coordinates === "string"
+        ? (() => { try { return JSON.parse(r.boundary_coordinates); } catch (_) { return []; } })()
+        : (Array.isArray(r.boundary_coordinates) ? r.boundary_coordinates : []);
+
+    const isActiveLegacy = r.is_active !== false && r.is_serviceable !== false;
+    const statusRaw = String(r.service_status || (isActiveLegacy ? "active" : "inactive")).toLowerCase().trim();
+    const serviceStatus = ["active", "inactive", "suspended"].includes(statusRaw)
+        ? statusRaw
+        : (isActiveLegacy ? "active" : "inactive");
+
+    const baseCharge = Number(r.delivery_charge || 0);
+    const baseMin = Number(r.minimum_order_amount || 0);
+    const baseEta = r.estimated_delivery_time || "30-45 minutes";
+
+    // Strictly independent Thulirva & KC toggles (legacy zones default to Thulirva only, never auto-enabling KC)
+    const thulirvaEnabled = r.thulirva_enabled !== undefined && r.thulirva_enabled !== null
+        ? Boolean(r.thulirva_enabled)
+        : true;
+    const kcEnabled = r.kc_enabled !== undefined && r.kc_enabled !== null
+        ? Boolean(r.kc_enabled)
+        : false;
+
+    const thulirvaCharge = r.thulirva_delivery_charge !== undefined && r.thulirva_delivery_charge !== null
+        ? Number(r.thulirva_delivery_charge)
+        : baseCharge;
+    const kcCharge = r.kc_delivery_charge !== undefined && r.kc_delivery_charge !== null
+        ? Number(r.kc_delivery_charge)
+        : (baseCharge > 0 ? baseCharge : 40);
+
+    const thulirvaMin = r.thulirva_min_order !== undefined && r.thulirva_min_order !== null
+        ? Number(r.thulirva_min_order)
+        : baseMin;
+    const kcMin = r.kc_min_order !== undefined && r.kc_min_order !== null
+        ? Number(r.kc_min_order)
+        : (baseMin > 0 ? baseMin : 299);
+
+    const thulirvaEta = r.thulirva_eta || baseEta;
+    const kcEta = r.kc_eta || "Pre-order slot delivery";
+
+    const slots = parseJsonArray(r.delivery_slots, ["6:00 AM - 8:00 AM", "8:00 AM - 10:00 AM", "5:00 PM - 7:00 PM"]);
+    const availCats = parseJsonArray(r.available_categories, []);
+    const unavailProdIds = parseJsonArray(r.unavailable_product_ids, []).map(Number).filter(n => !isNaN(n));
+
+    let zoneColor = "#94A3B8"; // inactive
+    if (serviceStatus === "suspended") zoneColor = "#D97706";
+    else if (serviceStatus === "active") {
+        if (thulirvaEnabled && kcEnabled) zoneColor = "#15803D";
+        else if (thulirvaEnabled) zoneColor = "#174B36";
+        else if (kcEnabled) zoneColor = "#D4A63D";
+    }
+
+    return {
+        id: Number(r.id),
+        area_name: r.area_name,
+        city: r.city || "Chennai",
+        state: r.state || "Tamil Nadu",
+        pincode: r.pincode || "",
+        boundary_type: r.boundary_type === "circle" ? "circle" : "polygon",
+        boundary_coordinates: coords,
+        latitude: Number(r.latitude || 13.0827),
+        longitude: Number(r.longitude || 80.2707),
+        radius_meters: Number(r.radius_meters || 5000),
+        is_serviceable: serviceStatus === "active" && (thulirvaEnabled || kcEnabled),
+        is_active: serviceStatus === "active",
+        service_status: serviceStatus,
+        coverage_status: serviceStatus === "active" ? "active" : (serviceStatus === "suspended" ? "suspended" : "coming_soon"),
+        suspension_reason: r.suspension_reason || "",
+        thulirva_enabled: thulirvaEnabled,
+        kc_enabled: kcEnabled,
+        thulirva_delivery_charge: thulirvaCharge,
+        kc_delivery_charge: kcCharge,
+        thulirva_min_order: thulirvaMin,
+        kc_min_order: kcMin,
+        thulirva_eta: thulirvaEta,
+        kc_eta: kcEta,
+        delivery_charge: baseCharge,
+        minimum_order_amount: baseMin,
+        estimated_delivery_time: baseEta,
+        delivery_slots: slots,
+        available_categories: availCats,
+        unavailable_product_ids: unavailProdIds,
+        kc_preorder_enabled: r.kc_preorder_enabled !== false,
+        assigned_hub: r.assigned_hub || "Padur Central Hub",
+        zone_color: zoneColor,
+        created_at: r.created_at,
+        updated_at: r.updated_at
+    };
+}
+
+function pointMatchesZone(lat, lng, zone) {
+    if (!zone) return false;
+    if (zone.boundary_type === "circle") {
+        const dist = haversineDistanceMeters(lat, lng, Number(zone.latitude), Number(zone.longitude));
+        return dist <= Number(zone.radius_meters || 5000);
+    }
+    if (Array.isArray(zone.boundary_coordinates) && zone.boundary_coordinates.length >= 3) {
+        return pointInPolygon([lat, lng], zone.boundary_coordinates);
+    }
+    if (zone.latitude && zone.longitude) {
+        const dist = haversineDistanceMeters(lat, lng, Number(zone.latitude), Number(zone.longitude));
+        return dist <= Number(zone.radius_meters || 5000);
+    }
+    return false;
+}
+
 /**
  * Fetch all areas from database or memory
  */
-async function getAllAreas({ includeInactive = true } = {}) {
+async function getAllAreas({ includeInactive = true, service_type = null } = {}) {
+    let all = [];
     try {
-        let sql = "SELECT * FROM serviceable_areas";
-        if (!includeInactive) {
-            sql += " WHERE is_active = true AND is_serviceable = true";
-        }
-        sql += " ORDER BY area_name ASC";
-        const result = await pool.query(sql);
+        const result = await pool.query("SELECT * FROM serviceable_areas ORDER BY area_name ASC");
         if (result.rows && result.rows.length > 0) {
-            const areas = result.rows.map(r => ({
-                id: r.id,
-                area_name: r.area_name,
-                city: r.city,
-                state: r.state,
-                pincode: r.pincode,
-                boundary_type: r.boundary_type,
-                boundary_coordinates: typeof r.boundary_coordinates === "string" ? JSON.parse(r.boundary_coordinates) : r.boundary_coordinates,
-                latitude: Number(r.latitude),
-                longitude: Number(r.longitude),
-                radius_meters: Number(r.radius_meters || 5000),
-                is_serviceable: r.is_serviceable,
-                is_active: r.is_active,
-                delivery_charge: Number(r.delivery_charge || 0),
-                minimum_order_amount: Number(r.minimum_order_amount || 0),
-                estimated_delivery_time: r.estimated_delivery_time,
-                created_at: r.created_at,
-                updated_at: r.updated_at
-            }));
-
-            const active = areas.filter(a => a.is_active && a.is_serviceable).length;
-            const inactive = areas.length - active;
-
-            return {
-                total: areas.length,
-                active,
-                inactive,
-                areas
-            };
+            all = result.rows.map(normalizeZoneRecord);
         }
     } catch (_) {}
 
-    // Fallback to memory
-    let list = [...MEMORY_AREAS];
-    if (!includeInactive) {
-        list = list.filter(a => a.is_active && a.is_serviceable);
+    if (!all.length) {
+        all = MEMORY_AREAS.map(normalizeZoneRecord);
     }
-    const activeCount = MEMORY_AREAS.filter(a => a.is_active && a.is_serviceable).length;
-    const inactiveCount = MEMORY_AREAS.length - activeCount;
+
+    const activeCount = all.filter(a => a.service_status === "active").length;
+    const suspendedCount = all.filter(a => a.service_status === "suspended").length;
+    const inactiveCount = all.length - activeCount - suspendedCount;
+
+    let list = includeInactive ? all : all.filter(a => a.service_status === "active");
+    if (service_type && service_type !== "all") {
+        const svc = normalizeServiceType(service_type, DAILY_SERVICE, false);
+        list = list.filter(a => svc === MEAT_SERVICE ? a.kc_enabled : a.thulirva_enabled);
+    }
 
     return {
-        total: MEMORY_AREAS.length,
+        total: all.length,
         active: activeCount,
+        suspended: suspendedCount,
         inactive: inactiveCount,
         areas: list
     };
@@ -495,7 +617,9 @@ function normalizeLocality(text) {
 }
 
 /**
- * Check serviceability for coordinates, pincode, area_name, locality and/or address
+ * Dual-Service Polygon/Circle Serviceability Checker
+ * Evaluates Thulirva (daily_essentials) and Kari & Catch (meat_seafood) independently.
+ * NEVER assumes a PIN code is serviceable when explicit coordinates fall outside all configured zones.
  */
 async function checkServiceability({
     latitude,
@@ -506,10 +630,16 @@ async function checkServiceability({
     locality,
     address,
     zone,
-    delivery_location
+    delivery_location,
+    service_type,
+    product_id,
+    category,
+    bypass_cache = false
 } = {}) {
     const lat = latitude !== undefined && latitude !== null && latitude !== "" ? Number(latitude) : null;
     const lng = longitude !== undefined && longitude !== null && longitude !== "" ? Number(longitude) : null;
+    const hasCoords = lat !== null && lng !== null && !Number.isNaN(lat) && !Number.isNaN(lng);
+
     const rawPin = pincode || "";
     const cleanPin = String(rawPin).trim().replace(/\D/g, "");
     const pin = cleanPin.length >= 6 ? cleanPin.slice(0, 6) : (cleanPin.length > 0 ? cleanPin : null);
@@ -517,165 +647,203 @@ async function checkServiceability({
     const inputName = (area_name || area || locality || zone || delivery_location || "").trim();
     const cleanInputName = normalizeLocality(inputName);
     const cleanAddress = (address || "").toLowerCase();
+    const requestedSvc = service_type && String(service_type).toLowerCase() !== "all"
+        ? normalizeServiceType(service_type, null, false)
+        : null;
 
-    // Check if any location signal was provided
-    if (lat === null && lng === null && !pin && !cleanInputName && !cleanAddress) {
+    if (!hasCoords && !pin && !cleanInputName && !cleanAddress) {
         return {
             success: true,
             serviceable: false,
-            message: "Please provide coordinates, pincode, or locality to check serviceability",
+            availability_mode: "none",
+            services: {
+                [DAILY_SERVICE]: { available: false, reason: "Location not selected" },
+                [MEAT_SERVICE]: { available: false, reason: "Location not selected" }
+            },
+            message: "Please provide coordinates, address, or pincode to check delivery availability.",
             area: null
         };
     }
 
-    // Fetch all configured areas (both active and coming-soon) to differentiate between Coming Soon vs completely outside
-    const { areas } = await getAllAreas({ includeInactive: true });
+    const cacheKey = hasCoords && !product_id && !category
+        ? `${lat.toFixed(4)}:${lng.toFixed(4)}:${requestedSvc || "both"}`
+        : null;
+    if (cacheKey && !bypass_cache) {
+        const hit = getCachedCheck(cacheKey);
+        if (hit) return hit;
+    }
 
-    let matchedArea = null;
+    const { areas } = await getAllAreas({ includeInactive: true });
+    let matchedZones = [];
     let matchType = null;
 
-    // 1. Polygon / Geofence Check (Highest Precision)
-    if (lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng)) {
-        for (const a of areas) {
-            if (a.boundary_coordinates && Array.isArray(a.boundary_coordinates) && a.boundary_coordinates.length >= 3) {
-                if (pointInPolygon([lat, lng], a.boundary_coordinates)) {
-                    matchedArea = a;
-                    matchType = "polygon";
-                    break;
+    if (hasCoords) {
+        // Strict polygon/circle validation ONLY when coordinates are provided.
+        // Do NOT fall back to PIN code or locality text if GPS/selected pin is outside every marked zone!
+        for (const z of areas) {
+            if (pointMatchesZone(lat, lng, z)) {
+                matchedZones.push({ zone: z, matchType: z.boundary_type === "circle" ? "circle" : "polygon" });
+            }
+        }
+        if (matchedZones.length > 0) {
+            matchType = matchedZones[0].matchType;
+        }
+    } else {
+        // No coordinates supplied: lookup by PIN/locality explicitly flagged as pin_verified_only
+        if (pin) {
+            for (const z of areas) {
+                if (matchPincode(pin, z.pincode)) matchedZones.push({ zone: z, matchType: "pincode" });
+            }
+        }
+        if (!matchedZones.length && cleanInputName) {
+            const rawIn = inputName.toLowerCase().trim();
+            for (const z of areas) {
+                const rawArea = String(z.area_name || "").toLowerCase().trim();
+                if (rawArea === rawIn || normalizeLocality(rawArea) === cleanInputName) {
+                    matchedZones.push({ zone: z, matchType: "locality_exact" });
                 }
             }
         }
-
-        // 2. Radius Check (if not matched by polygon)
-        if (!matchedArea) {
-            for (const a of areas) {
-                if (a.latitude && a.longitude) {
-                    const dist = haversineDistanceMeters(lat, lng, a.latitude, a.longitude);
-                    const allowedRadius = a.radius_meters || 5000;
-                    if (dist <= allowedRadius) {
-                        matchedArea = a;
-                        matchType = "radius";
-                        break;
-                    }
+        if (!matchedZones.length && cleanAddress) {
+            for (const z of areas) {
+                if (z.pincode && matchPincode(cleanAddress, z.pincode)) {
+                    matchedZones.push({ zone: z, matchType: "address_pincode" });
                 }
             }
         }
+        if (matchedZones.length > 0) matchType = matchedZones[0].matchType;
     }
 
-    // 3. Pincode Check
-    if (!matchedArea && pin) {
-        for (const a of areas) {
-            if (matchPincode(pin, a.pincode)) {
-                matchedArea = a;
-                matchType = "pincode";
-                break;
+    const buildServiceState = (svc) => {
+        const isMeat = svc === MEAT_SERVICE;
+        const enabledZones = matchedZones.map(m => m.zone).filter(z => isMeat ? z.kc_enabled : z.thulirva_enabled);
+        const activeZone = enabledZones.find(z => z.service_status === "active");
+        const suspendedZone = !activeZone ? enabledZones.find(z => z.service_status === "suspended") : null;
+        const inactiveZone = !activeZone && !suspendedZone ? enabledZones[0] : null;
+
+        if (activeZone) {
+            let itemBlocked = false;
+            let itemBlockReason = "";
+            if (product_id !== undefined && product_id !== null && activeZone.unavailable_product_ids.includes(Number(product_id))) {
+                itemBlocked = true;
+                itemBlockReason = "This product is currently unavailable in your delivery zone.";
             }
-        }
-    }
-
-    // 4. Locality / Area Name Normalization Check
-    if (!matchedArea && (cleanInputName || inputName)) {
-        const rawInput = inputName.toLowerCase().trim();
-
-        // Pass 1: Exact case-insensitive area name match
-        for (const a of areas) {
-            const rawArea = (a.area_name || "").toLowerCase().trim();
-            if (rawArea && (rawArea === rawInput || rawArea === cleanInputName)) {
-                matchedArea = a;
-                matchType = "locality_exact";
-                break;
-            }
-        }
-
-        // Pass 2: Whole word / token boundary match (minimum 3 characters to avoid false matches)
-        if (!matchedArea) {
-            const inputTokens = cleanInputName.split(/\s+/).filter(t => t.length >= 3);
-            for (const a of areas) {
-                const cleanArea = normalizeLocality(a.area_name);
-                const areaTokens = cleanArea.split(/\s+/).filter(t => t.length >= 3);
-                const hasMatchingToken = inputTokens.some(it => areaTokens.includes(it));
-                if (hasMatchingToken || (cleanArea.length >= 4 && new RegExp(`\\b${cleanArea}\\b`, "i").test(cleanInputName))) {
-                    matchedArea = a;
-                    matchType = "locality_name";
-                    break;
+            if (!itemBlocked && category && activeZone.available_categories.length > 0) {
+                const normCat = String(category).toLowerCase().trim();
+                const allowed = activeZone.available_categories.some(c => String(c).toLowerCase().trim() === normCat);
+                if (!allowed) {
+                    itemBlocked = true;
+                    itemBlockReason = `Category '${category}' is not enabled in ${activeZone.area_name}.`;
                 }
             }
-        }
-    }
-
-    // 5. Full Address Text Matching Check (fallback if address contains area name or pincode)
-    if (!matchedArea && cleanAddress) {
-        for (const a of areas) {
-            const rawArea = (a.area_name || "").toLowerCase().trim();
-            if (rawArea.length >= 3) {
-                const regex = new RegExp(`(^|[^a-z0-9])${rawArea}([^a-z0-9]|$)`, "i");
-                if (regex.test(cleanAddress)) {
-                    matchedArea = a;
-                    matchType = "address_text";
-                    break;
-                }
-            }
-            if (a.pincode && matchPincode(cleanAddress, a.pincode)) {
-                matchedArea = a;
-                matchType = "address_pincode";
-                break;
-            }
-        }
-    }
-
-    // If an area was matched, verify its operational status (Active vs Coming Soon)
-    if (matchedArea) {
-        const isOperational = Boolean(matchedArea.is_active && matchedArea.is_serviceable);
-        if (isOperational) {
+            const preorderOk = isMeat ? Boolean(activeZone.kc_preorder_enabled) : false;
             return {
-                success: true,
-                serviceable: true,
-                matchType,
-                message: "Available for Delivery",
-                area: {
-                    id: matchedArea.id,
-                    name: matchedArea.area_name,
-                    area_name: matchedArea.area_name,
-                    city: matchedArea.city,
-                    state: matchedArea.state,
-                    pincode: matchedArea.pincode,
-                    deliveryCharge: matchedArea.delivery_charge || 0,
-                    minimumOrderAmount: matchedArea.minimum_order_amount || 0,
-                    estimatedDeliveryTime: matchedArea.estimated_delivery_time || "25-35 minutes",
-                    latitude: matchedArea.latitude,
-                    longitude: matchedArea.longitude,
-                    status: "active"
-                }
-            };
-        } else {
-            return {
-                success: true,
-                serviceable: false,
-                matchType,
-                message: `Coming Soon to ${matchedArea.area_name}! We're working hard to expand delivery to your area soon.`,
-                area: {
-                    id: matchedArea.id,
-                    name: matchedArea.area_name,
-                    area_name: matchedArea.area_name,
-                    city: matchedArea.city,
-                    state: matchedArea.state,
-                    pincode: matchedArea.pincode,
-                    status: "coming_soon"
-                }
+                available: !itemBlocked,
+                suspended: false,
+                zone_id: activeZone.id,
+                zone_name: activeZone.area_name,
+                city: activeZone.city,
+                pincode: activeZone.pincode,
+                delivery_charge: isMeat ? activeZone.kc_delivery_charge : activeZone.thulirva_delivery_charge,
+                min_order: isMeat ? activeZone.kc_min_order : activeZone.thulirva_min_order,
+                eta: isMeat ? activeZone.kc_eta : activeZone.thulirva_eta,
+                slots: activeZone.delivery_slots,
+                preorder_enabled: preorderOk,
+                assigned_hub: activeZone.assigned_hub,
+                reason: itemBlocked ? itemBlockReason : "Available for delivery"
             };
         }
-    }
-
-    return {
-        success: true,
-        serviceable: false,
-        message: "Sorry! Thulirva is not available in your area yet. We're working hard to bring fresh dairy products to your doorstep.",
-        area: null
+        if (suspendedZone) {
+            return {
+                available: false,
+                suspended: true,
+                zone_id: suspendedZone.id,
+                zone_name: suspendedZone.area_name,
+                reason: suspendedZone.suspension_reason || `Delivery temporarily suspended in ${suspendedZone.area_name}.`
+            };
+        }
+        return {
+            available: false,
+            suspended: false,
+            zone_id: inactiveZone ? inactiveZone.id : null,
+            zone_name: inactiveZone ? inactiveZone.area_name : null,
+            reason: inactiveZone
+                ? `Coming soon to ${inactiveZone.area_name}.`
+                : `Not available in this location yet.`
+        };
     };
+
+    const thulirvaState = buildServiceState(DAILY_SERVICE);
+    const kcState = buildServiceState(MEAT_SERVICE);
+
+    let availabilityMode = "none";
+    if (thulirvaState.available && kcState.available) availabilityMode = "both";
+    else if (thulirvaState.available) availabilityMode = "thulirva_only";
+    else if (kcState.available) availabilityMode = "kc_only";
+
+    const targetState = requestedSvc
+        ? (requestedSvc === MEAT_SERVICE ? kcState : thulirvaState)
+        : null;
+    const isServiceable = targetState ? targetState.available : (availabilityMode !== "none");
+
+    const primaryZone = matchedZones.find(m => m.zone.service_status === "active")?.zone
+        || matchedZones[0]?.zone
+        || null;
+
+    let message = "Delivery not available in this location yet.";
+    if (requestedSvc) {
+        message = targetState.available
+            ? `Available for ${requestedSvc === MEAT_SERVICE ? "Kari & Catch" : "Thulirva"} delivery in ${targetState.zone_name}.`
+            : targetState.reason;
+    } else if (availabilityMode === "both") {
+        message = "Both Thulirva & Kari & Catch deliver to your location!";
+    } else if (availabilityMode === "thulirva_only") {
+        message = "Thulirva (Dairy & Agro) is available here. Kari & Catch is not yet available in this zone.";
+    } else if (availabilityMode === "kc_only") {
+        message = "Kari & Catch (Meat & Seafood) is available here. Thulirva Daily Essentials is not yet available in this zone.";
+    } else if (thulirvaState.suspended || kcState.suspended) {
+        message = thulirvaState.suspended ? thulirvaState.reason : kcState.reason;
+    } else if (primaryZone) {
+        message = `Coming soon to ${primaryZone.area_name}.`;
+    }
+
+    const response = {
+        success: true,
+        serviceable: isServiceable,
+        availability_mode: availabilityMode,
+        matchType,
+        pin_verified_only: !hasCoords,
+        cached: false,
+        message,
+        services: {
+            [DAILY_SERVICE]: thulirvaState,
+            [MEAT_SERVICE]: kcState
+        },
+        area: primaryZone ? {
+            id: primaryZone.id,
+            name: primaryZone.area_name,
+            area_name: primaryZone.area_name,
+            city: primaryZone.city,
+            state: primaryZone.state,
+            pincode: primaryZone.pincode,
+            deliveryCharge: (requestedSvc === MEAT_SERVICE ? kcState.delivery_charge : thulirvaState.delivery_charge) ?? primaryZone.delivery_charge ?? 0,
+            minimumOrderAmount: (requestedSvc === MEAT_SERVICE ? kcState.min_order : thulirvaState.min_order) ?? primaryZone.minimum_order_amount ?? 0,
+            estimatedDeliveryTime: (requestedSvc === MEAT_SERVICE ? kcState.eta : thulirvaState.eta) ?? primaryZone.estimated_delivery_time,
+            latitude: primaryZone.latitude,
+            longitude: primaryZone.longitude,
+            status: primaryZone.service_status,
+            thulirva_enabled: primaryZone.thulirva_enabled,
+            kc_enabled: primaryZone.kc_enabled,
+            zone_color: primaryZone.zone_color
+        } : null
+    };
+
+    if (cacheKey) setCachedCheck(cacheKey, response);
+    return response;
 }
 
 /**
- * Create a new serviceable area
+ * Create a new serviceable area (supports independent Thulirva & Kari & Catch config)
  */
 async function createArea(data) {
     const {
@@ -690,9 +858,24 @@ async function createArea(data) {
         radius_meters = 5000,
         is_serviceable = true,
         is_active = true,
+        service_status,
+        suspension_reason = "",
+        thulirva_enabled = true,
+        kc_enabled = false,
         delivery_charge = 0,
         minimum_order_amount = 0,
-        estimated_delivery_time = "30-45 minutes"
+        estimated_delivery_time = "30-45 minutes",
+        thulirva_delivery_charge,
+        kc_delivery_charge,
+        thulirva_min_order,
+        kc_min_order,
+        thulirva_eta,
+        kc_eta,
+        delivery_slots,
+        available_categories,
+        unavailable_product_ids,
+        kc_preorder_enabled = true,
+        assigned_hub = "Padur Central Hub"
     } = data;
 
     if (!area_name || !pincode) {
@@ -701,26 +884,53 @@ async function createArea(data) {
 
     const lat = Number(latitude || 13.0827);
     const lng = Number(longitude || 80.2707);
+    const bType = boundary_type === "circle" ? "circle" : "polygon";
     const coords = boundary_coordinates && Array.isArray(boundary_coordinates) && boundary_coordinates.length >= 3
         ? boundary_coordinates
         : generatePolygonForCenter(lat, lng);
+
+    const status = ["active", "inactive", "suspended"].includes(String(service_status || "").toLowerCase())
+        ? String(service_status).toLowerCase()
+        : (is_active && is_serviceable ? "active" : "inactive");
+    const activeBool = status === "active";
+    const thCharge = thulirva_delivery_charge !== undefined ? Number(thulirva_delivery_charge) : Number(delivery_charge);
+    const kCharge = kc_delivery_charge !== undefined ? Number(kc_delivery_charge) : Number(delivery_charge || 40);
+    const thMin = thulirva_min_order !== undefined ? Number(thulirva_min_order) : Number(minimum_order_amount);
+    const kMin = kc_min_order !== undefined ? Number(kc_min_order) : Number(minimum_order_amount || 299);
+    const thEta = thulirva_eta || estimated_delivery_time;
+    const kEta = kc_eta || "Pre-order slot delivery";
+    const slotsArr = parseJsonArray(delivery_slots, ["6:00 AM - 8:00 AM", "8:00 AM - 10:00 AM", "5:00 PM - 7:00 PM"]);
+    const catsArr = parseJsonArray(available_categories, []);
+    const blockedProds = parseJsonArray(unavailable_product_ids, []).map(Number).filter(n => !isNaN(n));
+
+    invalidateServiceabilityCache();
 
     try {
         const result = await pool.query(`
             INSERT INTO serviceable_areas (
                 area_name, city, state, pincode, boundary_type, boundary_coordinates,
                 latitude, longitude, radius_meters, is_serviceable, is_active,
-                delivery_charge, minimum_order_amount, estimated_delivery_time
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-            RETURNING *
+                delivery_charge, minimum_order_amount, estimated_delivery_time,
+                thulirva_enabled, kc_enabled, service_status, suspension_reason,
+                thulirva_delivery_charge, kc_delivery_charge, thulirva_min_order, kc_min_order,
+                thulirva_eta, kc_eta, delivery_slots, available_categories,
+                unavailable_product_ids, kc_preorder_enabled, assigned_hub
+            ) VALUES (
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+                $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29
+            ) RETURNING *
         `, [
-            area_name, city, state, pincode, boundary_type, JSON.stringify(coords),
-            lat, lng, radius_meters, Boolean(is_serviceable), Boolean(is_active),
-            Number(delivery_charge), Number(minimum_order_amount), estimated_delivery_time
+            area_name, city, state, pincode, bType, JSON.stringify(coords),
+            lat, lng, Number(radius_meters) || 5000, activeBool, activeBool,
+            Number(delivery_charge), Number(minimum_order_amount), estimated_delivery_time,
+            Boolean(thulirva_enabled), Boolean(kc_enabled), status, suspension_reason || "",
+            thCharge, kCharge, thMin, kMin, thEta, kEta,
+            JSON.stringify(slotsArr), JSON.stringify(catsArr),
+            JSON.stringify(blockedProds), Boolean(kc_preorder_enabled), assigned_hub
         ]);
 
         if (result.rows.length) {
-            const newArea = result.rows[0];
+            const newArea = normalizeZoneRecord(result.rows[0]);
             MEMORY_AREAS.push(newArea);
             saveAreasToDisk(MEMORY_AREAS);
             return newArea;
@@ -730,25 +940,35 @@ async function createArea(data) {
     }
 
     const newId = MEMORY_AREAS.length ? Math.max(...MEMORY_AREAS.map(a => Number(a.id) || 0)) + 1 : 1;
-    const newArea = {
+    const newArea = normalizeZoneRecord({
         id: newId,
-        area_name,
-        city,
-        state,
-        pincode,
-        boundary_type,
+        area_name, city, state, pincode,
+        boundary_type: bType,
         boundary_coordinates: coords,
-        latitude: lat,
-        longitude: lng,
-        radius_meters,
-        is_serviceable: Boolean(is_serviceable),
-        is_active: Boolean(is_active),
+        latitude: lat, longitude: lng,
+        radius_meters: Number(radius_meters) || 5000,
+        is_serviceable: activeBool, is_active: activeBool,
+        service_status: status,
+        suspension_reason: suspension_reason || "",
+        thulirva_enabled: Boolean(thulirva_enabled),
+        kc_enabled: Boolean(kc_enabled),
         delivery_charge: Number(delivery_charge),
         minimum_order_amount: Number(minimum_order_amount),
         estimated_delivery_time,
+        thulirva_delivery_charge: thCharge,
+        kc_delivery_charge: kCharge,
+        thulirva_min_order: thMin,
+        kc_min_order: kMin,
+        thulirva_eta: thEta,
+        kc_eta: kEta,
+        delivery_slots: slotsArr,
+        available_categories: catsArr,
+        unavailable_product_ids: blockedProds,
+        kc_preorder_enabled: Boolean(kc_preorder_enabled),
+        assigned_hub,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-    };
+    });
     MEMORY_AREAS.push(newArea);
     saveAreasToDisk(MEMORY_AREAS);
     return newArea;
@@ -759,14 +979,20 @@ async function createArea(data) {
  */
 async function updateArea(id, data) {
     const numericId = parseInt(id, 10);
-    const existing = MEMORY_AREAS.find(a => a.id === numericId);
+    const existing = MEMORY_AREAS.find(a => Number(a.id) === numericId);
 
-    const lat = data.latitude !== undefined ? Number(data.latitude) : (existing ? existing.latitude : 13.0827);
-    const lng = data.longitude !== undefined ? Number(data.longitude) : (existing ? existing.longitude : 80.2707);
-
+    const lat = data.latitude !== undefined ? Number(data.latitude) : (existing ? Number(existing.latitude) : 13.0827);
+    const lng = data.longitude !== undefined ? Number(data.longitude) : (existing ? Number(existing.longitude) : 80.2707);
     const coords = data.boundary_coordinates && Array.isArray(data.boundary_coordinates) && data.boundary_coordinates.length >= 3
         ? data.boundary_coordinates
-        : (data.latitude || data.longitude ? generatePolygonForCenter(lat, lng) : (existing ? existing.boundary_coordinates : generatePolygonForCenter(lat, lng)));
+        : (existing ? existing.boundary_coordinates : generatePolygonForCenter(lat, lng));
+
+    const status = data.service_status !== undefined
+        ? (["active", "inactive", "suspended"].includes(String(data.service_status).toLowerCase()) ? String(data.service_status).toLowerCase() : null)
+        : (data.is_active !== undefined ? (data.is_active ? "active" : "inactive") : null);
+    const activeBool = status !== null ? status === "active" : (data.is_active !== undefined ? Boolean(data.is_active) : null);
+
+    invalidateServiceabilityCache();
 
     try {
         await pool.query(`
@@ -785,8 +1011,23 @@ async function updateArea(id, data) {
                 delivery_charge = COALESCE($12, delivery_charge),
                 minimum_order_amount = COALESCE($13, minimum_order_amount),
                 estimated_delivery_time = COALESCE($14, estimated_delivery_time),
+                thulirva_enabled = COALESCE($15, thulirva_enabled),
+                kc_enabled = COALESCE($16, kc_enabled),
+                service_status = COALESCE($17, service_status),
+                suspension_reason = COALESCE($18, suspension_reason),
+                thulirva_delivery_charge = COALESCE($19, thulirva_delivery_charge),
+                kc_delivery_charge = COALESCE($20, kc_delivery_charge),
+                thulirva_min_order = COALESCE($21, thulirva_min_order),
+                kc_min_order = COALESCE($22, kc_min_order),
+                thulirva_eta = COALESCE($23, thulirva_eta),
+                kc_eta = COALESCE($24, kc_eta),
+                delivery_slots = COALESCE($25, delivery_slots),
+                available_categories = COALESCE($26, available_categories),
+                unavailable_product_ids = COALESCE($27, unavailable_product_ids),
+                kc_preorder_enabled = COALESCE($28, kc_preorder_enabled),
+                assigned_hub = COALESCE($29, assigned_hub),
                 updated_at = CURRENT_TIMESTAMP
-            WHERE id = $15
+            WHERE id = $30
         `, [
             data.area_name,
             data.city,
@@ -797,24 +1038,44 @@ async function updateArea(id, data) {
             data.latitude !== undefined ? Number(data.latitude) : null,
             data.longitude !== undefined ? Number(data.longitude) : null,
             data.radius_meters !== undefined ? Number(data.radius_meters) : null,
-            data.is_serviceable !== undefined ? Boolean(data.is_serviceable) : null,
-            data.is_active !== undefined ? Boolean(data.is_active) : null,
+            activeBool,
+            activeBool,
             data.delivery_charge !== undefined ? Number(data.delivery_charge) : null,
             data.minimum_order_amount !== undefined ? Number(data.minimum_order_amount) : null,
             data.estimated_delivery_time,
+            data.thulirva_enabled !== undefined ? Boolean(data.thulirva_enabled) : null,
+            data.kc_enabled !== undefined ? Boolean(data.kc_enabled) : null,
+            status,
+            data.suspension_reason !== undefined ? data.suspension_reason : null,
+            data.thulirva_delivery_charge !== undefined ? Number(data.thulirva_delivery_charge) : null,
+            data.kc_delivery_charge !== undefined ? Number(data.kc_delivery_charge) : null,
+            data.thulirva_min_order !== undefined ? Number(data.thulirva_min_order) : null,
+            data.kc_min_order !== undefined ? Number(data.kc_min_order) : null,
+            data.thulirva_eta,
+            data.kc_eta,
+            data.delivery_slots !== undefined ? JSON.stringify(parseJsonArray(data.delivery_slots)) : null,
+            data.available_categories !== undefined ? JSON.stringify(parseJsonArray(data.available_categories)) : null,
+            data.unavailable_product_ids !== undefined ? JSON.stringify(parseJsonArray(data.unavailable_product_ids).map(Number).filter(n => !isNaN(n))) : null,
+            data.kc_preorder_enabled !== undefined ? Boolean(data.kc_preorder_enabled) : null,
+            data.assigned_hub,
             numericId
         ]);
     } catch (_) {}
 
     if (existing) {
-        Object.assign(existing, {
+        const merged = normalizeZoneRecord({
+            ...existing,
             ...data,
             id: numericId,
             boundary_coordinates: coords,
             latitude: lat,
             longitude: lng,
+            service_status: status || existing.service_status,
+            is_active: activeBool !== null ? activeBool : existing.is_active,
+            is_serviceable: activeBool !== null ? activeBool : existing.is_serviceable,
             updated_at: new Date().toISOString()
         });
+        Object.assign(existing, merged);
         saveAreasToDisk(MEMORY_AREAS);
         return existing;
     }
@@ -826,23 +1087,26 @@ async function updateArea(id, data) {
  */
 async function toggleAreaStatus(id, isActive) {
     const numericId = parseInt(id, 10);
-    const activeBool = Boolean(isActive);
+    const current = MEMORY_AREAS.find(a => Number(a.id) === numericId);
+    const activeBool = isActive !== undefined ? Boolean(isActive) : !(current ? current.is_active : true);
+    const status = activeBool ? "active" : "inactive";
+    invalidateServiceabilityCache();
 
     try {
         await pool.query(`
             UPDATE serviceable_areas
-            SET is_active = $1, is_serviceable = $1, updated_at = CURRENT_TIMESTAMP
-            WHERE id = $2
-        `, [activeBool, numericId]);
+            SET is_active = $1, is_serviceable = $1, service_status = $2, updated_at = CURRENT_TIMESTAMP
+            WHERE id = $3
+        `, [activeBool, status, numericId]);
     } catch (_) {}
 
-    const area = MEMORY_AREAS.find(a => a.id === numericId);
-    if (area) {
-        area.is_active = activeBool;
-        area.is_serviceable = activeBool;
-        area.updated_at = new Date().toISOString();
+    if (current) {
+        current.is_active = activeBool;
+        current.is_serviceable = activeBool;
+        current.service_status = status;
+        current.updated_at = new Date().toISOString();
         saveAreasToDisk(MEMORY_AREAS);
-        return area;
+        return normalizeZoneRecord(current);
     }
     return null;
 }
@@ -852,23 +1116,95 @@ async function toggleAreaStatus(id, isActive) {
  */
 async function deleteArea(id) {
     const numericId = parseInt(id, 10);
+    invalidateServiceabilityCache();
     try {
-        // Soft deactivation to protect order and subscription foreign key references
         await pool.query(`
             UPDATE serviceable_areas
-            SET is_active = false, is_serviceable = false, updated_at = CURRENT_TIMESTAMP
+            SET is_active = false, is_serviceable = false, service_status = 'inactive', updated_at = CURRENT_TIMESTAMP
             WHERE id = $1
         `, [numericId]);
     } catch (_) {}
 
-    const idx = MEMORY_AREAS.findIndex(a => a.id === numericId);
+    const idx = MEMORY_AREAS.findIndex(a => Number(a.id) === numericId);
     if (idx !== -1) {
         MEMORY_AREAS[idx].is_active = false;
         MEMORY_AREAS[idx].is_serviceable = false;
+        MEMORY_AREAS[idx].service_status = "inactive";
         saveAreasToDisk(MEMORY_AREAS);
         return true;
     }
     return false;
+}
+
+/**
+ * Get customer & order insights for a delivery zone (Thulirva vs KC breakdown)
+ */
+async function getZoneInsights(zoneId) {
+    const id = parseInt(zoneId, 10);
+    const { areas } = await getAllAreas({ includeInactive: true });
+    const zone = areas.find(a => Number(a.id) === id);
+    if (!zone) return null;
+
+    let orders = [];
+    let partners = [];
+    try {
+        const oRes = await pool.query(
+            "SELECT id, order_number, customer_name, customer_phone, service_type, total, order_status, latitude, longitude, pincode, address, created_at FROM orders WHERE serviceable_area_id = $1 OR pincode = ANY(string_to_array(regexp_replace($2, '\\s+', '', 'g'), ',')) ORDER BY created_at DESC LIMIT 200",
+            [id, zone.pincode || ""]
+        );
+        orders = oRes.rows || [];
+    } catch (_) {
+        try {
+            const ordFile = path.join(DATA_DIR, "orders.json");
+            if (fs.existsSync(ordFile)) {
+                const raw = JSON.parse(fs.readFileSync(ordFile, "utf-8"));
+                orders = (Array.isArray(raw) ? raw : []).filter(o =>
+                    Number(o.serviceable_area_id) === id ||
+                    (o.latitude && o.longitude && pointMatchesZone(Number(o.latitude), Number(o.longitude), zone)) ||
+                    matchPincode(o.pincode, zone.pincode)
+                );
+            }
+        } catch (_) {}
+    }
+
+    try {
+        const pRes = await pool.query("SELECT id, name, phone, assigned_area, pincode, status, is_online, assigned_zone_ids, service_types FROM delivery_partners");
+        partners = (pRes.rows || []).filter(p => {
+            const zIds = parseJsonArray(p.assigned_zone_ids, []).map(Number);
+            if (zIds.includes(id)) return true;
+            if (p.pincode && matchPincode(p.pincode, zone.pincode)) return true;
+            const areaTxt = String(p.assigned_area || "").toLowerCase();
+            return areaTxt && areaTxt.includes(String(zone.area_name || "").toLowerCase());
+        });
+    } catch (_) {
+        try {
+            const pf = path.join(DATA_DIR, "delivery_partners.json");
+            if (fs.existsSync(pf)) {
+                const raw = JSON.parse(fs.readFileSync(pf, "utf-8"));
+                partners = (Array.isArray(raw) ? raw : []).filter(p =>
+                    (p.pincode && matchPincode(p.pincode, zone.pincode)) ||
+                    String(p.assigned_area || "").toLowerCase().includes(String(zone.area_name || "").toLowerCase())
+                );
+            }
+        } catch (_) {}
+    }
+
+    const thulirvaOrders = orders.filter(o => String(o.service_type || "daily_essentials").toLowerCase() !== "meat_seafood");
+    const kcOrders = orders.filter(o => String(o.service_type || "").toLowerCase() === "meat_seafood");
+    const uniqueCustomers = new Set(orders.map(o => o.customer_phone || o.customer_name).filter(Boolean)).size;
+
+    return {
+        zone: { id: zone.id, area_name: zone.area_name, city: zone.city, pincode: zone.pincode, service_status: zone.service_status },
+        metrics: {
+            total_orders: orders.length,
+            thulirva_orders: thulirvaOrders.length,
+            kc_orders: kcOrders.length,
+            unique_customers: uniqueCustomers,
+            assigned_partners: partners.length
+        },
+        orders: orders.slice(0, 50),
+        partners
+    };
 }
 
 module.exports = {
@@ -878,7 +1214,11 @@ module.exports = {
     updateArea,
     toggleAreaStatus,
     deleteArea,
+    getZoneInsights,
+    invalidateServiceabilityCache,
+    normalizeZoneRecord,
     pointInPolygon,
+    pointMatchesZone,
     haversineDistanceMeters
 };
 

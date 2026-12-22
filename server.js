@@ -533,6 +533,11 @@ app.get(["/recipes", "/recipes/", "/pages/recipes.html", "/pages/recipes"], (req
     return res.redirect(301, "/index.html");
 });
 
+// 0b. Redirect clean /download route to the official App Download page (prevents 404 & relative-path breakage)
+app.get(["/download", "/download/"], (req, res) => {
+    return res.redirect(301, "/download-app.html");
+});
+
 // 1. Customer Website Frontend (Thulirva + Isolated Kari & Catch Meat & Seafood)
 app.use("/kc", express.static(path.resolve(websitePath, "kc")));
 app.use(express.static(websitePath));

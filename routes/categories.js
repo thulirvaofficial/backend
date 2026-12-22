@@ -3,6 +3,13 @@ const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
 const { KC_STARTER_CATEGORIES, KC_STARTER_PRODUCTS } = require("../config/kcStarterCatalog");
+const {
+    DAILY_SERVICE,
+    MEAT_SERVICE,
+    normalizeServiceType,
+    classifyCategoryService,
+    classifyProductService
+} = require("../utils/serviceIsolation");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { uploadCategoryImage, CATEGORY_UPLOADS_DIR } = require("../middleware/uploadMiddleware");
 
@@ -166,7 +173,7 @@ function normalizeCategory(r) {
         appImage: imgPath,
         emoji: catIcon,
         category_icon: catIcon,
-        service_type: (r.service_type || "daily_essentials").toLowerCase().trim(),
+        service_type: classifyCategoryService(r),
         is_active: isActive,
         display_order: displayOrder,
         updated_at: updatedAt,
@@ -200,6 +207,7 @@ router.get(["/", "/all", "/list"], async (req, res) => {
                                  OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.name, '')), '_', ' '))
                                  OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.display_name, '')), '_', ' '))
                              )
+                             AND COALESCE(NULLIF(LOWER(p.service_type), ''), 'daily_essentials') = COALESCE(NULLIF(LOWER(c.service_type), ''), 'daily_essentials')
                        ), 0) AS item_count
                 FROM categories c
                 ORDER BY COALESCE(c.display_order, c.id) ASC, c.id ASC
@@ -221,7 +229,8 @@ router.get(["/", "/all", "/list"], async (req, res) => {
             categories = localCats.map(c => {
                 const norm = normalizeCategory(c);
                 const count = localProds.filter(p =>
-                    (p.status === "active" || !p.status) && p.is_active !== false && (
+                    (p.status === "active" || !p.status) && p.is_active !== false &&
+                    classifyProductService(p) === norm.service_type && (
                         (p.category_id !== undefined && Number(p.category_id) === Number(norm.id)) ||
                         String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.name.toLowerCase().replace(/_/g, " ").trim() ||
                         String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.displayName.toLowerCase().replace(/_/g, " ").trim()
@@ -240,9 +249,12 @@ router.get(["/", "/all", "/list"], async (req, res) => {
             ? categories
             : categories.filter(c => c.is_active !== false);
 
-        if (req.query.service_type && req.query.service_type !== "all") {
-            const targetSvc = String(req.query.service_type).toLowerCase().trim();
-            filtered = filtered.filter(c => (c.service_type || "daily_essentials") === targetSvc);
+        const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const targetSvc = isAdminEndpoint
+            ? normalizeServiceType(rawSvc, "all", true)
+            : normalizeServiceType(rawSvc, DAILY_SERVICE, true);
+        if (targetSvc !== "all") {
+            filtered = filtered.filter(c => c.service_type === targetSvc);
         }
 
         // Ensure sorted by display_order ASC
