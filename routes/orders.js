@@ -1327,16 +1327,182 @@ router.get("/admin/pickup", authenticateToken, adminOnly, async (req, res) => {
 });
 
 /* USER ORDERS (Strict Customer Isolation) */
-router.get("/user/:identifier", async (req, res) => {
+const resolveOrderSvc = (o) => {
+    if (!o) return DAILY_SERVICE;
+    if (o.service_type) return normalizeServiceType(o.service_type, DAILY_SERVICE, false);
+    if (o.scheduled_slot_id || o.scheduled_slot_label || o.preparation_status) return MEAT_SERVICE;
+    const items = Array.isArray(o.items) ? o.items : [];
+    if (items.length && items.every(it => classifyProductService(it) === MEAT_SERVICE)) return MEAT_SERVICE;
+    return DAILY_SERVICE;
+};
+
+const computeOrderCounts = (orders) => {
+    const list = Array.isArray(orders) ? orders : [];
+    let active = 0;
+    let preorders = 0;
+    let history = 0;
+    for (const o of list) {
+        const rawSt = String(o.preparation_status || o.order_status || o.status || "").toLowerCase();
+        const isHist = (rawSt.includes("deliver") && !rawSt.includes("out")) || rawSt.includes("cancel") || rawSt.includes("reject");
+        if (isHist) history++;
+        else active++;
+        if (o.scheduled_delivery_date || o.scheduled_slot_id || o.scheduled_slot_label) preorders++;
+    }
+    return { all: list.length, active, preorders, history };
+};
+
+const normalizeComparableUserId = (raw) => {
+    const s = String(raw || "").trim().toLowerCase().replace(/^(usr|cus)-?/i, "");
+    return s;
+};
+
+const isAdminUser = (u) => {
+    const r = String(u?.role || "").toLowerCase().trim();
+    return r === "admin" || r === "super_admin";
+};
+
+const userMatchesOrder = (u, o) => {
+    if (!u || !o) return false;
+    const myId = normalizeComparableUserId(u.id);
+    const myEmail = String(u.email || "").toLowerCase().trim();
+    const myPhone = String(u.phone || "").replace(/\D/g, "");
+    const oId = normalizeComparableUserId(o.user_id || o.userId);
+    const oEmail = String(o.customer_email || o.customerEmail || "").toLowerCase().trim();
+    const oPhone = String(o.customer_phone || o.customerPhone || "").replace(/\D/g, "");
+    if (myId && oId && myId === oId) return true;
+    if (myEmail && oEmail && myEmail === oEmail) return true;
+    if (myPhone && myPhone.length >= 10 && oPhone && (myPhone === oPhone || myPhone.endsWith(oPhone) || oPhone.endsWith(myPhone))) return true;
+    return false;
+};
+
+async function queryOrdersForIdentity({ userNumericId, userEmail, userPhone, ident, cleanDigits, serviceTypeFilter }) {
+    let whereClauses = [];
+    let params = [];
+
+    if (userNumericId) {
+        params.push(userNumericId);
+        whereClauses.push(`user_id = $${params.length}`);
+    }
+    if (userEmail) {
+        params.push(userEmail);
+        whereClauses.push(`LOWER(customer_email) = $${params.length}`);
+    }
+    if (userPhone && userPhone.length >= 10) {
+        params.push(userPhone);
+        whereClauses.push(`REPLACE(customer_phone, ' ', '') = $${params.length}`);
+    }
+
+    if (whereClauses.length === 0 && ident) {
+        params.push(ident);
+        whereClauses.push(`LOWER(COALESCE(user_id::text, '')) = $1 OR LOWER(customer_email) = $1`);
+    }
+
+    const whereSql = whereClauses.length
+        ? `WHERE (${whereClauses.join(" OR ")}) AND (LOWER(COALESCE(delivery_type, '')) != 'subscription')`
+        : "WHERE 1=0";
+    let orders = [];
+    try {
+        orders = await getOrdersWithItems(whereSql, params);
+    } catch (_) {
+        orders = [];
+    }
+
+    const dbIds = new Set((orders || []).filter(o => o && o.id != null).map(o => o.id.toString()));
+    const memOrders = (getMockOrders() || []).filter(o => {
+        if (!o) return false;
+        if (o.id != null && dbIds.has(o.id.toString())) return false;
+        if ((o.delivery_type || "").toLowerCase() === "subscription") return false;
+        if (o.id && o.id.toString().startsWith("SUB-")) return false;
+        const oUid = normalizeComparableUserId(o.user_id || o.userId);
+        const oEmail = (o.customer_email || o.customerEmail || "").toLowerCase().trim();
+        const oPhone = (o.customer_phone || o.customerPhone || "").replace(/\D/g, "");
+
+        if (userNumericId && oUid === String(userNumericId)) return true;
+        if (userEmail && oEmail === userEmail) return true;
+        if (userPhone && userPhone.length >= 10 && oPhone === userPhone) return true;
+        if (ident && (oUid === normalizeComparableUserId(ident) || oEmail === ident || (cleanDigits && cleanDigits.length >= 10 && oPhone === cleanDigits))) return true;
+        return false;
+    });
+
+    let allUserOrders = [...orders, ...memOrders].map(o => ({ ...o, service_type: resolveOrderSvc(o) }));
+    if (serviceTypeFilter && serviceTypeFilter !== "all") {
+        allUserOrders = allUserOrders.filter(o => o.service_type === serviceTypeFilter);
+    }
+    allUserOrders.sort((a, b) => {
+        const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        if (dateA !== dateB) return dateB - dateA;
+        return (parseInt(b.id, 10) || 0) - (parseInt(a.id, 10) || 0);
+    });
+    return allUserOrders;
+}
+
+/* AUTHENTICATED CUSTOMER ORDERS — uses ONLY verified req.user from server-side JWT */
+router.get("/my-orders", authenticateToken, async (req, res) => {
+    try {
+        const u = req.user || {};
+        const rawId = normalizeComparableUserId(u.id);
+        const userNumericId = rawId && /^\d+$/.test(rawId) ? parseInt(rawId, 10) : null;
+        const userEmail = u.email ? String(u.email).toLowerCase().trim() : null;
+        const userPhone = u.phone ? String(u.phone).replace(/\D/g, "") : null;
+        const serviceTypeFilter = req.query.service_type
+            ? (String(req.query.service_type).toLowerCase().trim() === "all"
+                ? "all"
+                : normalizeServiceType(req.query.service_type, DAILY_SERVICE, false))
+            : DAILY_SERVICE;
+
+        const filteredOrders = await queryOrdersForIdentity({
+            userNumericId,
+            userEmail,
+            userPhone,
+            ident: rawId || userEmail || userPhone || "",
+            cleanDigits: userPhone || "",
+            serviceTypeFilter
+        });
+        const enrichedUserOrders = await enrichOrdersWithPartners(filteredOrders);
+        return res.json({
+            success: true,
+            customer_id: u.id,
+            service_type: serviceTypeFilter,
+            counts: computeOrderCounts(enrichedUserOrders),
+            orders: enrichedUserOrders
+        });
+    } catch (err) {
+        console.error("[ORDERS MY-ORDERS ERROR]", err.message);
+        return res.status(500).json({ success: false, message: "Unable to load orders", orders: [], counts: { all: 0, active: 0, preorders: 0, history: 0 } });
+    }
+});
+
+/* AUTHENTICATED + AUTHORIZED USER ORDERS BY IDENTIFIER (backward compatibility) */
+router.get("/user/:identifier", authenticateToken, async (req, res) => {
     const rawIdent = req.params.identifier.trim();
     const ident = rawIdent.toLowerCase();
     const cleanDigits = rawIdent.replace(/\D/g, "");
     const isEmail = ident.includes("@");
     const isPhone = cleanDigits.length >= 10 && /^[6-9]\d{9}$/.test(cleanDigits);
-    const isCusCode = ident.startsWith("cus-") || ident.startsWith("cus");
+    const isCusCode = ident.startsWith("cus-") || ident.startsWith("cus") || ident.startsWith("usr-") || ident.startsWith("usr");
     const parsedCusNum = isCusCode && cleanDigits.length > 0 ? parseInt(cleanDigits, 10) : null;
     const isNumericId = (!isEmail && !isPhone && !isNaN(Number(ident))) || (parsedCusNum != null && !isNaN(parsedCusNum));
     const effectiveNumericId = isNumericId ? (parsedCusNum != null ? parsedCusNum : Number(ident)) : null;
+
+    // Authorization check: customers can ONLY read their own orders
+    if (!isAdminUser(req.user)) {
+        const callerId = normalizeComparableUserId(req.user?.id);
+        const callerEmail = String(req.user?.email || "").toLowerCase().trim();
+        const callerPhone = String(req.user?.phone || "").replace(/\D/g, "");
+        const targetIdNorm = normalizeComparableUserId(rawIdent);
+        const ownsTarget =
+            (callerId && targetIdNorm && callerId === targetIdNorm) ||
+            (callerEmail && isEmail && callerEmail === ident) ||
+            (callerPhone && isPhone && (callerPhone === cleanDigits || callerPhone.endsWith(cleanDigits) || cleanDigits.endsWith(callerPhone)));
+        if (!ownsTarget) {
+            return res.status(403).json({
+                success: false,
+                code: "FORBIDDEN",
+                message: "You are not authorized to access another customer's orders."
+            });
+        }
+    }
 
     try {
         let matchedUser = null;
@@ -1354,92 +1520,46 @@ router.get("/user/:identifier", async (req, res) => {
         const userNumericId = matchedUser ? matchedUser.id : (effectiveNumericId || null);
         const userEmail = matchedUser?.email ? matchedUser.email.toLowerCase().trim() : (isEmail ? ident : null);
         const userPhone = matchedUser?.phone ? matchedUser.phone.replace(/\D/g, "") : (isPhone ? cleanDigits : null);
-
-        let whereClauses = [];
-        let params = [];
-
-        if (userNumericId) {
-            params.push(userNumericId);
-            whereClauses.push(`user_id = $${params.length}`);
-        }
-        if (userEmail) {
-            params.push(userEmail);
-            whereClauses.push(`LOWER(customer_email) = $${params.length}`);
-        }
-        if (userPhone && userPhone.length >= 10) {
-            params.push(userPhone);
-            whereClauses.push(`REPLACE(customer_phone, ' ', '') = $${params.length}`);
-        }
-
-        if (whereClauses.length === 0) {
-            params.push(ident);
-            whereClauses.push(`LOWER(COALESCE(user_id::text, '')) = $1 OR LOWER(customer_email) = $1`);
-        }
-
-        const whereSql = `WHERE (${whereClauses.join(" OR ")}) AND (LOWER(COALESCE(delivery_type, '')) != 'subscription')`;
-        let orders = [];
-        try {
-            orders = await getOrdersWithItems(whereSql, params);
-        } catch (dbErr) {
-            orders = [];
-        }
-
-        // Merge in-memory / disk orders safely (strictly product orders only)
-        const dbIds = new Set((orders || []).filter(o => o && o.id != null).map(o => o.id.toString()));
-        const memOrders = (getMockOrders() || []).filter(o => {
-            if (!o) return false;
-            if (o.id != null && dbIds.has(o.id.toString())) return false;
-            if ((o.delivery_type || "").toLowerCase() === "subscription") return false;
-            if (o.id && o.id.toString().startsWith("SUB-")) return false;
-            const oUid = (o.user_id || o.userId || "").toString().trim();
-            const oEmail = (o.customer_email || o.customerEmail || "").toLowerCase().trim();
-            const oPhone = (o.customer_phone || o.customerPhone || "").replace(/\D/g, "");
-
-            if (userNumericId && oUid === userNumericId.toString()) return true;
-            if (userEmail && oEmail === userEmail) return true;
-            if (userPhone && oPhone === userPhone) return true;
-            if (ident && (oUid === ident || oEmail === ident || (cleanDigits.length >= 10 && oPhone === cleanDigits))) return true;
-            return false;
-        });
-
-        let allUserOrders = [...orders, ...memOrders];
-        const resolveOrderSvc = (o) => {
-            if (!o) return DAILY_SERVICE;
-            if (o.service_type) return normalizeServiceType(o.service_type, DAILY_SERVICE, false);
-            if (o.scheduled_slot_id || o.scheduled_slot_label || o.preparation_status) return MEAT_SERVICE;
-            const items = Array.isArray(o.items) ? o.items : [];
-            if (items.length && items.every(it => classifyProductService(it) === MEAT_SERVICE)) return MEAT_SERVICE;
-            return DAILY_SERVICE;
-        };
-        allUserOrders = allUserOrders.map(o => ({ ...o, service_type: resolveOrderSvc(o) }));
         const serviceTypeFilter = req.query.service_type
             ? (String(req.query.service_type).toLowerCase().trim() === "all"
                 ? "all"
-                : normalizeServiceType(req.query.service_type, null, false))
+                : normalizeServiceType(req.query.service_type, DAILY_SERVICE, false))
             : null;
-        if (serviceTypeFilter && serviceTypeFilter !== "all") {
-            allUserOrders = allUserOrders.filter(o => o.service_type === serviceTypeFilter);
-        }
-        allUserOrders.sort((a, b) => {
-            const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
-            const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
-            if (dateA !== dateB) return dateB - dateA;
-            const idA = parseInt(a.id, 10) || 0;
-            const idB = parseInt(b.id, 10) || 0;
-            return idB - idA;
-        });
 
+        const allUserOrders = await queryOrdersForIdentity({
+            userNumericId,
+            userEmail,
+            userPhone,
+            ident,
+            cleanDigits,
+            serviceTypeFilter
+        });
         const enrichedUserOrders = await enrichOrdersWithPartners(allUserOrders);
-        return res.json({ success: true, orders: enrichedUserOrders });
+        return res.json({
+            success: true,
+            service_type: serviceTypeFilter || "all",
+            counts: computeOrderCounts(enrichedUserOrders),
+            orders: enrichedUserOrders
+        });
     } catch (err) {
         console.error("[ORDERS USER QUERY ERROR]", err.message);
-        return res.json({ success: true, orders: [] });
+        return res.json({ success: true, orders: [], counts: { all: 0, active: 0, preorders: 0, history: 0 } });
     }
 });
 
-/* GET SINGLE ORDER BY ID OR ORDER NUMBER */
+/* GET SINGLE ORDER BY ID OR ORDER NUMBER (with optional service_type isolation guard) */
 router.get("/:id", async (req, res) => {
     const idParam = req.params.id;
+    const requestedSvc = req.query.service_type
+        ? normalizeServiceType(req.query.service_type, null, false)
+        : null;
+    const checkSvcMatch = (ord) => {
+        const actual = resolveOrderSvc(ord);
+        if (requestedSvc && actual !== requestedSvc) {
+            return { ok: false, actual };
+        }
+        return { ok: true, actual };
+    };
     try {
         const numId = parseInt(idParam, 10);
         let orders = [];
@@ -1450,6 +1570,14 @@ router.get("/:id", async (req, res) => {
             orders = await getOrdersWithItems("WHERE order_number = $1", [idParam]);
         }
         if (orders.length > 0) {
+            const svcCheck = checkSvcMatch(orders[0]);
+            if (!svcCheck.ok) {
+                return res.status(403).json({
+                    success: false,
+                    code: "CROSS_SERVICE_ACCESS_DENIED",
+                    message: "This order does not belong to the requested service."
+                });
+            }
             // Synchronize with disk store if disk has newer live dispatch state
             const diskOrder = getMockOrders().find(o => o.id == idParam || o.order_number == idParam);
             if (diskOrder) {
@@ -1463,14 +1591,22 @@ router.get("/:id", async (req, res) => {
                 "SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at ASC",
                 [orders[0].id]
             ).catch(() => ({ rows: [] }));
-            const enriched = await enrichOrderWithPartner(orders[0]);
+            const enriched = await enrichOrderWithPartner({ ...orders[0], service_type: svcCheck.actual });
             return res.json({ success: true, order: enriched, history: histRes.rows });
         }
     } catch { }
 
     const mem = getMockOrders().find(o => o.id == idParam || o.order_number == idParam);
     if (mem) {
-        const enriched = await enrichOrderWithPartner(mem);
+        const svcCheck = checkSvcMatch(mem);
+        if (!svcCheck.ok) {
+            return res.status(403).json({
+                success: false,
+                code: "CROSS_SERVICE_ACCESS_DENIED",
+                message: "This order does not belong to the requested service."
+            });
+        }
+        const enriched = await enrichOrderWithPartner({ ...mem, service_type: svcCheck.actual });
         return res.json({ success: true, order: enriched, history: [] });
     }
     res.status(404).json({ success: false, message: "Order not found" });
@@ -2234,6 +2370,16 @@ router.get("/:orderId/tracking", async (req, res) => {
         const details = await getDeliveryDetails(orderId);
         if (!details) {
             return res.status(404).json({ success: false, message: `Order ${orderId} not found` });
+        }
+        const reqTrackSvc = req.query.service_type
+            ? normalizeServiceType(req.query.service_type, null, false)
+            : null;
+        if (reqTrackSvc && resolveOrderSvc(details) !== reqTrackSvc) {
+            return res.status(403).json({
+                success: false,
+                code: "CROSS_SERVICE_ACCESS_DENIED",
+                message: "This order does not belong to the requested service."
+            });
         }
 
         const partnerId = details.partner_id || details.partner?.partner_id;

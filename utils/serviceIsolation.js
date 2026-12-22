@@ -65,7 +65,7 @@ function normalizeServiceType(raw, fallback = DAILY_SERVICE, allowAll = false) {
     if (["meat_seafood", "kc", "kari_and_catch", "kari_catch", "meat", "seafood", "meat_and_seafood", "non_veg", "nonveg"].includes(v)) {
         return MEAT_SERVICE;
     }
-    if (["daily_essentials", "thulirva", "daily", "dairy", "grocery", "vegetables", "veg", "agro"].includes(v)) {
+    if (["daily_essentials", "agro_dairy", "agro_and_dairy", "dairy_agro", "thulirva", "daily", "dairy", "grocery", "vegetables", "veg", "agro", "farm"].includes(v)) {
         return DAILY_SERVICE;
     }
     return fallback;

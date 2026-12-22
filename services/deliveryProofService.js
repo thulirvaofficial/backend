@@ -789,6 +789,9 @@ async function getDeliveryDetails(orderId) {
         return {
             id: order.id || order.order_number,
             order_id: order.order_number || `#${order.id}`,
+            service_type: order.service_type || null,
+            scheduled_slot_label: order.scheduled_slot_label || null,
+            preparation_status: order.preparation_status || null,
             type: "order",
             status: order.order_status || order.status || "pending",
             customer_name: order.customer_name || order.user_name || "Customer",

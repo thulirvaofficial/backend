@@ -13,7 +13,7 @@ const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { normalizeServiceType, DAILY_SERVICE } = require("../utils/serviceIsolation");
 
 const router = express.Router();
-const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || "AIzaSyDqhJ1XV_YMFmlEAGYkBxnHhNPCnjGhO8U";
+const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || "").trim();
 
 /* ============================================================
    PUBLIC SERVICEABILITY CHECK ENDPOINTS
@@ -21,14 +21,78 @@ const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY || "AIzaSyDqhJ1XV_YM
 
 /**
  * GET /api/serviceability/maps-config
- * Returns browser-safe Google Maps JS SDK configuration without hardcoding keys in HTML
+ * Returns browser-safe Google Maps JS SDK configuration from server env only
+ * (never hardcode API keys in source code or Git)
  */
 router.get("/maps-config", (req, res) => {
     return res.json({
         success: true,
         keyConfigured: Boolean(GOOGLE_MAPS_API_KEY),
-        apiKey: GOOGLE_MAPS_API_KEY || ""
+        apiKey: GOOGLE_MAPS_API_KEY,
+        reason: GOOGLE_MAPS_API_KEY
+            ? null
+            : "GOOGLE_MAPS_API_KEY environment variable is not configured on the backend server."
     });
+});
+
+/**
+ * POST /api/serviceability/confirm-location
+ * Persists a customer's confirmed delivery location against their authenticated account
+ * and returns independent Thulirva & Kari & Catch serviceability results.
+ */
+router.post("/confirm-location", authenticateToken, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const coordCheck = validateCoordPair(body.latitude ?? body.lat, body.longitude ?? body.lng);
+        if (!coordCheck.ok || !coordCheck.provided) {
+            return res.status(400).json({
+                success: false,
+                code: "INVALID_COORDINATES",
+                message: coordCheck.ok ? "Valid latitude and longitude are required." : coordCheck.message
+            });
+        }
+        const sCheck = await checkServiceability({
+            latitude: coordCheck.lat,
+            longitude: coordCheck.lng,
+            pincode: body.pincode || "",
+            area_name: body.area || body.label || "",
+            address: body.address || ""
+        });
+        const userId = req.user.id;
+        const confirmed = {
+            user_id: userId,
+            label: String(body.label || body.area || "Confirmed Location").trim(),
+            street: String(body.street || "").trim(),
+            area: String(body.area || body.label || "").trim(),
+            city: String(body.city || "Chennai").trim(),
+            state: String(body.state || "Tamil Nadu").trim(),
+            pincode: String(body.pincode || "").trim(),
+            address: String(body.address || "").trim(),
+            latitude: coordCheck.lat,
+            longitude: coordCheck.lng,
+            services: sCheck.services,
+            availability_mode: sCheck.availability_mode,
+            confirmed_at: new Date().toISOString()
+        };
+        try {
+            const { pool } = require("../config/database");
+            await pool.query(
+                `UPDATE users SET address = COALESCE(NULLIF($1,''), address),
+                                  city = COALESCE(NULLIF($2,''), city),
+                                  pincode = COALESCE(NULLIF($3,''), pincode)
+                 WHERE id = $4`,
+                [confirmed.address, confirmed.city, confirmed.pincode, userId]
+            );
+        } catch (_) {}
+        return res.json({
+            success: true,
+            message: "Delivery location confirmed against your account.",
+            location: confirmed,
+            serviceability: sCheck
+        });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
 });
 
 /**
@@ -368,8 +432,8 @@ router.get("/reverse-geocode", async (req, res) => {
             });
         }
 
-        // Try Google Geocoding for forward geocode
-        try {
+        // Try Google Geocoding for forward geocode (only when key is configured)
+        if (GOOGLE_MAPS_API_KEY) try {
             const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryText)}&components=country:in&key=${GOOGLE_MAPS_API_KEY}`;
             const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
             const data = await resp.json();
@@ -459,7 +523,7 @@ router.get("/reverse-geocode", async (req, res) => {
         return res.status(400).json({ success: false, message: "Latitude and longitude required" });
     }
 
-    try {
+    if (GOOGLE_MAPS_API_KEY) try {
         // Call Google Geocoding API
         const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_MAPS_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
@@ -643,7 +707,7 @@ router.get("/place-details", async (req, res) => {
         }
     }
 
-    try {
+    if (GOOGLE_MAPS_API_KEY) try {
         const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry,formatted_address,address_components,name&key=${GOOGLE_MAPS_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const data = await resp.json();
@@ -699,7 +763,7 @@ router.get("/autocomplete", async (req, res) => {
         return res.json({ success: true, predictions: [] });
     }
 
-    try {
+    if (GOOGLE_MAPS_API_KEY) try {
         const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&components=country:in&key=${GOOGLE_MAPS_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const data = await resp.json();
