@@ -13,7 +13,8 @@ const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { normalizeServiceType, DAILY_SERVICE } = require("../utils/serviceIsolation");
 
 const router = express.Router();
-const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || "").trim();
+const GOOGLE_MAPS_JS_API_KEY = (process.env.GOOGLE_MAPS_JS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "").trim();
+const GOOGLE_GEOCODING_API_KEY = (process.env.GOOGLE_GEOCODING_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "").trim();
 
 /* ============================================================
    PUBLIC SERVICEABILITY CHECK ENDPOINTS
@@ -21,17 +22,18 @@ const GOOGLE_MAPS_API_KEY = (process.env.GOOGLE_MAPS_API_KEY || "").trim();
 
 /**
  * GET /api/serviceability/maps-config
- * Returns browser-safe Google Maps JS SDK configuration from server env only
- * (never hardcode API keys in source code or Git)
+ * Returns ONLY the browser-safe Google Maps JavaScript API key from server env
+ * (server-side geocoding key is never returned to browsers)
  */
 router.get("/maps-config", (req, res) => {
     return res.json({
         success: true,
-        keyConfigured: Boolean(GOOGLE_MAPS_API_KEY),
-        apiKey: GOOGLE_MAPS_API_KEY,
-        reason: GOOGLE_MAPS_API_KEY
+        keyConfigured: Boolean(GOOGLE_MAPS_JS_API_KEY),
+        apiKey: GOOGLE_MAPS_JS_API_KEY,
+        geocodingConfigured: Boolean(GOOGLE_GEOCODING_API_KEY),
+        reason: GOOGLE_MAPS_JS_API_KEY
             ? null
-            : "GOOGLE_MAPS_API_KEY environment variable is not configured on the backend server."
+            : "GOOGLE_MAPS_JS_API_KEY environment variable is not configured on the backend server."
     });
 });
 
@@ -432,9 +434,9 @@ router.get("/reverse-geocode", async (req, res) => {
             });
         }
 
-        // Try Google Geocoding for forward geocode (only when key is configured)
-        if (GOOGLE_MAPS_API_KEY) try {
-            const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryText)}&components=country:in&key=${GOOGLE_MAPS_API_KEY}`;
+        // Try Google Geocoding for forward geocode (only when server key is configured)
+        if (GOOGLE_GEOCODING_API_KEY) try {
+            const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(queryText)}&components=country:in&key=${GOOGLE_GEOCODING_API_KEY}`;
             const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
             const data = await resp.json();
             if (data && data.results && data.results.length > 0) {
@@ -523,9 +525,9 @@ router.get("/reverse-geocode", async (req, res) => {
         return res.status(400).json({ success: false, message: "Latitude and longitude required" });
     }
 
-    if (GOOGLE_MAPS_API_KEY) try {
+    if (GOOGLE_GEOCODING_API_KEY) try {
         // Call Google Geocoding API
-        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_MAPS_API_KEY}`;
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_GEOCODING_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const data = await resp.json();
 
@@ -707,8 +709,8 @@ router.get("/place-details", async (req, res) => {
         }
     }
 
-    if (GOOGLE_MAPS_API_KEY) try {
-        const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry,formatted_address,address_components,name&key=${GOOGLE_MAPS_API_KEY}`;
+    if (GOOGLE_GEOCODING_API_KEY) try {
+        const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(placeId)}&fields=geometry,formatted_address,address_components,name&key=${GOOGLE_GEOCODING_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const data = await resp.json();
         if (data && data.result && data.result.geometry && data.result.geometry.location) {
@@ -763,8 +765,8 @@ router.get("/autocomplete", async (req, res) => {
         return res.json({ success: true, predictions: [] });
     }
 
-    if (GOOGLE_MAPS_API_KEY) try {
-        const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&components=country:in&key=${GOOGLE_MAPS_API_KEY}`;
+    if (GOOGLE_GEOCODING_API_KEY) try {
+        const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&components=country:in&key=${GOOGLE_GEOCODING_API_KEY}`;
         const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const data = await resp.json();
         if (data && data.predictions) {

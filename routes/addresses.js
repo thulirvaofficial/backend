@@ -2,8 +2,11 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { pool } = require("../config/database");
+const { authenticateToken } = require("../middleware/auth");
 
 const router = express.Router();
+const normUid = (v) => String(v ?? "").trim().replace(/^(usr|cus)-?/i, "");
+const isAdmin = (u) => ["admin", "super_admin"].includes(String(u?.role || "").toLowerCase().trim());
 const DATA_DIR = path.resolve(__dirname, "..", "data");
 const ADDRESSES_FILE = path.join(DATA_DIR, "addresses.json");
 
@@ -69,9 +72,12 @@ function saveAddresses(addresses) {
 let MOCK_ADDRESSES = loadAddresses();
 if (!fs.existsSync(ADDRESSES_FILE)) saveAddresses(MOCK_ADDRESSES);
 
-/* GET USER ADDRESSES */
-router.get("/user/:userId", async (req, res) => {
+/* GET USER ADDRESSES (authenticated + owner check) */
+router.get("/user/:userId", authenticateToken, async (req, res) => {
     const userId = req.params.userId;
+    if (!isAdmin(req.user) && normUid(req.user?.id) !== normUid(userId)) {
+        return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to view these addresses." });
+    }
     const { checkServiceability } = require("../services/serviceabilityService");
 
     let addresses = [];
@@ -114,12 +120,13 @@ router.get("/user/:userId", async (req, res) => {
     return res.json({ success: true, addresses: verifiedAddresses });
 });
 
-/* ADD NEW ADDRESS */
-router.post("/", async (req, res) => {
+/* ADD NEW ADDRESS (authenticated; binds to req.user.id unless admin) */
+router.post("/", authenticateToken, async (req, res) => {
     const {
         user_id, name, phone, address, city, state, pincode, is_default,
         street, area, landmark, delivery_instructions, latitude, longitude
     } = req.body;
+    const effectiveUserId = isAdmin(req.user) && user_id ? user_id : req.user.id;
 
     if (!name || !phone || !address || !pincode) {
         return res.status(400).json({ success: false, message: "Name, phone, address and pincode are required" });
@@ -140,7 +147,7 @@ router.post("/", async (req, res) => {
 
     const newAddr = {
         id: Date.now(),
-        user_id: user_id || null,
+        user_id: effectiveUserId,
         name,
         phone,
         address,
@@ -199,9 +206,15 @@ router.post("/", async (req, res) => {
     });
 });
 
-/* UPDATE ADDRESS */
-router.put("/:id", async (req, res) => {
+/* UPDATE ADDRESS (authenticated + owner check) */
+router.put("/:id", authenticateToken, async (req, res) => {
     const id = parseInt(req.params.id);
+    if (!isAdmin(req.user)) {
+        const diskMatch = MOCK_ADDRESSES.find(a => a.id === id);
+        if (diskMatch && normUid(diskMatch.user_id) !== normUid(req.user.id)) {
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to update this address." });
+        }
+    }
     const {
         name, phone, address, city, state, pincode, is_default,
         street, area, landmark, delivery_instructions, latitude, longitude
@@ -275,9 +288,21 @@ router.put("/:id", async (req, res) => {
     res.json({ success: true, address: addr, message: "Address updated successfully" });
 });
 
-/* DELETE ADDRESS */
-router.delete("/:id", async (req, res) => {
+/* DELETE ADDRESS (authenticated + owner check) */
+router.delete("/:id", authenticateToken, async (req, res) => {
     const id = parseInt(req.params.id);
+    if (!isAdmin(req.user)) {
+        const diskMatch = MOCK_ADDRESSES.find(a => a.id === id);
+        if (diskMatch && normUid(diskMatch.user_id) !== normUid(req.user.id)) {
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to delete this address." });
+        }
+        try {
+            const ownRes = await pool.query("SELECT user_id FROM addresses WHERE id = $1 LIMIT 1", [id]);
+            if (ownRes.rows?.[0] && normUid(ownRes.rows[0].user_id) !== normUid(req.user.id)) {
+                return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to delete this address." });
+            }
+        } catch {}
+    }
     try {
         await pool.query("DELETE FROM addresses WHERE id = $1", [id]);
     } catch {}

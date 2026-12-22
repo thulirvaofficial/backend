@@ -5,35 +5,54 @@ const { pool, isDbOnline } = require("../config/database");
 
 const USERS_FILE = path.resolve(__dirname, "..", "data", "users.json");
 
-function getUserFromDisk(userId) {
+function normalizeUserId(raw) {
+    if (raw === undefined || raw === null) return "";
+    return String(raw).trim().replace(/^(usr|cus)-?/i, "");
+}
+
+function getUserFromDisk(userId, emailHint) {
     try {
         if (fs.existsSync(USERS_FILE)) {
             const raw = fs.readFileSync(USERS_FILE, "utf-8");
             const users = JSON.parse(raw);
-            return users.find(u => u.id == userId || (u.email && String(userId).toLowerCase() === u.email.toLowerCase())) || null;
+            const normId = normalizeUserId(userId);
+            const normEmail = emailHint ? String(emailHint).toLowerCase().trim() : "";
+            return users.find(u =>
+                (normId && normalizeUserId(u.id) === normId) ||
+                (u.email && normId && normId.toLowerCase() === String(u.email).toLowerCase()) ||
+                (normEmail && u.email && String(u.email).toLowerCase().trim() === normEmail)
+            ) || null;
         }
     } catch (_) {}
     return null;
 }
 
-async function fetchLiveUser(userId) {
-    if (!userId) return null;
-    const diskUser = getUserFromDisk(userId);
-    if (diskUser) {
-        return diskUser;
-    }
+async function fetchLiveUser(userId, emailHint) {
+    if (!userId && !emailHint) return null;
+    const normId = normalizeUserId(userId);
+    const normEmail = emailHint ? String(emailHint).toLowerCase().trim() : "";
+
+    // Check PostgreSQL first when available (do not gate solely on cached isDbOnline flag)
     try {
-        if (pool && typeof isDbOnline === "function" && isDbOnline()) {
-            const res = await pool.query(
-                "SELECT id, name, email, phone, role FROM users WHERE id = $1 LIMIT 1",
-                [userId]
-            );
-            if (res.rows && res.rows.length > 0) {
-                return res.rows[0];
+        if (pool) {
+            if (normId && /^\d+$/.test(normId)) {
+                const res = await pool.query(
+                    "SELECT id, name, email, phone, role FROM users WHERE id = $1 LIMIT 1",
+                    [parseInt(normId, 10)]
+                );
+                if (res.rows && res.rows.length > 0) return res.rows[0];
+            }
+            if (normEmail) {
+                const res = await pool.query(
+                    "SELECT id, name, email, phone, role FROM users WHERE LOWER(email) = $1 LIMIT 1",
+                    [normEmail]
+                );
+                if (res.rows && res.rows.length > 0) return res.rows[0];
             }
         }
     } catch (_) {}
-    return null;
+
+    return getUserFromDisk(userId, emailHint);
 }
 
 // Server-Side Revoked Tokens Store (Token Blacklist)
@@ -65,20 +84,33 @@ function isTokenRevoked(token) {
  * Reusable JWT Authentication Middleware
  * Enforces verified user identity against database / persistent records.
  */
+function extractCookieToken(req) {
+    const raw = req.headers.cookie;
+    if (!raw) return null;
+    const parts = String(raw).split(";");
+    for (const part of parts) {
+        const idx = part.indexOf("=");
+        if (idx === -1) continue;
+        const k = part.slice(0, idx).trim();
+        if (k === "thulirva_token" || k === "token") {
+            return decodeURIComponent(part.slice(idx + 1).trim());
+        }
+    }
+    return null;
+}
+
 async function authenticateToken(req, res, next) {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({
-            success: false,
-            message: "Authentication required. Please sign in."
-        });
+    let token = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+        token = authHeader.split(" ")[1];
+    } else {
+        token = extractCookieToken(req);
     }
-
-    const token = authHeader.split(" ")[1];
     if (!token || typeof token !== "string") {
         return res.status(401).json({
             success: false,
-            message: "Authentication token missing."
+            message: "Authentication required. Please sign in."
         });
     }
 
@@ -135,7 +167,7 @@ async function authenticateToken(req, res, next) {
     }
 
     // Live verification against trusted database records
-    const liveUser = await fetchLiveUser(decoded.id);
+    const liveUser = await fetchLiveUser(decoded.id, decoded.email);
     if (!liveUser) {
         return res.status(401).json({
             success: false,
