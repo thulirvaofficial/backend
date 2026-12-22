@@ -175,16 +175,41 @@ router.get(["/", "/all", "/list"], async (req, res) => {
     try {
         let categories = [];
         try {
-            const dbResult = await pool.query(
-                "SELECT * FROM categories ORDER BY COALESCE(display_order, id) ASC, id ASC"
-            );
+            const dbResult = await pool.query(`
+                SELECT c.*,
+                       COALESCE((
+                           SELECT COUNT(*)::int
+                           FROM products p
+                           WHERE COALESCE(p.status, 'active') = 'active'
+                             AND p.is_active IS NOT FALSE
+                             AND (
+                                 p.category_id = c.id
+                                 OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.name, '')), '_', ' '))
+                                 OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.display_name, '')), '_', ' '))
+                             )
+                       ), 0) AS item_count
+                FROM categories c
+                ORDER BY COALESCE(c.display_order, c.id) ASC, c.id ASC
+            `);
             if (dbResult.rows && dbResult.rows.length > 0) {
                 categories = dbResult.rows.map(normalizeCategory);
             }
         } catch (_) {}
 
         if (!categories.length) {
-            categories = loadLocalCategories().map(normalizeCategory);
+            const localProds = loadLocalProducts();
+            categories = loadLocalCategories().map(c => {
+                const norm = normalizeCategory(c);
+                const count = localProds.filter(p =>
+                    (p.status === "active" || !p.status) && p.is_active !== false && (
+                        (p.category_id !== undefined && Number(p.category_id) === Number(norm.id)) ||
+                        String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.name.toLowerCase().replace(/_/g, " ").trim() ||
+                        String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.displayName.toLowerCase().replace(/_/g, " ").trim()
+                    )
+                ).length;
+                norm.itemCount = count;
+                return norm;
+            });
         }
 
         // Public filter: only return active categories unless explicitly requested with ?all=true
