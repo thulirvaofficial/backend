@@ -128,6 +128,8 @@ const PORT =
    ENTERPRISE SECURITY HEADERS & HARDENING MIDDLEWARE
 ============================================================ */
 
+app.disable("x-powered-by");
+
 app.use((req, res, next) => {
     // Prevent Clickjacking
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
@@ -526,7 +528,12 @@ const backendAssetsUploadsPath = path.resolve(__dirname, "assets", "images", "up
     }
 });
 
-// 1. Customer Website Frontend (Thulirva + Isolated KC Meat & Seafood)
+// 0. Permanently redirect removed Recipes URLs to Thulirva homepage
+app.get(["/recipes", "/recipes/", "/pages/recipes.html", "/pages/recipes"], (req, res) => {
+    return res.redirect(301, "/index.html");
+});
+
+// 1. Customer Website Frontend (Thulirva + Isolated Kari & Catch Meat & Seafood)
 app.use("/kc", express.static(path.resolve(websitePath, "kc")));
 app.use(express.static(websitePath));
 

@@ -470,7 +470,7 @@ async function sendNotification({
  */
 async function notifyOrderStatusChange(order, newStatus) {
     const isKc = String(order.service_type || "").toLowerCase() === "meat_seafood";
-    const brandName = isKc ? "KC Meat & Seafood" : "Thulirva";
+    const brandName = isKc ? "Kari & Catch" : "Thulirva";
     let title = isKc ? "KC Order Update" : "Order Update";
     let message = `Your ${brandName} order #${order.id} status is now ${newStatus}.`;
 
@@ -478,33 +478,33 @@ async function notifyOrderStatusChange(order, newStatus) {
         case "received":
             title = isKc ? "KC Pre-Order Placed 🥩" : "Order Placed Successfully 🛍️";
             message = isKc
-                ? `We have received your KC Meat & Seafood pre-order #${order.id}. Fresh cuts will be prepared for your scheduled slot!`
+                ? `We have received your Kari & Catch pre-order #${order.id}. Fresh cuts will be prepared for your scheduled slot!`
                 : `We have received your order #${order.id}. Thank you for ordering pure goodness!`;
             break;
         case "confirmed":
         case "processing":
             title = isKc ? "KC Pre-Order Confirmed ✓" : "Order Confirmed ✓";
             message = isKc
-                ? "Your KC Meat & Seafood pre-order is confirmed! Our team is scheduling fresh cutting and cleaning."
+                ? "Your Kari & Catch pre-order is confirmed! Our team is scheduling fresh cutting and cleaning."
                 : "Your Thulirva order has been confirmed! Your fresh items are being prepared.";
             break;
         case "preparing":
         case "packed":
             title = isKc ? "Fresh Cuts Packed 🧊" : "Order Packed 📦";
             message = isKc
-                ? "Your KC Meat & Seafood order has been hygienically cleaned, cut, and chill-packed."
+                ? "Your Kari & Catch order has been hygienically cleaned, cut, and chill-packed."
                 : "Your order has been safely packed with natural freshness guarantees.";
             break;
         case "ready_for_pickup":
             title = "Ready for Pickup! 🏪";
-            const store = order.pickup_location_name || (isKc ? "KC Meat & Seafood Counter" : "THULIRVA Store");
+            const store = order.pickup_location_name || (isKc ? "Kari & Catch Counter" : "THULIRVA Store");
             message = `Your ${brandName} order is ready for pickup at ${store}. Please collect at your convenience.`;
             break;
         case "out_for_delivery":
         case "dispatched":
             title = isKc ? "KC Order Out for Delivery 🚚" : "Out for Delivery 🚚";
             message = isKc
-                ? "Your chilled KC Meat & Seafood delivery is on the way!"
+                ? "Your chilled Kari & Catch delivery is on the way!"
                 : "Your early morning delivery is on the way! Freshness arriving shortly.";
             break;
         case "delivered":

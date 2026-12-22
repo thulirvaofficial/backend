@@ -14,6 +14,9 @@ function getOrCreateVapidKeys() {
             privateKey: process.env.VAPID_PRIVATE_KEY.trim()
         };
     }
+    if (process.env.NODE_ENV === "production") {
+        console.warn("[SECURITY WARN] VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars are not set in production. Move keys out of data/vapid_keys.json immediately.");
+    }
     try {
         if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
         if (fs.existsSync(VAPID_FILE)) {
@@ -21,7 +24,9 @@ function getOrCreateVapidKeys() {
             if (parsed.publicKey && parsed.privateKey) return parsed;
         }
         const keys = webpush.generateVAPIDKeys();
-        fs.writeFileSync(VAPID_FILE, JSON.stringify(keys, null, 2), "utf-8");
+        if (process.env.NODE_ENV !== "production") {
+            fs.writeFileSync(VAPID_FILE, JSON.stringify(keys, null, 2), "utf-8");
+        }
         return keys;
     } catch (e) {
         console.warn("[WEBPUSH VAPID WARN]:", e.message);

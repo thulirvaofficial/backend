@@ -92,6 +92,9 @@ async function authenticateToken(req, res, next) {
 
     let decoded = null;
     const secret = process.env.JWT_SECRET || "thulirva_secret_key_2026";
+    if (!process.env.JWT_SECRET && process.env.NODE_ENV === "production") {
+        console.warn("[SECURITY WARN] JWT_SECRET env var is unset in production. Set a strong random secret immediately.");
+    }
     try {
         decoded = jwt.verify(token, secret);
     } catch (_) {

@@ -8,4 +8,9 @@ data_backup_*/
 public/uploads/
 backups/
 *.bak
+data/vapid_keys.json
+data/admin_security_credentials.json
+data/admin_2fa_sessions.json
+data/password_reset_otps.json
+data/web_push_subscriptions.json
 

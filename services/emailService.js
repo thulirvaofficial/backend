@@ -188,12 +188,12 @@ class EmailService {
     _wrapTemplate({ title, preheader, bodyHtml, serviceType = "daily_essentials" }) {
         const isMeat = serviceType === "meat_seafood";
         const logoUrl = isMeat
-            ? "https://thulirva.com/assets/images/meat_seafood_logo.png"
+            ? "https://thulirva.com/assets/images/kari_and_catch_logo.png"
             : "https://thulirva.com/thulirva-logo-transparent.png";
-        const headerBg = isMeat ? "#123F46" : "#174B36";
-        const borderAccent = isMeat ? "#D6A85F" : "#EADBBE";
-        const pageBg = isMeat ? "#F4F7F7" : "#F8F7EE";
-        const brandTitle = isMeat ? "KC Meat &amp; Seafood" : "THULIRVA Daily Essentials";
+        const headerBg = isMeat ? "#171717" : "#174B36";
+        const borderAccent = isMeat ? "#D4A63D" : "#EADBBE";
+        const pageBg = isMeat ? "#FFFDF7" : "#F8F7EE";
+        const brandTitle = isMeat ? "Kari &amp; Catch" : "THULIRVA Daily Essentials";
         const brandSubtitle = isMeat
             ? "Fresh Cuts &bull; Hygienically Cleaned &bull; Scheduled Pre-Order"
             : "Rooted in Nature &bull; Pure Goodness";
@@ -588,7 +588,7 @@ class EmailService {
 
         const svc = order?.service_type || serviceType || "daily_essentials";
         const isMeat = svc === "meat_seafood";
-        const brandLabel = isMeat ? "KC Meat & Seafood" : "THULIRVA";
+        const brandLabel = isMeat ? "Kari & Catch" : "THULIRVA";
         const orderRef = order?.order_number || `#${order?.id || ""}`;
         const custName = order?.customer_name || "Valued Customer";
         const total = Number(order?.total || 0).toFixed(2);
@@ -600,7 +600,7 @@ class EmailService {
             order_placed: {
                 badge: isMeat ? "Pre-Order Placed" : "Order Placed",
                 heading: `${isMeat ? "Pre-Order" : "Order"} ${orderRef} Received`,
-                intro: `Thank you for ordering with ${isMeat ? "KC Meat & Seafood" : "THULIRVA Daily Essentials"}. We have received your order.`,
+                intro: `Thank you for ordering with ${isMeat ? "Kari & Catch" : "THULIRVA Daily Essentials"}. We have received your order.`,
                 subject: `[${orderRef}] ${isMeat ? "Pre-Order" : "Order"} Placed — ${brandLabel}`
             },
             payment_pending: {
@@ -624,14 +624,14 @@ class EmailService {
             preorder_confirmed: {
                 badge: "Pre-Order Confirmed",
                 heading: `Pre-Order ${orderRef} Confirmed`,
-                intro: `Your KC Meat & Seafood pre-order is confirmed and scheduled for fresh preparation.`,
-                subject: `[${orderRef}] KC Meat & Seafood Pre-Order Confirmed`
+                intro: `Your Kari & Catch pre-order is confirmed and scheduled for fresh preparation.`,
+                subject: `[${orderRef}] Kari & Catch Pre-Order Confirmed`
             },
             order_preparing: {
                 badge: isMeat ? "Cleaning & Cutting" : "Preparing Order",
                 heading: `${isMeat ? "Fresh Cleaning & Cutting Started" : "Order Being Prepared"} (${orderRef})`,
                 intro: isMeat
-                    ? "Our KC Meat & Seafood team is freshly cutting and cleaning your items to your exact preferences."
+                    ? "Our Kari & Catch team is freshly cutting and cleaning your items to your exact preferences."
                     : "Your Daily Essentials order is being packed fresh at our hub.",
                 subject: `[${orderRef}] ${isMeat ? "Cleaning & Cutting in Progress" : "Preparing Your Order"} — ${brandLabel}`
             },

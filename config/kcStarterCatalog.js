@@ -1,5 +1,5 @@
 /**
- * Authoritative KC Meat & Seafood Starter Catalog
+ * Authoritative Kari & Catch (Meat & Seafood) Starter Catalog
  * Mirrors the starter rows seeded in backend/config/database.js.
  * Used ONLY when PostgreSQL is unreachable locally (offline fallback),
  * never overriding live PostgreSQL rows when connected.
@@ -14,7 +14,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "fresh_chicken",
         emoji: "🍗",
         description: "Antibiotic-free fresh chicken cut and cleaned to order for curries, biryani, and grills.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 1
@@ -27,7 +27,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "country_chicken",
         emoji: "🐓",
         description: "Traditional free-range country chicken (Nattu Kozhi), rich in authentic flavour.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 2
@@ -40,7 +40,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "mutton",
         emoji: "🥩",
         description: "Tender, pasture-raised goat mutton with custom curry, biryani, and boneless cuts.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 3
@@ -53,7 +53,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "fish",
         emoji: "🐟",
         description: "Daily coastal catch fresh fish, descaled, gutted, and cut into steaks or fillets.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 4
@@ -66,7 +66,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "prawns",
         emoji: "🦐",
         description: "Sweet, juicy sea & tiger prawns cleaned and deveined fresh before dispatch.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 5
@@ -79,7 +79,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "seafood",
         emoji: "🦀",
         description: "Fresh crabs, squid, and coastal seafood delicacies prepared to order.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 6
@@ -92,7 +92,7 @@ const KC_STARTER_CATEGORIES = [
         category_key: "kc_eggs",
         emoji: "🥚",
         description: "Fresh country eggs (Nattu Kozhi Mutta) and Grade-A white eggs packed hygienically.",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         service_type: "meat_seafood",
         is_active: true,
         display_order: 7
@@ -116,7 +116,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-MEAT-CHK-500",
         stock: 80,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Pre-Order Fresh",
         status: "active",
         is_active: true,
@@ -141,7 +141,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-MEAT-NCK-500",
         stock: 45,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Nattu Kozhi",
         status: "active",
         is_active: true,
@@ -166,7 +166,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-MEAT-MUT-500",
         stock: 40,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Tender Cut",
         status: "active",
         is_active: true,
@@ -191,7 +191,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-SEA-VAN-500",
         stock: 35,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Coastal Catch",
         status: "active",
         is_active: true,
@@ -216,7 +216,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-SEA-PRW-500",
         stock: 50,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Deveined",
         status: "active",
         is_active: true,
@@ -241,7 +241,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-SEA-CRB-500",
         stock: 30,
         weight: "500 g",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Fresh Catch",
         status: "active",
         is_active: true,
@@ -266,7 +266,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-EGG-CTY-6",
         stock: 120,
         weight: "Pack of 6 Eggs",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Fresh Daily",
         status: "active",
         is_active: true,
@@ -291,7 +291,7 @@ const KC_STARTER_PRODUCTS = [
         sku: "KC-EGG-WHT-6",
         stock: 200,
         weight: "Pack of 6 Eggs",
-        image: "/assets/images/meat_seafood_logo.png",
+        image: "/assets/images/kari_and_catch_logo.png",
         badge: "Daily Essential",
         status: "active",
         is_active: true,
