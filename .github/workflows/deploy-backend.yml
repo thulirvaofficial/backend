@@ -14,10 +14,14 @@ jobs:
     steps:
       - name: Deploy backend
         uses: appleboy/ssh-action@v1.2.2
+        env:
+          GOOGLE_MAPS_JS_API_KEY: ${{ secrets.GOOGLE_MAPS_JS_API_KEY }}
+          GOOGLE_GEOCODING_API_KEY: ${{ secrets.GOOGLE_GEOCODING_API_KEY }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: GOOGLE_MAPS_JS_API_KEY,GOOGLE_GEOCODING_API_KEY
           script: |
             cd /var/www/thulirva/backend
 
@@ -32,6 +36,21 @@ jobs:
                 echo "SMTP_REQUIRE_TLS=true" >> .env
               else
                 sed -i 's/^SMTP_REQUIRE_TLS=.*/SMTP_REQUIRE_TLS=true/g' .env
+              fi
+              # Sync Google Maps env keys from GitHub Secrets when provided (never hardcoded in Git)
+              if [ -n "${GOOGLE_MAPS_JS_API_KEY}" ]; then
+                if grep -q "^GOOGLE_MAPS_JS_API_KEY=" .env; then
+                  sed -i "s|^GOOGLE_MAPS_JS_API_KEY=.*|GOOGLE_MAPS_JS_API_KEY=${GOOGLE_MAPS_JS_API_KEY}|g" .env
+                else
+                  echo "GOOGLE_MAPS_JS_API_KEY=${GOOGLE_MAPS_JS_API_KEY}" >> .env
+                fi
+              fi
+              if [ -n "${GOOGLE_GEOCODING_API_KEY}" ]; then
+                if grep -q "^GOOGLE_GEOCODING_API_KEY=" .env; then
+                  sed -i "s|^GOOGLE_GEOCODING_API_KEY=.*|GOOGLE_GEOCODING_API_KEY=${GOOGLE_GEOCODING_API_KEY}|g" .env
+                else
+                  echo "GOOGLE_GEOCODING_API_KEY=${GOOGLE_GEOCODING_API_KEY}" >> .env
+                fi
               fi
             fi
 
@@ -113,5 +132,8 @@ jobs:
             echo "=== LOCAL TEST ==="
             curl -s -i http://127.0.0.1:5500/api/ || true
             curl -s -i http://127.0.0.1:5500/api/v1/partners || true
+
+            echo "=== MAPS CONFIG STATUS (MASKED) ==="
+            curl -s http://127.0.0.1:5500/api/serviceability/maps-config | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(JSON.stringify({keyConfigured:j.keyConfigured,geocodingConfigured:j.geocodingConfigured,reason:j.reason}));}catch(e){console.log('parse_err');}});" || true
 
             echo "Backend deployment successful"
