@@ -262,52 +262,75 @@ router.post("/", async (req, res) => {
         // Strict Server-Side Polygon/Zone Serviceability Enforcement (for Delivery Orders)
         const ordLat = req.body.latitude ?? req.body.delivery_latitude ?? null;
         const ordLng = req.body.longitude ?? req.body.delivery_longitude ?? null;
-        if (order_type !== "pickup" && ordLat !== null && ordLng !== null && ordLat !== "" && ordLng !== "") {
-            const svcCheck = await checkServiceability({
-                latitude: Number(ordLat),
-                longitude: Number(ordLng),
-                pincode,
-                service_type,
-                bypass_cache: true
-            });
-            const svcState = svcCheck.services?.[service_type];
-            if (!svcCheck.serviceable || !svcState?.available) {
+        if (order_type !== "pickup") {
+            const hasLat = ordLat !== null && ordLat !== undefined && String(ordLat).trim() !== "";
+            const hasLng = ordLng !== null && ordLng !== undefined && String(ordLng).trim() !== "";
+            if (hasLat !== hasLng) {
                 return res.status(400).json({
                     success: false,
-                    code: "OUT_OF_SERVICE_AREA",
-                    availability_mode: svcCheck.availability_mode,
-                    message: (svcState && svcState.reason) || svcCheck.message || "Delivery is not available at your selected location."
+                    code: "INVALID_COORDINATES",
+                    message: "Both delivery latitude and longitude are required when providing coordinates."
                 });
             }
-            if (service_type === MEAT_SERVICE && svcState.preorder_enabled === false) {
-                return res.status(400).json({
-                    success: false,
-                    code: "PREORDER_DISABLED_IN_ZONE",
-                    message: `Kari & Catch pre-orders are currently disabled in ${svcState.zone_name || "your zone"}.`
-                });
-            }
-            // Enforce per-zone unavailable product IDs & allowed categories
-            for (const it of items) {
-                const itemCheck = await checkServiceability({
-                    latitude: Number(ordLat),
-                    longitude: Number(ordLng),
-                    service_type,
-                    product_id: it.product_id || it.id,
-                    category: it.category,
-                    bypass_cache: false
-                });
-                const iState = itemCheck.services?.[service_type];
-                if (iState && !iState.available) {
+            if (hasLat && hasLng) {
+                const nLat = Number(ordLat);
+                const nLng = Number(ordLng);
+                if (!Number.isFinite(nLat) || !Number.isFinite(nLng) || nLat < -90 || nLat > 90 || nLng < -180 || nLng > 180) {
                     return res.status(400).json({
                         success: false,
-                        code: "ITEM_UNAVAILABLE_IN_ZONE",
-                        message: iState.reason || `${it.name || "Item"} is unavailable in ${svcState.zone_name || "your zone"}.`
+                        code: "INVALID_COORDINATES",
+                        message: "Invalid delivery coordinates supplied."
                     });
                 }
             }
-            // Persist resolved zone ID for partner routing & admin zone insights
-            if (svcState.zone_id && !req.body.serviceable_area_id) {
-                req.body.serviceable_area_id = svcState.zone_id;
+            if ((hasLat && hasLng) || pincode) {
+                const svcCheck = await checkServiceability({
+                    latitude: hasLat ? Number(ordLat) : null,
+                    longitude: hasLng ? Number(ordLng) : null,
+                    pincode,
+                    service_type,
+                    bypass_cache: true
+                });
+                const svcState = svcCheck.services?.[service_type];
+                if (!svcCheck.serviceable || !svcState?.available) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "OUT_OF_SERVICE_AREA",
+                        availability_mode: svcCheck.availability_mode,
+                        message: (svcState && svcState.reason) || svcCheck.message || "Sorry, We Currently Don't Deliver to This Location."
+                    });
+                }
+                if (service_type === MEAT_SERVICE && svcState.preorder_enabled === false) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "PREORDER_DISABLED_IN_ZONE",
+                        message: `Kari & Catch pre-orders are currently disabled in ${svcState.zone_name || "your zone"}.`
+                    });
+                }
+                // Enforce per-zone unavailable product IDs & allowed categories
+                for (const it of items) {
+                    const itemCheck = await checkServiceability({
+                        latitude: hasLat ? Number(ordLat) : null,
+                        longitude: hasLng ? Number(ordLng) : null,
+                        pincode,
+                        service_type,
+                        product_id: it.product_id || it.id,
+                        category: it.category,
+                        bypass_cache: false
+                    });
+                    const iState = itemCheck.services?.[service_type];
+                    if (iState && !iState.available) {
+                        return res.status(400).json({
+                            success: false,
+                            code: "ITEM_UNAVAILABLE_IN_ZONE",
+                            message: iState.reason || `${it.name || "Item"} is unavailable in ${svcState.zone_name || "your zone"}.`
+                        });
+                    }
+                }
+                // Persist resolved zone ID for partner routing & admin zone insights
+                if (svcState.zone_id && !req.body.serviceable_area_id) {
+                    req.body.serviceable_area_id = svcState.zone_id;
+                }
             }
         }
 

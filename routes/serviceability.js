@@ -35,6 +35,19 @@ router.get("/maps-config", (req, res) => {
  * POST /api/serviceability/check
  * Validates whether coordinates/pincode fall into an active Thulirva and/or KC delivery zone
  */
+function validateCoordPair(rawLat, rawLng) {
+    const hasLat = rawLat !== undefined && rawLat !== null && String(rawLat).trim() !== "";
+    const hasLng = rawLng !== undefined && rawLng !== null && String(rawLng).trim() !== "";
+    if (!hasLat && !hasLng) return { ok: true, provided: false, lat: null, lng: null };
+    if (hasLat !== hasLng) return { ok: false, message: "Both latitude and longitude are required together." };
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return { ok: false, message: "Invalid coordinates. Latitude must be -90..90 and longitude -180..180." };
+    }
+    return { ok: true, provided: true, lat, lng };
+}
+
 router.post("/check", async (req, res) => {
     try {
         const {
@@ -51,9 +64,22 @@ router.post("/check", async (req, res) => {
             product_id,
             category
         } = req.body || {};
+        const coordCheck = validateCoordPair(
+            latitude !== undefined ? latitude : lat,
+            longitude !== undefined ? longitude : lng
+        );
+        if (!coordCheck.ok) {
+            return res.status(400).json({
+                success: false,
+                code: "INVALID_COORDINATES",
+                serviceable: false,
+                availability_mode: "none",
+                message: coordCheck.message
+            });
+        }
         const result = await checkServiceability({
-            latitude: latitude !== undefined ? latitude : lat,
-            longitude: longitude !== undefined ? longitude : lng,
+            latitude: coordCheck.lat,
+            longitude: coordCheck.lng,
             pincode,
             area_name,
             locality,
@@ -81,9 +107,13 @@ router.post("/check", async (req, res) => {
  */
 router.get("/services-by-location", async (req, res) => {
     try {
+        const coordCheck = validateCoordPair(req.query.lat ?? req.query.latitude, req.query.lng ?? req.query.longitude);
+        if (!coordCheck.ok) {
+            return res.status(400).json({ success: false, code: "INVALID_COORDINATES", availability_mode: "none", message: coordCheck.message });
+        }
         const result = await checkServiceability({
-            latitude: req.query.lat ?? req.query.latitude,
-            longitude: req.query.lng ?? req.query.longitude,
+            latitude: coordCheck.lat,
+            longitude: coordCheck.lng,
             pincode: req.query.pincode,
             locality: req.query.locality,
             address: req.query.address,
@@ -101,10 +131,14 @@ router.get("/services-by-location", async (req, res) => {
  */
 router.get("/delivery-charge", async (req, res) => {
     try {
+        const coordCheck = validateCoordPair(req.query.lat ?? req.query.latitude, req.query.lng ?? req.query.longitude);
+        if (!coordCheck.ok) {
+            return res.status(400).json({ success: false, code: "INVALID_COORDINATES", available: false, message: coordCheck.message });
+        }
         const svc = normalizeServiceType(req.query.service_type || req.query.serviceType, DAILY_SERVICE, false);
         const result = await checkServiceability({
-            latitude: req.query.lat ?? req.query.latitude,
-            longitude: req.query.lng ?? req.query.longitude,
+            latitude: coordCheck.lat,
+            longitude: coordCheck.lng,
             pincode: req.query.pincode,
             service_type: svc
         });
