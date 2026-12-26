@@ -477,13 +477,14 @@ function normalizeZoneRecord(r) {
     const baseMin = Number(r.minimum_order_amount || 0);
     const baseEta = r.estimated_delivery_time || "30-45 minutes";
 
-    // Strictly independent Thulirva & KC toggles (legacy zones default to Thulirva only, never auto-enabling KC)
+    // Centralized company-wide geographical coverage: active zones cover both Thulirva & KC by default,
+    // while explicit false flags allow independent operational suspension per service.
     const thulirvaEnabled = r.thulirva_enabled !== undefined && r.thulirva_enabled !== null
         ? Boolean(r.thulirva_enabled)
         : true;
     const kcEnabled = r.kc_enabled !== undefined && r.kc_enabled !== null
         ? Boolean(r.kc_enabled)
-        : false;
+        : true;
 
     const thulirvaCharge = r.thulirva_delivery_charge !== undefined && r.thulirva_delivery_charge !== null
         ? Number(r.thulirva_delivery_charge)
