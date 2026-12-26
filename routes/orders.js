@@ -444,18 +444,22 @@ router.post("/", async (req, res) => {
                 return res.status(400).json({ success: false, message: addrVal.message });
             }
 
-            // Server-Side Serviceability Validation
+            // Server-Side Serviceability Validation (shared geographic coverage + active service)
             const { checkServiceability } = require("../services/serviceabilityService");
             const sCheck = await checkServiceability({
                 latitude: req.body.latitude || req.body.lat,
                 longitude: req.body.longitude || req.body.lng,
-                pincode: pincode
+                pincode: pincode,
+                service_type,
+                bypass_cache: true
             });
-            if (!sCheck.serviceable) {
+            const svcState2 = sCheck.services?.[service_type];
+            if (!sCheck.serviceable || !svcState2?.available) {
                 return res.status(400).json({
                     success: false,
                     serviceable: false,
-                    message: "Sorry! Thulirva is not available in your area yet. We're working hard to bring fresh dairy products to your doorstep."
+                    code: "OUT_OF_SERVICE_AREA",
+                    message: (svcState2 && svcState2.reason) || sCheck.message || `Sorry, ${service_type === MEAT_SERVICE ? "Kari & Catch" : "Thulirva"} does not deliver to this location yet.`
                 });
             }
             if (sCheck.area) {

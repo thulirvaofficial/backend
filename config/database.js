@@ -422,7 +422,7 @@ async function initializeDatabase() {
             "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS serviceable_area_id INTEGER",
             // Dual-service independent delivery zone columns (Thulirva & Kari & Catch)
             "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_enabled BOOLEAN DEFAULT true",
-            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_enabled BOOLEAN DEFAULT false",
+            "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS kc_enabled BOOLEAN DEFAULT true",
             "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS service_status VARCHAR(30) DEFAULT 'active'",
             "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS suspension_reason TEXT",
             "ALTER TABLE serviceable_areas ADD COLUMN IF NOT EXISTS thulirva_delivery_charge NUMERIC(10,2)",
@@ -484,6 +484,64 @@ async function initializeDatabase() {
                     `, [name, city, state, pin, JSON.stringify(polygon), lat, lng, rad, charge, minOrd, time]);
                 }
                 console.log("[+] Initialized 15 default Thulirva Serviceable Areas in database");
+            }
+
+            // Ensure shared company-wide coverage default + seed missing Thiruverkadu & Padur zones
+            await pool.query("ALTER TABLE serviceable_areas ALTER COLUMN kc_enabled SET DEFAULT true").catch(() => {});
+            const missingZones = [
+                ["Thiruverkadu", "Chennai", "Tamil Nadu", "600077", 13.0697, 80.1245, 5000, 0, 149, "25-35 minutes"],
+                ["Padur", "Chennai / Kanchipuram", "Tamil Nadu", "603103", 12.7983, 80.2227, 5000, 30, 149, "25-35 minutes"]
+            ];
+            for (const [name, city, state, pin, lat, lng, rad, charge, minOrd, time] of missingZones) {
+                const exists = await pool.query("SELECT id FROM serviceable_areas WHERE LOWER(TRIM(area_name)) = LOWER(TRIM($1)) LIMIT 1", [name]);
+                if (exists.rows.length === 0) {
+                    const poly = [
+                        { lat: Number((lat + 0.035).toFixed(6)), lng: Number(lng.toFixed(6)) },
+                        { lat: Number((lat + 0.0175).toFixed(6)), lng: Number((lng + 0.03031).toFixed(6)) },
+                        { lat: Number((lat - 0.0175).toFixed(6)), lng: Number((lng + 0.03031).toFixed(6)) },
+                        { lat: Number((lat - 0.035).toFixed(6)), lng: Number(lng.toFixed(6)) },
+                        { lat: Number((lat - 0.0175).toFixed(6)), lng: Number((lng - 0.03031).toFixed(6)) },
+                        { lat: Number((lat + 0.0175).toFixed(6)), lng: Number((lng - 0.03031).toFixed(6)) }
+                    ];
+                    await pool.query(`
+                        INSERT INTO serviceable_areas (
+                            area_name, city, state, pincode, boundary_type, boundary_coordinates,
+                            latitude, longitude, radius_meters, is_serviceable, is_active, service_status,
+                            thulirva_enabled, kc_enabled, delivery_charge, minimum_order_amount,
+                            thulirva_delivery_charge, kc_delivery_charge, thulirva_min_order, kc_min_order,
+                            estimated_delivery_time, thulirva_eta, kc_eta, kc_preorder_enabled
+                        ) VALUES ($1,$2,$3,$4,'polygon',$5,$6,$7,$8,true,true,'active',true,true,$9,$10,$9,$11,$10,$10,$12,$12,'Pre-order slot delivery',true)
+                    `, [name, city, state, pin, JSON.stringify(poly), lat, lng, rad, charge, minOrd, charge > 0 ? charge : 40, time]);
+                    console.log(`[+] Seeded missing common delivery zone: ${name} (${pin})`);
+                }
+            }
+
+            // One-time migration: align all legacy active zones to shared Thulirva & Kari & Catch geographic coverage
+            const migKey = "migration_common_geo_coverage_v1";
+            const migDone = await pool.query(
+                "SELECT setting_value FROM system_settings WHERE setting_key = $1 LIMIT 1",
+                [migKey]
+            ).catch(() => ({ rows: [] }));
+            if (!migDone.rows || migDone.rows.length === 0) {
+                const upd = await pool.query(`
+                    UPDATE serviceable_areas
+                    SET thulirva_enabled = true,
+                        kc_enabled = true,
+                        kc_delivery_charge = COALESCE(kc_delivery_charge, CASE WHEN delivery_charge > 0 THEN delivery_charge ELSE 40 END),
+                        kc_min_order = COALESCE(kc_min_order, CASE WHEN minimum_order_amount > 0 THEN minimum_order_amount ELSE 149 END),
+                        kc_eta = COALESCE(kc_eta, 'Pre-order slot delivery'),
+                        kc_preorder_enabled = COALESCE(kc_preorder_enabled, true),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE COALESCE(service_status, 'active') = 'active'
+                      AND COALESCE(is_active, true) = true
+                      AND (suspension_reason IS NULL OR TRIM(suspension_reason) = '')
+                `);
+                await pool.query(`
+                    INSERT INTO system_settings (setting_key, setting_value)
+                    VALUES ($1, 'done')
+                    ON CONFLICT (setting_key) DO UPDATE SET setting_value = 'done'
+                `, [migKey]).catch(() => {});
+                console.log(`[+] Migrated ${upd.rowCount || 0} active zones to common Thulirva & KC geographic coverage`);
             }
         } catch (e) {
             console.warn("Serviceable areas seed warn:", e.message);

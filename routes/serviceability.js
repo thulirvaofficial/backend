@@ -117,6 +117,7 @@ function validateCoordPair(rawLat, rawLng) {
 }
 
 router.post("/check", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const {
             latitude,
@@ -174,6 +175,7 @@ router.post("/check", async (req, res) => {
  * Returns independent availability for Thulirva & Kari & Catch
  */
 router.get("/services-by-location", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const coordCheck = validateCoordPair(req.query.lat ?? req.query.latitude, req.query.lng ?? req.query.longitude);
         if (!coordCheck.ok) {
@@ -198,6 +200,7 @@ router.get("/services-by-location", async (req, res) => {
  * GET /api/serviceability/delivery-charge?lat=...&lng=...&service_type=...
  */
 router.get("/delivery-charge", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const coordCheck = validateCoordPair(req.query.lat ?? req.query.latitude, req.query.lng ?? req.query.longitude);
         if (!coordCheck.ok) {
@@ -232,6 +235,7 @@ router.get("/delivery-charge", async (req, res) => {
  * Returns all active delivery areas (optionally filtered by service_type=thulirva|kc)
  */
 router.get("/active", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const svcParam = req.query.service_type || req.query.serviceType || null;
         const { areas } = await getAllAreas({ includeInactive: false, service_type: svcParam });
@@ -251,6 +255,7 @@ router.get("/active", async (req, res) => {
 ============================================================ */
 
 const getAreasHandler = async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const svcParam = req.query.service_type || req.query.serviceType || null;
         const result = await getAllAreas({ includeInactive: true, service_type: svcParam });

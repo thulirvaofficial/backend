@@ -367,22 +367,67 @@ let MEMORY_AREAS = loadAreasFromDisk();
 ============================================================ */
 
 /**
- * Standard Ray-Casting algorithm for point-in-polygon testing
- * @param {[number, number]} point [lat, lng]
- * @param {Array<{lat: number, lng: number}>} vs
+ * Normalize polygon vertices from {lat,lng}, {latitude,longitude}, [lat,lng],
+ * or GeoJSON Polygon { type: "Polygon", coordinates: [[[lng, lat], ...]] }.
  */
-function pointInPolygon(point, vs) {
-    if (!vs || !Array.isArray(vs) || vs.length < 3) return false;
+function normalizePolygonCoords(raw) {
+    if (!raw) return [];
+    let data = raw;
+    if (typeof data === "string") {
+        try { data = JSON.parse(data); } catch (_) { return []; }
+    }
+    if (data && typeof data === "object" && !Array.isArray(data) && data.type === "Polygon" && Array.isArray(data.coordinates?.[0])) {
+        return data.coordinates[0]
+            .map(pair => ({ lat: Number(pair[1]), lng: Number(pair[0]) }))
+            .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    }
+    if (!Array.isArray(data)) return [];
+    return data
+        .map(v => {
+            if (Array.isArray(v) && v.length >= 2) {
+                return { lat: Number(v[0]), lng: Number(v[1]) };
+            }
+            return { lat: Number(v?.lat ?? v?.latitude), lng: Number(v?.lng ?? v?.longitude) };
+        })
+        .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+}
+
+function pointOnSegment(px, py, x1, y1, x2, y2, eps = 1e-9) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-24) {
+        return Math.hypot(px - x1, py - y1) <= eps;
+    }
+    const cross = (py - y1) * dx - (px - x1) * dy;
+    if (Math.abs(cross) > eps * Math.sqrt(lenSq)) return false;
+    const dot = (px - x1) * dx + (py - y1) * dy;
+    return dot >= -eps && dot <= lenSq + eps;
+}
+
+/**
+ * Standard Ray-Casting algorithm with exact edge/vertex boundary inclusion.
+ * @param {[number, number]} point [lat, lng]
+ * @param {Array|Object} rawVs
+ */
+function pointInPolygon(point, rawVs) {
+    const vs = normalizePolygonCoords(rawVs);
+    if (vs.length < 3) return false;
     const x = Number(point[0]);
     const y = Number(point[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     let inside = false;
 
     for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-        const xi = Number(vs[i].lat ?? vs[i][0]);
-        const yi = Number(vs[i].lng ?? vs[i][1]);
-        const xj = Number(vs[j].lat ?? vs[j][0]);
-        const yj = Number(vs[j].lng ?? vs[j][1]);
+        const xi = vs[i].lat;
+        const yi = vs[i].lng;
+        const xj = vs[j].lat;
+        const yj = vs[j].lng;
 
+        // Treat points directly on a polygon edge or vertex as inside coverage
+        if (pointOnSegment(x, y, xi, yi, xj, yj)) return true;
+
+        if (Math.abs(yj - yi) < 1e-12) continue;
         const intersect = ((yi > y) !== (yj > y)) &&
             (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
         if (intersect) inside = !inside;
@@ -410,11 +455,14 @@ function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
  */
 function matchPincode(targetPin, areaPincodes) {
     if (!targetPin || !areaPincodes) return false;
+    const areaTokens = String(areaPincodes).split(/[,|\s]+/).map(p => p.trim().replace(/\D/g, "")).filter(Boolean);
+    if (!areaTokens.length) return false;
+    const sixDigitMatches = String(targetPin).match(/\b\d{6}\b/g);
+    if (sixDigitMatches && sixDigitMatches.length) {
+        return sixDigitMatches.some(pin => areaTokens.includes(pin));
+    }
     const targetClean = String(targetPin).trim().replace(/\D/g, "");
-    if (!targetClean) return false;
-
-    const tokens = String(areaPincodes).split(/[,|\s]+/).map(p => p.trim().replace(/\D/g, ""));
-    return tokens.includes(targetClean);
+    return Boolean(targetClean && areaTokens.includes(targetClean));
 }
 
 /* ============================================================
@@ -423,9 +471,9 @@ function matchPincode(targetPin, areaPincodes) {
 
 const { DAILY_SERVICE, MEAT_SERVICE, normalizeServiceType } = require("../utils/serviceIsolation");
 
-// Short-lived in-memory cache for coordinate serviceability lookups (invalidated on every zone write)
+// Cache disabled (TTL=0) so admin delivery-area edits apply immediately with zero stale coverage
 const SERVICEABILITY_CACHE = new Map();
-const CACHE_TTL_MS = 30 * 1000;
+const CACHE_TTL_MS = 0;
 const CACHE_MAX_SIZE = 500;
 
 function invalidateServiceabilityCache() {
@@ -463,9 +511,7 @@ function parseJsonArray(raw, fallback = []) {
 
 function normalizeZoneRecord(r) {
     if (!r) return null;
-    const coords = typeof r.boundary_coordinates === "string"
-        ? (() => { try { return JSON.parse(r.boundary_coordinates); } catch (_) { return []; } })()
-        : (Array.isArray(r.boundary_coordinates) ? r.boundary_coordinates : []);
+    const coords = normalizePolygonCoords(r.boundary_coordinates);
 
     const isActiveLegacy = r.is_active !== false && r.is_serviceable !== false;
     const statusRaw = String(r.service_status || (isActiveLegacy ? "active" : "inactive")).toLowerCase().trim();
@@ -578,6 +624,7 @@ async function getAllAreas({ includeInactive = true, service_type = null } = {})
         const result = await pool.query("SELECT * FROM serviceable_areas ORDER BY area_name ASC");
         if (result.rows && result.rows.length > 0) {
             all = result.rows.map(normalizeZoneRecord);
+            MEMORY_AREAS = all;
         }
     } catch (_) {}
 
@@ -679,13 +726,23 @@ async function checkServiceability({
     let matchType = null;
 
     if (hasCoords) {
-        // Strict polygon/circle validation ONLY when coordinates are provided.
+        // Strict common polygon/circle validation when coordinates are provided.
         // Do NOT fall back to PIN code or locality text if GPS/selected pin is outside every marked zone!
         for (const z of areas) {
             if (pointMatchesZone(lat, lng, z)) {
-                matchedZones.push({ zone: z, matchType: z.boundary_type === "circle" ? "circle" : "polygon" });
+                const dist = haversineDistanceMeters(lat, lng, Number(z.latitude), Number(z.longitude));
+                const pinExact = pin ? matchPincode(pin, z.pincode) : false;
+                matchedZones.push({ zone: z, matchType: z.boundary_type === "circle" ? "circle" : "polygon", dist, pinExact });
             }
         }
+        // Deterministically prefer: active zone > exact PIN match > closest polygon center
+        matchedZones.sort((a, b) => {
+            const aAct = a.zone.service_status === "active" ? 0 : 1;
+            const bAct = b.zone.service_status === "active" ? 0 : 1;
+            if (aAct !== bAct) return aAct - bAct;
+            if (a.pinExact !== b.pinExact) return a.pinExact ? -1 : 1;
+            return a.dist - b.dist;
+        });
         if (matchedZones.length > 0) {
             matchType = matchedZones[0].matchType;
         }
@@ -715,61 +772,67 @@ async function checkServiceability({
         if (matchedZones.length > 0) matchType = matchedZones[0].matchType;
     }
 
+    // ONE common company-wide geographical coverage zone evaluated identically for both services
+    const activeCommonZone = matchedZones.find(m => m.zone.service_status === "active")?.zone || null;
+    const suspendedCommonZone = !activeCommonZone ? matchedZones.find(m => m.zone.service_status === "suspended")?.zone || null : null;
+    const inactiveCommonZone = !activeCommonZone && !suspendedCommonZone ? (matchedZones[0]?.zone || null) : null;
+    const geographicallyCovered = Boolean(activeCommonZone);
+
     const buildServiceState = (svc) => {
         const isMeat = svc === MEAT_SERVICE;
-        const enabledZones = matchedZones.map(m => m.zone).filter(z => isMeat ? z.kc_enabled : z.thulirva_enabled);
-        const activeZone = enabledZones.find(z => z.service_status === "active");
-        const suspendedZone = !activeZone ? enabledZones.find(z => z.service_status === "suspended") : null;
-        const inactiveZone = !activeZone && !suspendedZone ? enabledZones[0] : null;
-
-        if (activeZone) {
-            let itemBlocked = false;
-            let itemBlockReason = "";
-            if (product_id !== undefined && product_id !== null && activeZone.unavailable_product_ids.includes(Number(product_id))) {
+        if (activeCommonZone) {
+            const svcOpEnabled = isMeat ? activeCommonZone.kc_enabled : activeCommonZone.thulirva_enabled;
+            const hasExplicitSuspension = !svcOpEnabled && Boolean(String(activeCommonZone.suspension_reason || "").trim());
+            let itemBlocked = hasExplicitSuspension;
+            let itemBlockReason = hasExplicitSuspension ? activeCommonZone.suspension_reason : "";
+            if (!itemBlocked && product_id !== undefined && product_id !== null && activeCommonZone.unavailable_product_ids.includes(Number(product_id))) {
                 itemBlocked = true;
                 itemBlockReason = "This product is currently unavailable in your delivery zone.";
             }
-            if (!itemBlocked && category && activeZone.available_categories.length > 0) {
+            if (!itemBlocked && category && activeCommonZone.available_categories.length > 0) {
                 const normCat = String(category).toLowerCase().trim();
-                const allowed = activeZone.available_categories.some(c => String(c).toLowerCase().trim() === normCat);
+                const allowed = activeCommonZone.available_categories.some(c => String(c).toLowerCase().trim() === normCat);
                 if (!allowed) {
                     itemBlocked = true;
-                    itemBlockReason = `Category '${category}' is not enabled in ${activeZone.area_name}.`;
+                    itemBlockReason = `Category '${category}' is not enabled in ${activeCommonZone.area_name}.`;
                 }
             }
-            const preorderOk = isMeat ? Boolean(activeZone.kc_preorder_enabled) : false;
+            const preorderOk = isMeat ? Boolean(activeCommonZone.kc_preorder_enabled) : false;
             return {
                 available: !itemBlocked,
-                suspended: false,
-                zone_id: activeZone.id,
-                zone_name: activeZone.area_name,
-                city: activeZone.city,
-                pincode: activeZone.pincode,
-                delivery_charge: isMeat ? activeZone.kc_delivery_charge : activeZone.thulirva_delivery_charge,
-                min_order: isMeat ? activeZone.kc_min_order : activeZone.thulirva_min_order,
-                eta: isMeat ? activeZone.kc_eta : activeZone.thulirva_eta,
-                slots: activeZone.delivery_slots,
+                geographically_covered: true,
+                suspended: hasExplicitSuspension,
+                zone_id: activeCommonZone.id,
+                zone_name: activeCommonZone.area_name,
+                city: activeCommonZone.city,
+                pincode: activeCommonZone.pincode,
+                delivery_charge: isMeat ? activeCommonZone.kc_delivery_charge : activeCommonZone.thulirva_delivery_charge,
+                min_order: isMeat ? activeCommonZone.kc_min_order : activeCommonZone.thulirva_min_order,
+                eta: isMeat ? activeCommonZone.kc_eta : activeCommonZone.thulirva_eta,
+                slots: activeCommonZone.delivery_slots,
                 preorder_enabled: preorderOk,
-                assigned_hub: activeZone.assigned_hub,
+                assigned_hub: activeCommonZone.assigned_hub,
                 reason: itemBlocked ? itemBlockReason : "Available for delivery"
             };
         }
-        if (suspendedZone) {
+        if (suspendedCommonZone) {
             return {
                 available: false,
+                geographically_covered: false,
                 suspended: true,
-                zone_id: suspendedZone.id,
-                zone_name: suspendedZone.area_name,
-                reason: suspendedZone.suspension_reason || `Delivery temporarily suspended in ${suspendedZone.area_name}.`
+                zone_id: suspendedCommonZone.id,
+                zone_name: suspendedCommonZone.area_name,
+                reason: suspendedCommonZone.suspension_reason || `Delivery temporarily suspended in ${suspendedCommonZone.area_name}.`
             };
         }
         return {
             available: false,
+            geographically_covered: false,
             suspended: false,
-            zone_id: inactiveZone ? inactiveZone.id : null,
-            zone_name: inactiveZone ? inactiveZone.area_name : null,
-            reason: inactiveZone
-                ? `Coming soon to ${inactiveZone.area_name}.`
+            zone_id: inactiveCommonZone ? inactiveCommonZone.id : null,
+            zone_name: inactiveCommonZone ? inactiveCommonZone.area_name : null,
+            reason: inactiveCommonZone
+                ? `Coming soon to ${inactiveCommonZone.area_name}.`
                 : `Not available in this location yet.`
         };
     };
@@ -811,6 +874,7 @@ async function checkServiceability({
     const response = {
         success: true,
         serviceable: isServiceable,
+        geographically_covered: geographicallyCovered,
         availability_mode: availabilityMode,
         matchType,
         pin_verified_only: !hasCoords,
@@ -862,7 +926,7 @@ async function createArea(data) {
         service_status,
         suspension_reason = "",
         thulirva_enabled = true,
-        kc_enabled = false,
+        kc_enabled = true,
         delivery_charge = 0,
         minimum_order_amount = 0,
         estimated_delivery_time = "30-45 minutes",
