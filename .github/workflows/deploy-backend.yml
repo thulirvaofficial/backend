@@ -38,19 +38,21 @@ jobs:
               else
                 sed -i 's/^SMTP_REQUIRE_TLS=.*/SMTP_REQUIRE_TLS=true/g' .env
               fi
+              # Ensure .env ends with a newline before appending new keys
+              [ -s .env ] && [ -n "$(tail -c 1 .env)" ] && echo "" >> .env
               # Sync Google Maps env keys from GitHub Secrets when provided (never hardcoded in Git)
               if [ -n "${GOOGLE_MAPS_JS_API_KEY}" ]; then
                 if grep -q "^GOOGLE_MAPS_JS_API_KEY=" .env; then
                   sed -i "s|^GOOGLE_MAPS_JS_API_KEY=.*|GOOGLE_MAPS_JS_API_KEY=${GOOGLE_MAPS_JS_API_KEY}|g" .env
                 else
-                  echo "GOOGLE_MAPS_JS_API_KEY=${GOOGLE_MAPS_JS_API_KEY}" >> .env
+                  printf 'GOOGLE_MAPS_JS_API_KEY=%s\n' "${GOOGLE_MAPS_JS_API_KEY}" >> .env
                 fi
               fi
               if [ -n "${GOOGLE_GEOCODING_API_KEY}" ]; then
                 if grep -q "^GOOGLE_GEOCODING_API_KEY=" .env; then
                   sed -i "s|^GOOGLE_GEOCODING_API_KEY=.*|GOOGLE_GEOCODING_API_KEY=${GOOGLE_GEOCODING_API_KEY}|g" .env
                 else
-                  echo "GOOGLE_GEOCODING_API_KEY=${GOOGLE_GEOCODING_API_KEY}" >> .env
+                  printf 'GOOGLE_GEOCODING_API_KEY=%s\n' "${GOOGLE_GEOCODING_API_KEY}" >> .env
                 fi
               fi
             fi
