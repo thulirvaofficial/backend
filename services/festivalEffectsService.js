@@ -1,125 +1,125 @@
 const fs = require("fs");
 const path = require("path");
+const { pool } = require("../config/database");
 
 const DATA_DIR = path.resolve(__dirname, "..", "data");
 const CONFIG_FILE = path.join(DATA_DIR, "festival_effects.json");
+const DB_SETTING_KEY = "festive_themes_config_v3";
 const TIMEZONE = "Asia/Kolkata";
 
 const FESTIVAL_CATALOG = [
     {
         id: "christmas",
         name: "Christmas",
-        tagline: "Snowfall, twinkling fairy lights, pine corners & festive sparkles",
+        tagline: "Layered snowfall, snow-cap rim, warm filament fairy lights & frosted aura",
         decorations: {
-            particles: "Falling snow & snowflakes",
-            lights: "Warm twinkling Christmas lights",
-            corners: "Pine & holly corner sprigs",
-            patterns: "Subtle frosted sparkle accents"
+            particles: "Multi-depth snowfall with wind drift",
+            lights: "Warm golden filament fairy lights",
+            corners: "Snow-cap rim & frosted pine edges",
+            atmosphere: "Subtle winter glow & bokeh"
         }
     },
     {
         id: "diwali",
         name: "Diwali",
-        tagline: "Golden floating embers, glowing diyas, toran lights & sparkles",
+        tagline: "Sculpted brass diyas with live flames, golden bokeh embers, light rays & rangoli",
         decorations: {
-            particles: "Floating golden particles & sparkles",
-            lights: "Warm festive string lights",
-            corners: "Glowing earthen diya corner lamps",
-            patterns: "Subtle golden mandala halo"
+            particles: "Rising golden embers & bokeh sparks",
+            lights: "Warm golden festoon lights",
+            corners: "Glowing traditional oil lamps (diyas)",
+            atmosphere: "Warm light rays & rangoli filigree"
         }
     },
     {
         id: "pongal",
         name: "Pongal",
-        tagline: "Flower petals, sugarcane arches, kolam motifs & Pongal pot accents",
+        tagline: "Pulli kolam corners, sculpted sugarcane stalks, sunlit rays & drifting petals",
         decorations: {
-            particles: "Floating marigold & jasmine petals",
-            lights: "Festive mango-leaf garland strip",
-            corners: "Sugarcane & Pongal pot accents",
-            patterns: "Subtle traditional kolam pattern"
+            particles: "Sunlit marigold & jasmine petals",
+            lights: "Golden harvest shimmer border",
+            corners: "Sugarcane stalks & pulli kolam corners",
+            atmosphere: "Warm golden harvest sunlight"
+        }
+    },
+    {
+        id: "ramzan",
+        name: "Ramadan / Ramzan",
+        tagline: "Hanging brass crescent lanterns, starlight twinkle & Islamic geometric corners",
+        decorations: {
+            particles: "Warm golden dust & starlight",
+            lights: "Soft gold crescent accent strip",
+            corners: "Hanging brass lanterns (fanous)",
+            atmosphere: "Islamic geometric filigree & lantern glow"
+        }
+    },
+    {
+        id: "holi",
+        name: "Holi",
+        tagline: "Edge-side gulal powder clouds, drifting colour particles & soft bursts",
+        decorations: {
+            particles: "Drifting gulal colour particles",
+            lights: "Prism shimmer top edge line",
+            corners: "Edge-side soft powder bursts",
+            atmosphere: "Outer-margin coloured powder clouds"
         }
     },
     {
         id: "halloween",
         name: "Halloween",
-        tagline: "Floating bats, glowing pumpkins, spiderwebs & subtle eerie mist",
+        tagline: "Drifting bottom mist, moonlit glow, fine cobwebs & gliding bat silhouettes",
         decorations: {
-            particles: "Floating bats & subtle spooky sparks",
-            lights: "Amber flickering bunting glow",
-            corners: "Carved pumpkin & spiderweb corners",
-            patterns: "Subtle twilight cobweb motif"
-        }
-    },
-    {
-        id: "new_year",
-        name: "New Year",
-        tagline: "Confetti drift, firework bursts & celebratory golden sparkles",
-        decorations: {
-            particles: "Multicolor confetti & golden shimmer",
-            lights: "Celebratory champagne garland lights",
-            corners: "Sparkling firework burst corners",
-            patterns: "Subtle starburst confetti glow"
-        }
-    },
-    {
-        id: "valentine",
-        name: "Valentine's Day",
-        tagline: "Floating hearts, rose petals & delicate romantic shimmer",
-        decorations: {
-            particles: "Floating hearts & soft rose petals",
-            lights: "Warm blush fairy sparkle line",
-            corners: "Subtle rose & heart corner bouquets",
-            patterns: "Soft romantic sparkle dots"
-        }
-    },
-    {
-        id: "tamil_new_year",
-        name: "Tamil New Year (Puthandu)",
-        tagline: "Flower petals, mango-leaf festoons & traditional kolam motifs",
-        decorations: {
-            particles: "Floating yellow & white flower petals",
-            lights: "Traditional festive mango-leaf toran",
-            corners: "Brass lamp & floral corner accents",
-            patterns: "Subtle traditional kolam border"
+            particles: "Gliding bats & twilight embers",
+            lights: "Muted amber twilight edge glow",
+            corners: "Fine-line cobweb corner filigree",
+            atmosphere: "Bottom drifting fog & moonlit aura"
         }
     }
 ];
 
 const VALID_FESTIVALS = new Set(FESTIVAL_CATALOG.map(f => f.id));
-const VALID_TARGETS = new Set(["both", "thulirva", "kc"]);
 const VALID_MODES = new Set(["auto", "force_on", "force_off"]);
 const INTENSITY_MAP = {
-    low: { intensity: 0.38, density: 0.40 },
-    medium: { intensity: 0.65, density: 0.68 },
-    high: { intensity: 0.90, density: 0.95 }
+    low: { intensity: 0.45, density: 0.45 },
+    medium: { intensity: 0.78, density: 0.75 },
+    high: { intensity: 1.0, density: 1.0 }
 };
 
-const DEFAULT_CONFIG = {
-    enabled: false,
-    emergency_disable: false,
-    festival: "diwali",
-    target_service: "both",
-    mode: "auto",
-    speed: 0.85,
-    intensity_level: "medium",
-    intensity: 0.65,
-    density: 0.68,
-    decorations: {
-        particles: true,
-        lights: true,
-        corners: true,
-        patterns: true
-    },
-    schedule: {
+function makeDefaultServiceConfig(defaultFestival = "christmas") {
+    return {
         enabled: false,
-        start_at: "",
-        end_at: ""
-    },
-    published_at: null,
-    updated_at: new Date().toISOString(),
-    updated_by: "System",
-    timezone: TIMEZONE
-};
+        emergency_disable: false,
+        festival: defaultFestival,
+        mode: "auto",
+        speed: 1.0,
+        intensity_level: "medium",
+        intensity: 0.78,
+        density: 0.75,
+        decorations: {
+            particles: true,
+            lights: true,
+            corners: true,
+            atmosphere: true
+        },
+        schedule: {
+            enabled: false,
+            start_at: "",
+            end_at: ""
+        },
+        published_at: null,
+        updated_at: new Date().toISOString(),
+        updated_by: "System",
+        timezone: TIMEZONE
+    };
+}
+
+function makeDefaultStore() {
+    return {
+        version: 3,
+        timezone: TIMEZONE,
+        thulirva: makeDefaultServiceConfig("christmas"),
+        kc: makeDefaultServiceConfig("diwali")
+    };
+}
 
 function ensureDir() {
     if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -131,34 +131,43 @@ function clamp(num, min, max, fallback) {
     return Math.min(max, Math.max(min, n));
 }
 
-function sanitizeConfig(raw = {}, prev = DEFAULT_CONFIG) {
-    const festival = VALID_FESTIVALS.has(raw.festival) ? raw.festival : (VALID_FESTIVALS.has(prev.festival) ? prev.festival : "diwali");
-    const target = VALID_TARGETS.has(raw.target_service) ? raw.target_service : (VALID_TARGETS.has(prev.target_service) ? prev.target_service : "both");
-    const mode = VALID_MODES.has(raw.mode) ? raw.mode : (VALID_MODES.has(prev.mode) ? prev.mode : "auto");
-    const dec = raw.decorations && typeof raw.decorations === "object" ? raw.decorations : {};
-    const prevDec = prev.decorations || DEFAULT_CONFIG.decorations;
-    const sch = raw.schedule && typeof raw.schedule === "object" ? raw.schedule : {};
-    const prevSch = prev.schedule || DEFAULT_CONFIG.schedule;
+function normalizeService(input) {
+    const s = String(input || "thulirva").toLowerCase().trim();
+    if (s === "kc" || s === "meat_seafood" || s === "kari_and_catch" || s === "meat") return "kc";
+    return "thulirva";
+}
 
-    const rawLevel = String(raw.intensity_level || prev.intensity_level || "").toLowerCase();
-    const intensityLevel = INTENSITY_MAP[rawLevel] ? rawLevel : (raw.intensity !== undefined ? (Number(raw.intensity) <= 0.48 ? "low" : (Number(raw.intensity) >= 0.82 ? "high" : "medium")) : "medium");
+function sanitizeServiceConfig(raw = {}, prev = makeDefaultServiceConfig()) {
+    const rawFest = raw.festival === "ramadan" ? "ramzan" : raw.festival;
+    const festival = VALID_FESTIVALS.has(rawFest)
+        ? rawFest
+        : (VALID_FESTIVALS.has(prev.festival) ? prev.festival : "christmas");
+    const mode = VALID_MODES.has(raw.mode) ? raw.mode : (VALID_MODES.has(prev.mode) ? prev.mode : "auto");
+    const rawLevel = String(raw.intensity_level || prev.intensity_level || "medium").toLowerCase();
+    const intensityLevel = INTENSITY_MAP[rawLevel] ? rawLevel : "medium";
     const mapped = INTENSITY_MAP[intensityLevel];
+
+    const dec = raw.decorations && typeof raw.decorations === "object" ? raw.decorations : {};
+    const prevDec = prev.decorations || { particles: true, lights: true, corners: true, atmosphere: true };
+    const sch = raw.schedule && typeof raw.schedule === "object" ? raw.schedule : {};
+    const prevSch = prev.schedule || { enabled: false, start_at: "", end_at: "" };
 
     return {
         enabled: typeof raw.enabled === "boolean" ? raw.enabled : Boolean(prev.enabled),
         emergency_disable: typeof raw.emergency_disable === "boolean" ? raw.emergency_disable : Boolean(prev.emergency_disable),
         festival,
-        target_service: target,
         mode,
-        speed: Number(clamp(raw.speed ?? prev.speed, 0.4, 1.8, 0.85).toFixed(2)),
+        speed: Number(clamp(raw.speed ?? prev.speed, 0.4, 2.0, 1.0).toFixed(2)),
         intensity_level: intensityLevel,
-        intensity: Number(clamp(raw.intensity ?? mapped.intensity, 0.2, 1.0, mapped.intensity).toFixed(2)),
-        density: Number(clamp(raw.density ?? mapped.density, 0.2, 1.0, mapped.density).toFixed(2)),
+        intensity: Number(clamp(raw.intensity ?? mapped.intensity, 0.25, 1.0, mapped.intensity).toFixed(2)),
+        density: Number(clamp(raw.density ?? mapped.density, 0.25, 1.0, mapped.density).toFixed(2)),
         decorations: {
             particles: typeof dec.particles === "boolean" ? dec.particles : Boolean(prevDec.particles),
             lights: typeof dec.lights === "boolean" ? dec.lights : Boolean(prevDec.lights),
             corners: typeof dec.corners === "boolean" ? dec.corners : Boolean(prevDec.corners),
-            patterns: typeof dec.patterns === "boolean" ? dec.patterns : Boolean(prevDec.patterns)
+            atmosphere: typeof (dec.atmosphere ?? dec.patterns) === "boolean"
+                ? Boolean(dec.atmosphere ?? dec.patterns)
+                : Boolean(prevDec.atmosphere ?? prevDec.patterns ?? true)
         },
         schedule: {
             enabled: typeof sch.enabled === "boolean" ? sch.enabled : Boolean(prevSch.enabled),
@@ -172,42 +181,88 @@ function sanitizeConfig(raw = {}, prev = DEFAULT_CONFIG) {
     };
 }
 
-function readConfig() {
-    ensureDir();
-    if (!fs.existsSync(CONFIG_FILE)) {
-        fs.writeFileSync(CONFIG_FILE, JSON.stringify(DEFAULT_CONFIG, null, 2), "utf8");
-        return { ...DEFAULT_CONFIG, decorations: { ...DEFAULT_CONFIG.decorations }, schedule: { ...DEFAULT_CONFIG.schedule } };
+function normalizeStore(parsed) {
+    const def = makeDefaultStore();
+    if (!parsed || typeof parsed !== "object") return def;
+    // Upgrade legacy v1/v2 single-object store seamlessly into independent per-service store
+    if (!parsed.thulirva && !parsed.kc && parsed.festival) {
+        const target = parsed.target_service || "both";
+        const th = target === "both" || target === "thulirva"
+            ? sanitizeServiceConfig(parsed, def.thulirva)
+            : def.thulirva;
+        const kc = target === "both" || target === "kc"
+            ? sanitizeServiceConfig(parsed, def.kc)
+            : def.kc;
+        return { version: 3, timezone: TIMEZONE, thulirva: th, kc };
     }
+    return {
+        version: 3,
+        timezone: TIMEZONE,
+        thulirva: sanitizeServiceConfig(parsed.thulirva || {}, def.thulirva),
+        kc: sanitizeServiceConfig(parsed.kc || {}, def.kc)
+    };
+}
+
+function readFromFile() {
+    ensureDir();
+    if (!fs.existsSync(CONFIG_FILE)) return makeDefaultStore();
     try {
-        const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
-        return sanitizeConfig(parsed, DEFAULT_CONFIG);
+        return normalizeStore(JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")));
     } catch (e) {
-        console.error("[FestivalEffects] Failed to read config, recovering defaults:", e.message);
-        return { ...DEFAULT_CONFIG, decorations: { ...DEFAULT_CONFIG.decorations }, schedule: { ...DEFAULT_CONFIG.schedule } };
+        console.warn("[FestiveEffects] File read error, using defaults:", e.message);
+        return makeDefaultStore();
     }
 }
 
-function writeConfig(cfg) {
-    ensureDir();
-    const tmp = `${CONFIG_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), "utf8");
-    fs.renameSync(tmp, CONFIG_FILE);
-    return cfg;
+function writeToFile(store) {
+    try {
+        ensureDir();
+        const tmp = `${CONFIG_FILE}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
+        fs.renameSync(tmp, CONFIG_FILE);
+    } catch (e) {
+        console.warn("[FestiveEffects] File write warn:", e.message);
+    }
 }
 
-/**
- * Parse datetime strings strictly in Asia/Kolkata (+05:30) if no explicit offset/Z is given.
- */
+async function readStore() {
+    try {
+        const res = await pool.query(
+            "SELECT setting_value FROM system_settings WHERE setting_key = $1 LIMIT 1",
+            [DB_SETTING_KEY]
+        );
+        if (res.rows && res.rows[0]?.setting_value) {
+            const parsed = JSON.parse(res.rows[0].setting_value);
+            return normalizeStore(parsed);
+        }
+    } catch (_) {}
+    return readFromFile();
+}
+
+async function writeStore(store) {
+    const clean = normalizeStore(store);
+    writeToFile(clean);
+    try {
+        await pool.query(
+            `INSERT INTO system_settings (setting_key, setting_value)
+             VALUES ($1, $2)
+             ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value`,
+            [DB_SETTING_KEY, JSON.stringify(clean)]
+        );
+    } catch (e) {
+        console.warn("[FestiveEffects] DB save fallback to file:", e.message);
+    }
+    return clean;
+}
+
 function parseIstTimestamp(val) {
     if (!val || typeof val !== "string") return null;
     const s = val.trim();
     if (!s) return null;
-    // Already has timezone offset or Z
     if (/Z$|[+\-]\d{2}:\d{2}$/.test(s)) {
         const t = Date.parse(s);
         return Number.isFinite(t) ? t : null;
     }
-    // datetime-local format YYYY-MM-DDTHH:mm(:ss)
     if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) {
         const iso = s.replace(" ", "T");
         const withSec = iso.length === 16 ? `${iso}:00` : iso;
@@ -238,33 +293,15 @@ function formatNowIst(nowMs = Date.now()) {
     }
 }
 
-function normalizeService(input) {
-    const s = String(input || "thulirva").toLowerCase().trim();
-    if (s === "kc" || s === "meat_seafood" || s === "kari_and_catch" || s === "meat") return "kc";
-    return "thulirva";
-}
-
-function resolveStatus(cfg, service = "thulirva", nowMs = Date.now()) {
+function resolveServiceStatus(cfg, service = "thulirva", nowMs = Date.now()) {
     const svc = normalizeService(service);
     const serverTimeIst = formatNowIst(nowMs);
-    const base = {
-        service: svc,
-        timezone: TIMEZONE,
-        server_time_ist: serverTimeIst
-    };
+    const base = { service: svc, timezone: TIMEZONE, server_time_ist: serverTimeIst };
 
-    if (cfg.emergency_disable) {
-        return { ...base, active: false, reason: "emergency_disable", effect: null };
-    }
-    if (!cfg.enabled) {
-        return { ...base, active: false, reason: "disabled", effect: null };
-    }
-    if (cfg.mode === "force_off") {
-        return { ...base, active: false, reason: "manual_off", effect: null };
-    }
-    if (cfg.target_service !== "both" && cfg.target_service !== svc) {
-        return { ...base, active: false, reason: "service_excluded", effect: null };
-    }
+    if (!cfg) return { ...base, active: false, reason: "disabled", effect: null };
+    if (cfg.emergency_disable) return { ...base, active: false, reason: "emergency_disable", effect: null };
+    if (!cfg.enabled) return { ...base, active: false, reason: "disabled", effect: null };
+    if (cfg.mode === "force_off") return { ...base, active: false, reason: "manual_off", effect: null };
 
     if (cfg.mode === "auto" && cfg.schedule?.enabled) {
         const startMs = parseIstTimestamp(cfg.schedule.start_at);
@@ -282,8 +319,8 @@ function resolveStatus(cfg, service = "thulirva", nowMs = Date.now()) {
         active: true,
         reason: cfg.mode === "force_on" ? "manual_override" : (cfg.schedule?.enabled ? "scheduled_active" : "active"),
         effect: {
+            service: svc,
             festival: cfg.festival,
-            target_service: cfg.target_service,
             speed: cfg.speed,
             intensity_level: cfg.intensity_level || "medium",
             intensity: cfg.intensity,
@@ -295,48 +332,58 @@ function resolveStatus(cfg, service = "thulirva", nowMs = Date.now()) {
     };
 }
 
-function updateConfig(patch, adminName = "Admin") {
-    const prev = readConfig();
-    const next = sanitizeConfig({ ...patch, updated_by: adminName }, prev);
-    writeConfig(next);
-    return next;
+function pickTargets(targetService) {
+    const t = String(targetService || "thulirva").toLowerCase().trim();
+    if (t === "both" || t === "all") return ["thulirva", "kc"];
+    return [normalizeService(t)];
 }
 
-function publishConfig(patch = {}, adminName = "Admin") {
-    const prev = readConfig();
-    const useSchedule = Boolean(patch?.schedule?.enabled ?? prev.schedule?.enabled);
-    const next = sanitizeConfig({
-        ...patch,
-        enabled: true,
-        emergency_disable: false,
-        mode: useSchedule && patch.mode !== "force_on" ? "auto" : (patch.mode || "force_on"),
-        published_at: new Date().toISOString(),
-        updated_by: adminName
-    }, prev);
-    writeConfig(next);
-    return next;
+async function updateConfig(targetService, patch, adminName = "Admin") {
+    const store = await readStore();
+    for (const svc of pickTargets(targetService)) {
+        store[svc] = sanitizeServiceConfig({ ...patch, updated_by: adminName }, store[svc]);
+    }
+    return writeStore(store);
 }
 
-function emergencyDisable(adminName = "Admin") {
-    const prev = readConfig();
-    const next = sanitizeConfig({
-        enabled: false,
-        emergency_disable: true,
-        mode: "force_off",
-        updated_by: adminName
-    }, prev);
-    writeConfig(next);
-    return next;
+async function publishConfig(targetService, patch = {}, adminName = "Admin") {
+    const store = await readStore();
+    for (const svc of pickTargets(targetService)) {
+        const prev = store[svc];
+        const useSchedule = Boolean(patch?.schedule?.enabled ?? prev.schedule?.enabled);
+        store[svc] = sanitizeServiceConfig({
+            ...patch,
+            enabled: true,
+            emergency_disable: false,
+            mode: useSchedule && patch.mode !== "force_on" ? "auto" : (patch.mode || "force_on"),
+            published_at: new Date().toISOString(),
+            updated_by: adminName
+        }, prev);
+    }
+    return writeStore(store);
+}
+
+async function disableService(targetService = "both", adminName = "Admin") {
+    const store = await readStore();
+    for (const svc of pickTargets(targetService)) {
+        store[svc] = sanitizeServiceConfig({
+            enabled: false,
+            emergency_disable: targetService === "both",
+            mode: "force_off",
+            updated_by: adminName
+        }, store[svc]);
+    }
+    return writeStore(store);
 }
 
 module.exports = {
     TIMEZONE,
     FESTIVAL_CATALOG,
-    readConfig,
+    readStore,
     updateConfig,
     publishConfig,
-    emergencyDisable,
-    resolveStatus,
-    formatNowIst
+    disableService,
+    resolveServiceStatus,
+    formatNowIst,
+    normalizeService
 };
-
