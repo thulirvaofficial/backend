@@ -96,12 +96,13 @@ async function authenticateVegAdmin(req, res, next) {
             }
         }
 
-        // 2. Bearer token verification
+        // 2. Signed JWT Bearer token verification (never trust unsigned base64)
         if (authHeader.startsWith("Bearer ")) {
             const token = authHeader.slice(7);
             try {
-                const payload = JSON.parse(Buffer.from(token, "base64").toString("utf8"));
-                if (payload && payload.system === "veg_pos" && (payload.role === "admin" || payload.role === "super_admin")) {
+                const { verifyToken } = require("../utils/jwtConfig");
+                const payload = verifyToken(token);
+                if (payload && (payload.role === "admin" || payload.role === "super_admin")) {
                     req.vegUser = payload;
                     return next();
                 }
@@ -638,8 +639,9 @@ async function authenticateProfitAdmin(req, res, next) {
     if (authHeader.startsWith("Bearer ")) {
         const token = authHeader.slice(7);
         try {
-            const payload = JSON.parse(Buffer.from(token, "base64").toString("utf8"));
-            if (payload && payload.system === "veg_pos" && (payload.role === "admin" || payload.role === "super_admin")) {
+            const { verifyToken } = require("../utils/jwtConfig");
+            const payload = verifyToken(token);
+            if (payload && (payload.role === "admin" || payload.role === "super_admin")) {
                 req.vegUser = payload;
                 return next();
             }

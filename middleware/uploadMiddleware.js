@@ -26,14 +26,16 @@ const SUBSCRIPTION_UPLOADS_DIR = path.resolve(__dirname, "..", "public", "upload
 // Allowed image mime types & extensions
 const ALLOWED_EXTS = /jpeg|jpg|png|webp/;
 
+const STRICT_ALLOWED_EXTS = /^(jpeg|jpg|png|webp)$/i;
+const STRICT_ALLOWED_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+
 function imageFileFilter(req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase().replace(".", "");
-    const mime = file.mimetype.toLowerCase();
-    if (ALLOWED_EXTS.test(ext) || mime.includes("image") || mime.includes("octet-stream") || mime.includes("binary") || !ext || ext === "tmp") {
-        cb(null, true);
-    } else {
-        cb(new Error("Only image files (JPG, PNG, WEBP) are permitted."));
+    const ext = path.extname(file.originalname || "").toLowerCase().replace(".", "");
+    const mime = (file.mimetype || "").toLowerCase().trim();
+    if (STRICT_ALLOWED_EXTS.test(ext) && STRICT_ALLOWED_MIMES.has(mime)) {
+        return cb(null, true);
     }
+    return cb(new Error("Invalid file format. Only JPG, JPEG, PNG, and WEBP images are permitted."));
 }
 
 // 1. Delivery Proof Storage
@@ -220,12 +222,9 @@ const categoryStorage = multer.diskStorage({
 const CATEGORY_ALLOWED_EXTS = /^(jpeg|jpg|png|webp)$/i;
 
 function categoryFileFilter(req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase().replace(".", "");
-    const mime = (file.mimetype || "").toLowerCase();
-    const isValidExt = CATEGORY_ALLOWED_EXTS.test(ext);
-    const isValidMime = mime === "image/jpeg" || mime === "image/png" || mime === "image/webp" || mime === "image/jpg";
-
-    if (isValidExt || isValidMime || mime.startsWith("image/")) {
+    const ext = path.extname(file.originalname || "").toLowerCase().replace(".", "");
+    const mime = (file.mimetype || "").toLowerCase().trim();
+    if (CATEGORY_ALLOWED_EXTS.test(ext) && STRICT_ALLOWED_MIMES.has(mime)) {
         cb(null, true);
     } else {
         cb(new Error("Invalid file format. Only JPG, JPEG, PNG, and WEBP images are allowed."));
@@ -404,12 +403,25 @@ const uploadSubscriptionImage = (req, res, next) => {
     });
 };
 
+const uploadProductImages = (req, res, next) => {
+    const ct = (req.headers["content-type"] || "").toLowerCase();
+    if (!ct.includes("multipart/form-data")) return next();
+    const handler = uploadProductMulter.array("images", 8);
+    handler(req, res, (err) => {
+        if (err) {
+            return res.status(400).json({ success: false, message: err.message || "Failed to upload product images." });
+        }
+        next();
+    });
+};
+
 module.exports = {
     uploadDeliveryProof,
     uploadPartnerPhoto,
     uploadUserProfilePhoto,
     uploadCategoryImage,
     uploadProductImage,
+    uploadProductImages,
     uploadSubscriptionImage,
     USER_UPLOADS_DIR,
     PARTNER_UPLOADS_DIR,

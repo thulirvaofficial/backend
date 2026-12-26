@@ -255,7 +255,7 @@ router.post("/orders/:id/preparation", authenticateToken, adminOnly, async (req,
 
         const up = await pool.query(
             `UPDATE orders SET preparation_status = $1, order_status = $2, updated_at = CURRENT_TIMESTAMP
-             WHERE id::text = $3::text OR order_number = $3 RETURNING *`,
+             WHERE (id::text = $3::text OR order_number = $3) AND COALESCE(service_type, 'daily_essentials') = 'meat_seafood' RETURNING *`,
             [preparation_status, mappedOrderStatus, String(id)]
         );
         if (up.rows.length === 0) {

@@ -1,5 +1,4 @@
-const jwt = require("jsonwebtoken");
-const JWT_SECRET = process.env.JWT_SECRET || "THULIRVA_CHANGE_THIS_SECRET_KEY";
+const { verifyToken } = require("../utils/jwtConfig");
 
 /**
  * Middleware: Verify Delivery Partner JWT Token
@@ -13,8 +12,8 @@ function authenticatePartner(req, res, next) {
     }
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded.role !== "delivery_partner" && decoded.role !== "admin") {
+        const decoded = verifyToken(token);
+        if (decoded.role !== "delivery_partner" && decoded.role !== "admin" && decoded.role !== "super_admin") {
             return res.status(403).json({ success: false, message: "Access restricted to Delivery Partners." });
         }
         req.partner = decoded;

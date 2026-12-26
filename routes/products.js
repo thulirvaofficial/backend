@@ -382,7 +382,7 @@ router.get("/:id", async (req, res) => {
 });
 
 /* ADMIN GET ALL PRODUCTS */
-router.get("/admin/all", async (req, res) => {
+router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
@@ -496,7 +496,8 @@ router.get("/:id/variants", async (req, res) => {
         }
     } catch { }
 
-    const prod = MOCK_PRODUCTS.find(p => p.id === productId);
+    const local = loadLocalProducts();
+    const prod = local.find(p => p.id === productId);
     const variants = IN_MEMORY_VARIANTS[productId] || (prod ? generateDefaultVariants(prod) : []);
     res.json({ success: true, variants });
 });
@@ -761,6 +762,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         }
 
         const enriched = attachContentToProducts([newProd]);
+        try { require("../services/catalogSyncService").bumpCatalogVersion(newProd?.service_type || "daily_essentials", "product", "created", newProd?.id || null, { product: enriched[0] }); } catch (_) {}
         try { req.app.get("io")?.emit("product:updated", { action: "create", product: enriched[0] }); } catch (_) {}
         return res.json({ success: true, product: enriched[0] });
     } catch (error) {
@@ -805,6 +807,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                     description=COALESCE($2, description),
                     short_description=COALESCE($3, short_description),
                     category_id=COALESCE($4, category_id),
+                    category=COALESCE($22, category),
                     price=COALESCE($5, price),
                     compare_price=COALESCE($6, compare_price),
                     sku=COALESCE($7, sku),
@@ -812,6 +815,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                     weight=COALESCE($9, weight),
                     image=COALESCE($10, image),
                     status=COALESCE($11, status),
+                    is_active=CASE WHEN $11 IS NOT NULL THEN (LOWER($11) NOT IN ('inactive','disabled','archived','deleted')) ELSE is_active END,
                     badge=COALESCE($12, badge),
                     feature_badges=COALESCE($13::jsonb, feature_badges),
                     highlights=COALESCE($14::jsonb, highlights),
@@ -821,6 +825,12 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                     seo_title=COALESCE($18, seo_title),
                     seo_description=COALESCE($19, seo_description),
                     service_type=COALESCE($20, service_type),
+                    tax_rate=COALESCE($23, tax_rate),
+                    hsn_code=COALESCE($24, hsn_code),
+                    is_featured=COALESCE($25, is_featured),
+                    is_subscription_eligible=COALESCE($26, is_subscription_eligible),
+                    images=COALESCE($27::jsonb, images),
+                    version=COALESCE(version, 1) + 1,
                     updated_at=CURRENT_TIMESTAMP
                 WHERE id=$21
                 RETURNING *
@@ -834,7 +844,13 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 storage_instructions, usage_instructions,
                 seo_title, seo_description,
                 normalizedSvcUpdate,
-                id
+                id,
+                resolvedCatName || null,
+                req.body.tax_rate !== undefined ? Number(req.body.tax_rate) : null,
+                req.body.hsn_code !== undefined ? req.body.hsn_code : null,
+                req.body.is_featured !== undefined ? Boolean(req.body.is_featured) : null,
+                req.body.is_subscription_eligible !== undefined ? Boolean(req.body.is_subscription_eligible) : null,
+                Array.isArray(req.body.images) ? JSON.stringify(req.body.images) : null
             ]);
             if (result.rows.length > 0) {
                 updatedProd = {
@@ -909,6 +925,7 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
         }
 
         const enriched = attachContentToProducts([updatedProd || req.body]);
+        try { require("../services/catalogSyncService").bumpCatalogVersion(updatedProd?.service_type || normalizedSvcUpdate || "daily_essentials", "product", "updated", id, { product: enriched[0] }); } catch (_) {}
         try { req.app.get("io")?.emit("product:updated", { action: "update", product: enriched[0] }); } catch (_) {}
         return res.json({ success: true, product: enriched[0] });
     } catch (error) {
@@ -917,20 +934,157 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
     }
 });
 
-/* DELETE PRODUCT */
+/* MULTI-IMAGE GALLERY UPLOAD */
+const { uploadProductImages } = require("../middleware/uploadMiddleware");
+router.post("/:id/images", authenticateToken, adminOnly, uploadProductImages, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const curRes = await pool.query("SELECT id, image, images, service_type FROM products WHERE id = $1", [id]);
+        if (!curRes.rows[0]) return res.status(404).json({ success: false, message: "Product not found." });
+        const cur = curRes.rows[0];
+        let gallery = Array.isArray(cur.images) ? [...cur.images] : (cur.image ? [{ url: cur.image, is_primary: true, sort_order: 0 }] : []);
+        const uploaded = Array.isArray(req.files) ? req.files : [];
+        if (!uploaded.length && req.body?.url) {
+            gallery.push({ url: String(req.body.url).trim(), is_primary: gallery.length === 0, sort_order: gallery.length });
+        }
+        for (const f of uploaded) {
+            gallery.push({ url: `/uploads/products/${f.filename}`, is_primary: gallery.length === 0, sort_order: gallery.length });
+        }
+        if (!gallery.some(g => g.is_primary) && gallery.length) gallery[0].is_primary = true;
+        const primaryUrl = (gallery.find(g => g.is_primary) || gallery[0] || {}).url || cur.image;
+        await pool.query(
+            "UPDATE products SET images = $1::jsonb, image = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+            [JSON.stringify(gallery), primaryUrl, id]
+        );
+        await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl, id]).catch(() => {});
+        try { require("../services/catalogSyncService").bumpCatalogVersion(cur.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl }); } catch (_) {}
+        return res.json({ success: true, images: gallery, primary_image: primaryUrl });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* REORDER / SET PRIMARY / DELETE GALLERY IMAGES */
+router.put("/:id/images", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const images = Array.isArray(req.body?.images) ? req.body.images : null;
+        if (!images) return res.status(400).json({ success: false, message: "images array is required." });
+        const cleaned = images.filter(g => g && g.url).map((g, i) => ({
+            url: String(g.url).trim(),
+            is_primary: Boolean(g.is_primary),
+            sort_order: i
+        }));
+        if (cleaned.length && !cleaned.some(g => g.is_primary)) cleaned[0].is_primary = true;
+        const primaryUrl = (cleaned.find(g => g.is_primary) || cleaned[0] || {}).url || null;
+        const upd = await pool.query(
+            "UPDATE products SET images = $1::jsonb, image = COALESCE($2, image), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3 RETURNING service_type",
+            [JSON.stringify(cleaned), primaryUrl, id]
+        );
+        if (primaryUrl) {
+            await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl, id]).catch(() => {});
+        }
+        try { require("../services/catalogSyncService").bumpCatalogVersion(upd.rows[0]?.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl }); } catch (_) {}
+        return res.json({ success: true, images: cleaned, primary_image: primaryUrl });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* DUPLICATE PRODUCT WITHIN SAME SERVICE */
+router.post("/:id/duplicate", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const q = await pool.query("SELECT * FROM products WHERE id = $1 AND deleted_at IS NULL", [id]);
+        if (!q.rows[0]) return res.status(404).json({ success: false, message: "Product not found." });
+        const src = q.rows[0];
+        const newName = `${src.name} (Copy)`;
+        const newSku = src.sku ? `${src.sku}-COPY-${Date.now().toString().slice(-4)}` : null;
+        const ins = await pool.query(
+            `INSERT INTO products (name, description, short_description, category_id, category, price, compare_price, sku, stock, weight, image, images, tax_rate, hsn_code, status, is_active, is_featured, is_subscription_eligible, service_type, badge, version)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,'inactive',false,false,$15,$16,$17,1)
+             RETURNING *`,
+            [newName, src.description, src.short_description, src.category_id, src.category, src.price, src.compare_price, newSku, 0, src.weight, src.image, JSON.stringify(src.images || []), src.tax_rate || 0, src.hsn_code || null, Boolean(src.is_subscription_eligible), src.service_type || "daily_essentials", src.badge]
+        );
+        try { require("../services/catalogSyncService").bumpCatalogVersion(src.service_type || "daily_essentials", "product", "created", ins.rows[0].id); } catch (_) {}
+        return res.status(201).json({ success: true, product: ins.rows[0] });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* EXPORT PRODUCTS CSV */
+router.get("/admin/export-csv", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const svc = req.query.service_type && req.query.service_type !== "all" ? normalizeServiceType(req.query.service_type, null, true) : "all";
+        const params = [];
+        let where = "p.deleted_at IS NULL";
+        if (svc && svc !== "all") { params.push(svc); where += " AND COALESCE(p.service_type, 'daily_essentials') = $1"; }
+        const q = await pool.query(
+            `SELECT p.id, p.sku, p.name, p.service_type, COALESCE(c.name, p.category) AS category, p.price, p.compare_price, p.tax_rate, p.hsn_code, p.stock, p.weight, p.status, p.is_subscription_eligible
+             FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE ${where} ORDER BY p.service_type, p.id`,
+            params
+        );
+        const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const lines = ["ID,SKU,Name,Service,Category,Price,Compare Price,Tax %,HSN,Stock,Weight,Status,Subscription Eligible"];
+        for (const r of q.rows || []) {
+            lines.push([r.id, r.sku, r.name, r.service_type, r.category, r.price, r.compare_price, r.tax_rate, r.hsn_code, r.stock, r.weight, r.status, r.is_subscription_eligible].map(esc).join(","));
+        }
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="products-${svc}.csv"`);
+        return res.send(lines.join("\n"));
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* BULK STATUS / PRICE UPDATE */
+router.post("/admin/bulk-update", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const { ids, status, price_multiplier, stock } = req.body || {};
+        if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ success: false, message: "ids array is required." });
+        const intIds = ids.map(Number).filter(n => Number.isFinite(n) && n > 0);
+        if (status) {
+            const active = !["inactive", "disabled", "archived", "deleted"].includes(String(status).toLowerCase());
+            await pool.query("UPDATE products SET status = $1, is_active = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($3::int[])", [status, active, intIds]);
+        }
+        if (Number.isFinite(Number(price_multiplier)) && Number(price_multiplier) > 0) {
+            await pool.query("UPDATE products SET price = ROUND((price * $1)::numeric, 2), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::int[])", [Number(price_multiplier), intIds]);
+        }
+        if (stock !== undefined && Number.isFinite(Number(stock))) {
+            await pool.query("UPDATE products SET stock = GREATEST(0, $1), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::int[])", [Math.round(Number(stock)), intIds]);
+        }
+        try {
+            const sync = require("../services/catalogSyncService");
+            await sync.bumpCatalogVersion("daily_essentials", "product", "bulk_updated", null);
+            await sync.bumpCatalogVersion("meat_seafood", "product", "bulk_updated", null);
+        } catch (_) {}
+        return res.json({ success: true, updated_count: intIds.length });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* SOFT DELETE PRODUCT (preserves historical order/invoice linkage) */
 router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     const id = parseInt(req.params.id);
     try {
+        let deletedSvc = "daily_essentials";
         try {
-            await pool.query("DELETE FROM products WHERE id=$1", [id]);
+            const delRes = await pool.query(
+                "UPDATE products SET deleted_at = CURRENT_TIMESTAMP, is_active = false, status = 'deleted', version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING service_type",
+                [id]
+            );
+            if (delRes.rows[0]?.service_type) deletedSvc = delRes.rows[0].service_type;
         } catch (_) { }
         const localList = loadLocalProducts().filter(p => p.id !== id);
         saveLocalProducts(localList);
         const allContent = loadProductContent();
         delete allContent[id.toString()];
         saveProductContent(allContent);
+        try { require("../services/catalogSyncService").bumpCatalogVersion(deletedSvc, "product", "deleted", id); } catch (_) {}
         try { req.app.get("io")?.emit("product:updated", { action: "delete", id }); } catch (_) {}
-        res.json({ success: true, message: "Product deleted" });
+        res.json({ success: true, message: "Product archived safely." });
     } catch (error) {
         console.error("Delete product error:", error.message);
         res.status(500).json({ success: false, message: error.message });

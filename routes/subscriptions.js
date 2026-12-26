@@ -1299,9 +1299,10 @@ async function createSubscriptionInternal(inputData) {
     const payment_status = inputData.payment_status || (transaction_id ? "Verification Pending" : "Pending");
     const status = inputData.status || (transaction_id ? "Pending Approval" : "Pending");
 
-    // Dynamic Server Price Calculation
+    // Dynamic Server Price Calculation using authoritative DB plan override
     const calculatedPricing = calculateSubscriptionPricing({
         plan_id: enrichedPlan?.id || inputData.plan_id,
+        planOverride: enrichedPlan || undefined,
         quantity: reqQty,
         frequency: reqFrequency,
         duration_days: duration_days,
@@ -2111,6 +2112,30 @@ router.post("/:id/complete-delivery", uploadDeliveryProof, async (req, res) => {
         return res.json(result);
     } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
+    }
+});
+
+/* RENEW SUBSCRIPTION (creates next term without rewriting historical payments) */
+router.post("/:id/renew", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const subId = req.params.id;
+        const extraDays = Math.min(365, Math.max(7, Number(req.body?.duration_days || 30)));
+        const cur = await pool.query("SELECT * FROM subscriptions WHERE id::text = $1 LIMIT 1", [String(subId)]);
+        const prev = cur.rows[0];
+        if (!prev) return res.status(404).json({ success: false, message: "Subscription not found." });
+        const baseEnd = prev.expiry_date ? new Date(prev.expiry_date) : new Date();
+        const startNext = new Date(Math.max(baseEnd.getTime(), Date.now()) + 86400000);
+        const endNext = new Date(startNext.getTime() + (extraDays - 1) * 86400000);
+        const startStr = startNext.toISOString().slice(0, 10);
+        const endStr = endNext.toISOString().slice(0, 10);
+        await pool.query(
+            `UPDATE subscriptions SET expiry_date = $1, duration_days = COALESCE(duration_days, 30) + $2, status = 'Active', version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP
+             WHERE id::text = $3`,
+            [endStr, extraDays, String(subId)]
+        );
+        return res.json({ success: true, message: `Subscription renewed by ${extraDays} days through ${endStr}.`, renewed_start: startStr, expiry_date: endStr });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
     }
 });
 

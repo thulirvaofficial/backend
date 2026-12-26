@@ -1703,6 +1703,7 @@ async function updateBill(id, billData, userId = "admin") {
 
     // 2. Recalculate new items snapshot & totals
     let subtotal = 0.0;
+    let totalPurchaseCost = 0.0;
     let totalWeightKg = 0.0;
     const snapItems = [];
 
@@ -1710,7 +1711,8 @@ async function updateBill(id, billData, userId = "admin") {
         const prod = prodMap.get(item.product_id) || {};
         const unit = item.unit || prod.unit || "kg";
         const unitType = item.unit_type || prod.unit_type || "weight";
-        const pricePerUnit = parseFloat(item.price_per_unit ?? prod.price_per_kg ?? 0);
+        const pricePerUnit = parseFloat(prod.price_per_kg ?? item.price_per_unit ?? 0);
+        const purchaseCostPerUnit = parseFloat(prod.purchase_cost_per_kg ?? item.purchase_cost_per_unit ?? 0);
 
         const manualOverride = item.manual_unit || (item.is_manual ? item.unit : null);
         const interpretation = interpretSmartWeight(
@@ -1724,7 +1726,9 @@ async function updateBill(id, billData, userId = "admin") {
             : (interpretation.normalizedKg || Number(item.normalized_weight_kg) || 0.1);
 
         const itemTotal = calculateItemAmount(pricePerUnit, normalizedQty);
+        const itemCostTotal = Math.round((purchaseCostPerUnit * normalizedQty + Number.EPSILON) * 100) / 100;
         subtotal += itemTotal;
+        totalPurchaseCost += itemCostTotal;
         if (unitType === "weight") {
             totalWeightKg += normalizedQty;
         }
@@ -1739,11 +1743,14 @@ async function updateBill(id, billData, userId = "admin") {
             weight_in_grams: interpretation.weightInGrams || Math.round(normalizedQty * 1000),
             normalized_weight_kg: normalizedQty,
             price_per_unit: pricePerUnit,
+            purchase_cost_per_unit: purchaseCostPerUnit,
+            purchase_cost_total: itemCostTotal,
             item_total: itemTotal
         });
     }
 
     subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
+    totalPurchaseCost = Math.round((totalPurchaseCost + Number.EPSILON) * 100) / 100;
     totalWeightKg = Math.round(totalWeightKg * 1000) / 1000;
 
     // 3. Discount & Grand Total
@@ -2297,12 +2304,14 @@ async function authenticatePosUser({ username, pin, password }) {
             throw new Error("Invalid 4-digit PIN");
         }
     } else if (password) {
-        // Fallback to password check
+        // Password verification (no hardcoded plaintext backdoor)
         if (matchedUser.password_hash) {
             const ok = await bcrypt.compare(password, matchedUser.password_hash);
-            if (!ok && password !== "ThulirvaVeg@2026") {
+            if (!ok) {
                 throw new Error("Invalid password");
             }
+        } else {
+            throw new Error("Password login not configured for this user. Use PIN login.");
         }
     }
 
@@ -2315,6 +2324,7 @@ async function authenticatePosUser({ username, pin, password }) {
         system: "veg_pos"
     };
 
+    const { signToken } = require("../utils/jwtConfig");
     return {
         success: true,
         user: {
@@ -2323,7 +2333,7 @@ async function authenticatePosUser({ username, pin, password }) {
             full_name: matchedUser.full_name,
             role: matchedUser.role
         },
-        token: Buffer.from(JSON.stringify(tokenPayload)).toString("base64")
+        token: signToken(tokenPayload, { expiresIn: "12h" })
     };
 }
 

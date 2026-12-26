@@ -313,7 +313,7 @@ async function claimSubscriptionDelivery(deliveryId, partnerId, partnerName = "D
         const res = await pool.query(`
             UPDATE daily_subscription_deliveries
             SET partner_id = $1, status = 'out_for_delivery', notes = $2
-            WHERE (daily_id = $3 OR id::text = $3 OR subscription_id = $3)
+            WHERE (daily_id = $3 OR id::text = $3)
               AND (partner_id IS NULL OR partner_id = '' OR partner_id = $1)
               AND status != 'delivered'
             RETURNING *
@@ -373,7 +373,7 @@ async function updateSubscriptionDeliveryStatus(deliveryId, status, notes = "", 
     try {
         // Issue 2: Check if already delivered and locked in DB
         const checkRes = await pool.query(
-            "SELECT status FROM daily_subscription_deliveries WHERE (daily_id = $1 OR id::text = $1 OR subscription_id = $1)",
+            "SELECT status FROM daily_subscription_deliveries WHERE (daily_id = $1 OR id::text = $1)",
             [deliveryId.toString()]
         );
         if (checkRes.rows.length > 0 && checkRes.rows[0].status === "delivered") {
@@ -388,7 +388,7 @@ async function updateSubscriptionDeliveryStatus(deliveryId, status, notes = "", 
             UPDATE daily_subscription_deliveries
             SET status = $1, delivered_at = $2, notes = $3, failed_reason = $4,
                 partner_id = COALESCE(partner_id, $5)
-            WHERE (daily_id = $6 OR id::text = $6 OR subscription_id = $6)
+            WHERE (daily_id = $6 OR id::text = $6)
               AND (partner_id IS NULL OR partner_id = $5 OR $5 IS NULL)
               AND status != 'delivered'
             RETURNING *

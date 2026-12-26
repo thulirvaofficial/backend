@@ -4,7 +4,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { pool } = require("../config/database");
-const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { authenticateToken, adminOnly, superAdminOnly } = require("../middleware/auth");
 const ordersRoute = require("./orders");
 const subscriptionsRoute = require("./subscriptions");
 
@@ -224,7 +224,10 @@ router.post("/customers", async (req, res) => {
         }
 
         const effectiveAddress = pickup_store ? `${address || ''} [Pickup: ${pickup_store}]`.trim() : (address || '');
-        const effectivePassword = password || "123456";
+        const rawPassword = password && String(password).length >= 6
+            ? String(password)
+            : require("crypto").randomBytes(12).toString("base64url");
+        const effectivePassword = await bcrypt.hash(rawPassword, 12);
 
         try {
             const result = await pool.query(
@@ -301,12 +304,13 @@ router.delete("/customers/:id", async (req, res) => {
 router.put("/customers/:id/reset-password", async (req, res) => {
     const id = req.params.id;
     const { new_password } = req.body;
-    if (!new_password) {
-        return res.status(400).json({ success: false, message: "New password is required" });
+    if (!new_password || String(new_password).length < 6) {
+        return res.status(400).json({ success: false, message: "New password must be at least 6 characters." });
     }
 
     try {
-        await pool.query("UPDATE users SET password=$1 WHERE id=$2 OR CAST(id AS TEXT)=$3", [new_password, parseInt(id) || 0, id]);
+        const hashed = await bcrypt.hash(String(new_password), 12);
+        await pool.query("UPDATE users SET password=$1 WHERE id=$2 OR CAST(id AS TEXT)=$3", [hashed, parseInt(id) || 0, id]);
     } catch {}
 
     res.json({ success: true, message: `Password for user #${id} reset successfully` });
@@ -348,7 +352,20 @@ router.get("/profile", async (req, res) => {
 });
 
 router.get("/me", async (req, res) => {
-    return router.handle(req, res);
+    const u = req.user || {};
+    const roleName = u.role === "super_admin" ? "Super Admin" : (u.role === "admin" ? "Admin" : (u.role || "Staff"));
+    const adminUser = {
+        id: u.id || 1,
+        name: u.name || u.admin_name || "Admin",
+        admin_name: u.admin_name || u.name || "Admin",
+        email: u.email || "",
+        role: roleName,
+        raw_role: u.role || "admin",
+        service_access: u.service_access || "both",
+        permissions: u.permissions || { "*": ["*"] },
+        profile_photo: u.profile_photo || ""
+    };
+    return res.json({ success: true, admin: adminUser, user: adminUser, data: adminUser });
 });
 
 /* ============================================================
@@ -356,7 +373,7 @@ router.get("/me", async (req, res) => {
    Wipes orders, subscriptions, customers, delivery partners,
    and resets 10 production sample products in PostgreSQL & JSON.
 ============================================================ */
-router.post("/maintenance/reset-production-data", async (req, res) => {
+router.post("/maintenance/reset-production-data", superAdminOnly, async (req, res) => {
     const { confirm_wipe } = req.body;
     if (confirm_wipe !== "CONFIRM_PRODUCTION_RESET_2026") {
         return res.status(400).json({

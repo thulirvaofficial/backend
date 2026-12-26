@@ -1487,8 +1487,14 @@ async function initializeDatabase() {
                 const mig4Sql = fsMig.readFileSync(mig4Path, "utf-8");
                 await pool.query(mig4Sql);
             }
+            const mig5Path = pathMig.resolve(__dirname, "..", "migrations", "005_ecosystem_transformation.sql");
+            if (fsMig.existsSync(mig5Path)) {
+                const mig5Sql = fsMig.readFileSync(mig5Path, "utf-8");
+                await pool.query(mig5Sql);
+                console.log("[+] Migration 005 (ecosystem transformation, RBAC, catalog sync) ready");
+            }
         } catch (migErr) {
-            console.warn("[MIGRATION 002 WARN]", migErr.message);
+            console.warn("[MIGRATION WARN]", migErr.message);
         }
 
         // Seed dual-service defaults (Meat & Seafood config/slots, Eggs & Meat categories, branding cleanup)
@@ -1498,9 +1504,9 @@ async function initializeDatabase() {
         console.log("[+] Database tables ready");
         const extraIndexes = [
             "CREATE INDEX IF NOT EXISTS idx_products_category_status ON products (category_id, status)",
-            "CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders (customer_id, created_at DESC)",
-            "CREATE INDEX IF NOT EXISTS idx_orders_pickup_lookup ON orders (order_type, pickup_location_id, order_status)",
-            "CREATE INDEX IF NOT EXISTS idx_notifications_customer_read ON notifications (customer_id, is_read, created_at DESC)"
+            "CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders (user_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_pickup_lookup ON orders (delivery_type, pickup_location_id, order_status)",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications (user_id, is_read, created_at DESC)"
         ];
         for (const sql of extraIndexes) {
             await pool.query(sql).catch(() => {});

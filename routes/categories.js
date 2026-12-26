@@ -370,13 +370,18 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
 
         let createdCategory = null;
 
-        // 1. Try DB insertion
+        // 1. Try DB insertion (persisting service_type + extended metadata!)
+        const catServiceType = normalizeServiceType(req.body.service_type || req.body.serviceType || "daily_essentials", "daily_essentials", false);
+        const catSlug = String(req.body.slug || categoryKey || name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const catBanner = req.body.banner_image || null;
+        const catThumb = req.body.thumbnail_image || savedMobImg || null;
+        const catParentId = req.body.parent_id ? Number(req.body.parent_id) : null;
         try {
             const dbRes = await pool.query(
-                `INSERT INTO categories (name, display_name, description, slug, category_key, image, website_image, mobile_image, category_image, emoji, category_icon, display_order, is_active, updated_at)
-                 VALUES ($1, $2, $3, $4, $4, $5, $5, $6, $6, $7, $7, $8, $9, NOW())
+                `INSERT INTO categories (name, display_name, description, slug, category_key, image, website_image, mobile_image, category_image, emoji, category_icon, display_order, is_active, service_type, banner_image, thumbnail_image, icon, parent_id, version, updated_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $7, $8, $8, $9, $10, $11, $12, $13, $8, $14, 1, NOW())
                  RETURNING *`,
-                [name, displayName, description, categoryKey, savedWebImg, savedMobImg, icon, orderNum, active]
+                [name, displayName, description, catSlug, categoryKey, savedWebImg, savedMobImg, icon, orderNum, active, catServiceType, catBanner, catThumb, catParentId]
             );
             if (dbRes.rows && dbRes.rows.length > 0) {
                 createdCategory = normalizeCategory(dbRes.rows[0]);
@@ -384,16 +389,17 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
         } catch (dbErr) {
             try {
                 const dbRes = await pool.query(
-                    `INSERT INTO categories (name, display_name, description, image, website_image, mobile_image, emoji, display_order, is_active)
-                     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)
+                    `INSERT INTO categories (name, display_name, description, image, website_image, mobile_image, emoji, display_order, is_active, service_type)
+                     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9)
                      RETURNING *`,
-                    [name, displayName, description, savedWebImg, savedMobImg, icon, orderNum, active]
+                    [name, displayName, description, savedWebImg, savedMobImg, icon, orderNum, active, catServiceType]
                 );
                 if (dbRes.rows && dbRes.rows.length > 0) {
                     createdCategory = normalizeCategory(dbRes.rows[0]);
                 }
             } catch (_) {}
         }
+        try { require("../services/catalogSyncService").bumpCatalogVersion(catServiceType, "category", "created", createdCategory?.id || null); } catch (_) {}
 
         // 2. Persist to disk categories.json
         const local = loadLocalCategories();
@@ -507,7 +513,12 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
         const savedWebImg = finalImage;
         const savedMobImg = finalImage;
 
-        // 1. Try DB update
+        // 1. Try DB update (persisting service_type + extended metadata + monotonic version!)
+        const updatedSvc = normalizeServiceType(req.body.service_type || req.body.serviceType || existing.service_type || "daily_essentials", "daily_essentials", false);
+        const updatedSlug = String(req.body.slug || existing.slug || updatedKey || updatedName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const updatedBanner = req.body.banner_image !== undefined ? (req.body.banner_image || null) : (existing.banner_image || null);
+        const updatedThumb = req.body.thumbnail_image !== undefined ? (req.body.thumbnail_image || null) : (existing.thumbnail_image || savedMobImg || null);
+        const updatedParentId = req.body.parent_id !== undefined ? (req.body.parent_id ? Number(req.body.parent_id) : null) : (existing.parent_id || null);
         try {
             await pool.query(
                 `UPDATE categories
@@ -515,18 +526,24 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
                      display_name = $2,
                      description = $3,
                      slug = $4,
-                     category_key = $4,
-                     image = $5,
-                     website_image = $5,
-                     mobile_image = $6,
-                     category_image = $6,
-                     emoji = $7,
-                     category_icon = $7,
-                     display_order = $8,
-                     is_active = $9,
+                     category_key = $5,
+                     image = $6,
+                     website_image = $6,
+                     mobile_image = $7,
+                     category_image = $7,
+                     emoji = $8,
+                     category_icon = $8,
+                     display_order = $9,
+                     is_active = $10,
+                     service_type = $11,
+                     banner_image = $12,
+                     thumbnail_image = $13,
+                     icon = $8,
+                     parent_id = $14,
+                     version = COALESCE(version, 1) + 1,
                      updated_at = NOW()
-                 WHERE id = $10`,
-                [updatedName, updatedDisplayName, updatedDescription, updatedKey, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, id]
+                 WHERE id = $15`,
+                [updatedName, updatedDisplayName, updatedDescription, updatedSlug, updatedKey, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, updatedSvc, updatedBanner, updatedThumb, updatedParentId, id]
             );
         } catch (dbErr) {
             try {
@@ -540,12 +557,14 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
                          mobile_image = $5,
                          emoji = $6,
                          display_order = $7,
-                         is_active = $8
-                     WHERE id = $9`,
-                    [updatedName, updatedDisplayName, updatedDescription, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, id]
+                         is_active = $8,
+                         service_type = $9
+                     WHERE id = $10`,
+                    [updatedName, updatedDisplayName, updatedDescription, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, updatedSvc, id]
                 );
             } catch (_) {}
         }
+        try { require("../services/catalogSyncService").bumpCatalogVersion(updatedSvc, "category", "updated", id); } catch (_) {}
 
         // 2. Persist to disk
         const updatedNormalized = normalizeCategory({

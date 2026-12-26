@@ -6,6 +6,7 @@ const cors = require("cors");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const {
+    pool,
     initializeDatabase,
     syncAuthoritativeData
 } = require("./config/database");
@@ -117,6 +118,18 @@ const meatPreorderRoutes =
 const webPushRoutes =
     require("./routes/webPush");
 
+const { employeeAdminRouter, employeeAuthRouter } =
+    require("./routes/employees");
+
+const inventoryRoutes =
+    require("./routes/inventory");
+
+const billingRoutes =
+    require("./routes/billing");
+
+const catalogSyncRoutes =
+    require("./routes/catalogSync");
+
 const app = express();
 
 const PORT =
@@ -142,10 +155,10 @@ app.use((req, res, next) => {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     // Strict Transport Security (HSTS)
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
-    // Content Security Policy
+    // Content Security Policy (permits Google Maps JS API & Fonts)
     res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://fonts.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' ws: wss:;"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://fonts.googleapis.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' ws: wss: https://maps.googleapis.com https://maps.gstatic.com;"
     );
 
     // Disable caching for admin paths to prevent session leakage via back button / browser disk cache
@@ -176,10 +189,30 @@ app.use(
 
 const { authenticateToken, adminOnly } = require("./middleware/auth");
 
+// Dedicated Employee RBAC & Scoped Modules (mounted BEFORE generic adminOnly gate)
+app.use("/api/admin/auth", employeeAuthRouter);
+app.use("/api/admin/employees", employeeAdminRouter);
+app.use("/api/admin/inventory", inventoryRoutes);
+app.use("/api/admin/billing", billingRoutes);
+app.use("/api/catalog", catalogSyncRoutes);
+
+const PUBLIC_ADMIN_AUTH_PATHS = new Set([
+    "/login",
+    "/auth/login",
+    "/2fa/send",
+    "/2fa/verify",
+    "/2fa/resend",
+    "/2fa/status",
+    "/auth/2fa/send",
+    "/auth/2fa/verify",
+    "/auth/2fa/resend",
+    "/auth/2fa/status"
+]);
+
 // Strict Global RBAC Authorization Gate for All /api/admin Routes
 app.use("/api/admin", (req, res, next) => {
-    const p = req.path.toLowerCase();
-    if (p === "/login" || p === "/auth/login" || p.includes("2fa")) {
+    const p = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    if (PUBLIC_ADMIN_AUTH_PATHS.has(p)) {
         return next();
     }
     return authenticateToken(req, res, () => {
@@ -189,8 +222,8 @@ app.use("/api/admin", (req, res, next) => {
 
 // Strict Global RBAC Gate for /api/v1/admin
 app.use("/api/v1/admin", (req, res, next) => {
-    const p = req.path.toLowerCase();
-    if (p === "/login" || p === "/auth/login" || p.includes("2fa")) {
+    const p = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    if (PUBLIC_ADMIN_AUTH_PATHS.has(p)) {
         return next();
     }
     return authenticateToken(req, res, () => {
@@ -263,8 +296,8 @@ app.use(
     subscriptionRoutes
 );
 
-// Authoritative Production Catalogue & Plans Synchronization Endpoint
-app.all(["/api/sync-catalogue", "/api/admin/sync-catalogue"], async (req, res) => {
+// Authoritative Production Catalogue & Plans Synchronization Endpoint (Admin only)
+app.post(["/api/sync-catalogue", "/api/admin/sync-catalogue"], authenticateToken, adminOnly, async (req, res) => {
     try {
         const stats = await syncAuthoritativeData();
         return res.json({
@@ -685,7 +718,6 @@ app.get("/sitemap.xml", async (req, res) => {
             { path: "/pages/shop.html", prio: "0.9", freq: "daily" },
             { path: "/pages/subscriptions.html", prio: "0.9", freq: "daily" },
             { path: "/pages/farms.html", prio: "0.8", freq: "weekly" },
-            { path: "/pages/recipes.html", prio: "0.8", freq: "weekly" },
             { path: "/pages/about.html", prio: "0.7", freq: "monthly" },
             { path: "/pages/contact.html", prio: "0.7", freq: "monthly" }
         ];

@@ -49,8 +49,9 @@ const { saveDeliveryProof, completeDelivery, getDeliveryDetails } = require("../
 const { validateTransition, normalizeStatus, recordStatusHistory, broadcastStatusChange } = require("../utils/deliveryStateMachine");
 const passwordResetService = require("../services/passwordResetService");
 
+const { getJwtSecret } = require("../utils/jwtConfig");
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "THULIRVA_CHANGE_THIS_SECRET_KEY";
+const JWT_SECRET = getJwtSecret();
 
 const DATA_DIR = path.resolve(__dirname, "..", "data");
 const PARTNERS_FILE = path.join(DATA_DIR, "delivery_partners.json");
@@ -489,12 +490,13 @@ const loginPartnerHandler = async (req, res) => {
             });
         }
 
-        // Validate password (plain 123456 or bcrypt)
+        // Validate password (bcrypt preferred; legacy non-hashed exact match upgraded on login)
         let isValid = false;
-        if (password === "123456" || password === partner.password) {
+        const storedHash = partner.password_hash || partner.password || "";
+        if (storedHash.startsWith("$2a$") || storedHash.startsWith("$2b$")) {
+            isValid = await bcrypt.compare(String(password || ""), storedHash).catch(() => false);
+        } else if (storedHash && String(password || "") === storedHash) {
             isValid = true;
-        } else if (partner.password_hash || partner.password) {
-            isValid = await bcrypt.compare(password, partner.password_hash || partner.password).catch(() => false);
         }
 
         if (!isValid) {

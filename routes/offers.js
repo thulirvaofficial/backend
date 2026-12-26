@@ -1,5 +1,6 @@
 const express = require("express");
 const { pool } = require("../config/database");
+const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { sendNotification } = require("../services/notificationService");
 const { DAILY_SERVICE, normalizeServiceType } = require("../utils/serviceIsolation");
 
@@ -38,7 +39,7 @@ router.get("/", async (req, res) => {
 });
 
 /* ADMIN: DELETE OFFER */
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         await pool.query("DELETE FROM offers WHERE id = $1", [id]);
@@ -50,21 +51,23 @@ router.delete("/:id", async (req, res) => {
 });
 
 /* ADMIN: CREATE AND PUBLISH OFFER */
-router.post("/", async (req, res) => {
+router.post("/", authenticateToken, adminOnly, async (req, res) => {
     try {
         const { title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at, service_type } = req.body;
+        const normSvc = normalizeServiceType(service_type, DAILY_SERVICE, false);
         const result = await pool.query(
             `INSERT INTO offers (title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, expires_at, service_type)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-            [title, description, code, discount_percent || 0, discount_amount || 0, banner_image, is_active !== false, is_published !== false, expires_at, service_type || 'daily_essentials']
+            [title, description, code, discount_percent || 0, discount_amount || 0, banner_image, is_active !== false, is_published !== false, expires_at, normSvc]
         );
 
-        // If published, also record and broadcast offer notification
+        // If published, also record and broadcast offer notification with matching service_type
         if (is_published !== false) {
             sendNotification({
-                title: `Special Offer: ${title} 🎉`,
-                message: description || `Special Offer! Use code ${code || ''} for farm discounts.`,
+                title: `Special Offer: ${title}`,
+                message: description || `Special Offer! Use code ${code || ''} for discounts.`,
                 type: "offer",
+                serviceType: normSvc,
                 targetId: result.rows[0]?.id ? result.rows[0].id.toString() : "",
                 forAdmin: false
             }).catch(() => {});
@@ -77,10 +80,11 @@ router.post("/", async (req, res) => {
 });
 
 /* ADMIN: UPDATE OFFER */
-router.put("/:id", async (req, res) => {
+router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id);
-        const { title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published } = req.body;
+        const { title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, service_type } = req.body;
+        const normSvc = service_type !== undefined ? normalizeServiceType(service_type, DAILY_SERVICE, false) : null;
         const result = await pool.query(
             `UPDATE offers SET
                 title = COALESCE($1, title),
@@ -90,9 +94,10 @@ router.put("/:id", async (req, res) => {
                 discount_amount = COALESCE($5, discount_amount),
                 banner_image = COALESCE($6, banner_image),
                 is_active = COALESCE($7, is_active),
-                is_published = COALESCE($8, is_published)
-             WHERE id = $9 RETURNING *`,
-            [title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, id]
+                is_published = COALESCE($8, is_published),
+                service_type = COALESCE($9, service_type)
+             WHERE id = $10 RETURNING *`,
+            [title, description, code, discount_percent, discount_amount, banner_image, is_active, is_published, normSvc, id]
         );
         res.json({ success: true, offer: result.rows[0] });
     } catch (err) {

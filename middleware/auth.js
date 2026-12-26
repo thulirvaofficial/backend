@@ -1,4 +1,4 @@
-const jwt = require("jsonwebtoken");
+const { verifyToken } = require("../utils/jwtConfig");
 const path = require("path");
 const fs = require("fs");
 const { pool, isDbOnline } = require("../config/database");
@@ -61,12 +61,13 @@ const REVOKED_TOKENS = new Map(); // token -> expiresAtMs
 function revokeToken(token) {
     if (!token || typeof token !== "string") return;
     try {
-        const decoded = jwt.decode(token);
-        const expiresAt = decoded && decoded.exp ? decoded.exp * 1000 : Date.now() + (30 * 24 * 60 * 60 * 1000);
-        REVOKED_TOKENS.set(token, expiresAt);
-    } catch (_) {
-        REVOKED_TOKENS.set(token, Date.now() + (24 * 60 * 60 * 1000));
-    }
+        const decoded = verifyToken(token);
+        if (decoded && decoded.exp) {
+            REVOKED_TOKENS.set(token, decoded.exp * 1000);
+            return;
+        }
+    } catch (_) {}
+    REVOKED_TOKENS.set(token, Date.now() + (24 * 60 * 60 * 1000));
 }
 
 function isTokenRevoked(token) {
@@ -123,12 +124,8 @@ async function authenticateToken(req, res, next) {
     }
 
     let decoded = null;
-    const secret = process.env.JWT_SECRET || "thulirva_secret_key_2026";
-    if (!process.env.JWT_SECRET && process.env.NODE_ENV === "production") {
-        console.warn("[SECURITY WARN] JWT_SECRET env var is unset in production. Set a strong random secret immediately.");
-    }
     try {
-        decoded = jwt.verify(token, secret);
+        decoded = verifyToken(token);
     } catch (_) {
         return res.status(401).json({
             success: false,
@@ -143,6 +140,49 @@ async function authenticateToken(req, res, next) {
         });
     }
 
+    // Employee RBAC accounts (live suspension, permission & token_version revocation check!)
+    if (decoded.is_employee) {
+        try {
+            const empRes = await pool.query(
+                `SELECT e.id, e.employee_code, e.full_name, e.email, e.login_id, e.role_key, e.service_access,
+                        e.custom_permissions, e.is_suspended, e.token_version, e.must_change_password,
+                        r.permissions AS role_permissions
+                 FROM employees e
+                 LEFT JOIN roles r ON r.role_key = e.role_key
+                 WHERE e.id = $1 LIMIT 1`,
+                [Number(decoded.employee_id || decoded.id)]
+            );
+            const emp = empRes.rows[0];
+            if (!emp || emp.is_suspended || Number(emp.token_version) !== Number(decoded.token_version || 1)) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Employee session revoked or suspended. Please sign in again."
+                });
+            }
+            const perms = emp.role_permissions && typeof emp.role_permissions === "object" ? { ...emp.role_permissions } : {};
+            if (emp.custom_permissions && typeof emp.custom_permissions === "object") {
+                for (const [m, acts] of Object.entries(emp.custom_permissions)) {
+                    if (Array.isArray(acts)) perms[m] = acts;
+                }
+            }
+            req.user = {
+                id: emp.id,
+                employee_id: emp.id,
+                employee_code: emp.employee_code,
+                is_employee: true,
+                name: emp.full_name,
+                email: emp.email || emp.login_id,
+                role: String(emp.role_key || "").toLowerCase().trim(),
+                service_access: emp.service_access || "both",
+                permissions: perms,
+                must_change_password: Boolean(emp.must_change_password)
+            };
+            return next();
+        } catch (err) {
+            return res.status(401).json({ success: false, message: "Unable to verify employee session." });
+        }
+    }
+
     // Admin direct validation
     if (decoded.role === "super_admin" || decoded.role === "admin") {
         req.user = {
@@ -150,7 +190,9 @@ async function authenticateToken(req, res, next) {
             name: decoded.name || "THULIRVA Super Admin",
             email: decoded.email || "admin@thulirva.com",
             phone: decoded.phone || "7904880944",
-            role: decoded.role
+            role: decoded.role,
+            service_access: "both",
+            permissions: { "*": ["*"] }
         };
         return next();
     }

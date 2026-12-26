@@ -47,13 +47,10 @@ const MEAT_CATEGORY_TERMS = [
     "kari & catch",
     "kari and catch",
     "kc_eggs",
-    "kc eggs",
-    "fresh eggs",
-    "country eggs",
-    "eggs"
+    "kc eggs"
 ];
 
-const MEAT_NAME_REGEX = /\b(chicken|nattu\s*kozhi|mutton|goat\s*meat|lamb|beef|pork|seer\s*fish|vanjaram|pomfret|rohu|katla|mackerel|sardine|anchovy|nethili|salmon|tuna|fish|prawns?|shrimps?|crab|nandu|squid|calamari|lobster|shellfish|seafood|eggs?)\b/i;
+const MEAT_NAME_REGEX = /\b(chicken|nattu\s*kozhi|mutton|goat\s*meat|lamb|beef|pork|seer\s*fish|vanjaram|pomfret|rohu|katla|mackerel|sardine|anchovy|nethili|salmon|tuna|fish|prawns?|shrimps?|crab|nandu|squid|calamari|lobster|shellfish|seafood)\b/i;
 const NON_MEAT_NAME_GUARD = /\b(milk|ghee|butter|paneer|curd|yogurt|lassi|honey|turmeric|oil|masala|spice|veg|vegetable|fruit|spinach|eggplant|brinjal|fish\s*oil)\b/i;
 
 function normalizeServiceType(raw, fallback = DAILY_SERVICE, allowAll = false) {
@@ -81,11 +78,14 @@ function isMeatCategoryText(value) {
 
 function isMeatSeafoodProduct(p) {
     if (!p || typeof p !== "object") return false;
+    // Respect explicit DB service_type FIRST so Thulirva Eggs are never reclassified as KC
     const explicitSvc = normalizeServiceType(p.service_type, null, false);
     if (explicitSvc === MEAT_SERVICE) return true;
+    if (explicitSvc === DAILY_SERVICE) return false;
 
     const catSvc = normalizeServiceType(p.category_service_type, null, false);
     if (catSvc === MEAT_SERVICE) return true;
+    if (catSvc === DAILY_SERVICE) return false;
 
     const sku = String(p.sku || "").toUpperCase().trim();
     if (sku.startsWith("KC-") || sku.startsWith("KC_")) return true;
@@ -115,6 +115,7 @@ function isMeatSeafoodCategory(c) {
     if (!c || typeof c !== "object") return false;
     const explicitSvc = normalizeServiceType(c.service_type, null, false);
     if (explicitSvc === MEAT_SERVICE) return true;
+    if (explicitSvc === DAILY_SERVICE) return false;
     const candidates = [c.name, c.category_name, c.display_name, c.displayName, c.slug, c.category_key];
     return candidates.some(isMeatCategoryText);
 }
@@ -126,11 +127,14 @@ function classifyCategoryService(c) {
 const SQL_PRODUCT_SERVICE_CASE = `
     CASE
         WHEN LOWER(COALESCE(p.service_type, '')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'meat', 'seafood')
-          OR LOWER(COALESCE(c.service_type, '')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'meat', 'seafood')
+          THEN 'meat_seafood'
+        WHEN LOWER(COALESCE(p.service_type, '')) IN ('daily_essentials', 'agro_dairy', 'thulirva', 'dairy')
+          THEN 'daily_essentials'
+        WHEN LOWER(COALESCE(c.service_type, '')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'meat', 'seafood')
           OR UPPER(COALESCE(p.sku, '')) LIKE 'KC-%'
-          OR LOWER(COALESCE(p.category, c.name, '')) ~ '(chicken|nattu\\s*kozhi|mutton|goat|lamb|beef|pork|fish|vanjaram|prawn|shrimp|crab|nandu|squid|seafood|meat|poultry|egg)'
+          OR LOWER(COALESCE(c.name, '')) ~ '(chicken|nattu\\s*kozhi|mutton|goat|lamb|beef|pork|fish|vanjaram|prawn|shrimp|crab|nandu|squid|seafood|meat|poultry)'
           OR LOWER(COALESCE(c.slug, c.category_key, '')) ~ '(chicken|mutton|fish|prawn|crab|squid|seafood|meat|kc_eggs)'
-        THEN 'meat_seafood'
+          THEN 'meat_seafood'
         ELSE 'daily_essentials'
     END
 `;

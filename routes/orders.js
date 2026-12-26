@@ -1654,7 +1654,7 @@ const updateOrderStatusHandler = async (req, res) => {
             partnerId,
             orderPartnerId: order.partner_id,
             hasProof: Boolean(order.delivery_proof || req.body.imageBase64 || req.body.image || req.body.delivery_proof_url || req.body.proof),
-            isAdmin: Boolean(req.user?.role === "admin" || req.headers["x-admin-key"] || req.headers["authorization"])
+            isAdmin: Boolean(req.user && (req.user.role === "admin" || req.user.role === "super_admin" || req.user.role === "order_manager"))
         });
 
         if (!check.valid) {
@@ -2084,16 +2084,15 @@ router.put("/:id/ready-pickup", authenticateToken, adminOnly, async (req, res) =
         await pool.query(`UPDATE orders SET order_status = 'ready_for_pickup', updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
     } catch { }
 
-    const cancelMocks = getMockOrders();
-    const cancelMem = cancelMocks.find(o => o.id == id || o.id == req.params.id || o.order_number == req.params.id);
-    if (cancelMem) {
-        cancelMem.order_status = "cancelled";
-        cancelMem.cancellation_reason = reason;
-        cancelMem.stock_restored = true;
-        saveOrdersToDisk(cancelMocks);
+    const pickupMocks = getMockOrders();
+    const pickupMem = pickupMocks.find(o => o.id == id || o.id == req.params.id || o.order_number == req.params.id);
+    if (pickupMem) {
+        pickupMem.order_status = "ready_for_pickup";
+        pickupMem.updated_at = new Date().toISOString();
+        saveOrdersToDisk(pickupMocks);
     }
 
-    const order = (await getOrderForNotification(id)) || cancelMem;
+    const order = (await getOrderForNotification(id)) || pickupMem;
     if (order) {
         order.order_status = "ready_for_pickup";
         notifyOrderStatusChange(order, "ready_for_pickup").catch(e => {

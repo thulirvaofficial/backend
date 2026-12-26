@@ -20,6 +20,17 @@ const FESTIVAL_CATALOG = [
         }
     },
     {
+        id: "new_year",
+        name: "New Year",
+        tagline: "Champagne gold sparklers, rising stardust bokeh, shimmer hairline & midnight glow",
+        decorations: {
+            particles: "Golden sparkler glints & champagne bokeh",
+            lights: "Metallic gold shimmer hairline",
+            corners: "Fine-line starburst corner filigree",
+            atmosphere: "Subtle midnight champagne aura"
+        }
+    },
+    {
         id: "diwali",
         name: "Diwali",
         tagline: "Sculpted brass diyas with live flames, golden bokeh embers, light rays & rangoli",

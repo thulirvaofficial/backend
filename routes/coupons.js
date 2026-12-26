@@ -2,6 +2,7 @@ const express = require("express");
 const { pool } = require("../config/database");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { sendNotification } = require("../services/notificationService");
+const { normalizeServiceType } = require("../utils/serviceIsolation");
 
 const router = express.Router();
 
@@ -110,7 +111,10 @@ router.get("/", async (req, res) => {
         return res.json({ success: true, coupons: result.rows || [] });
     } catch {}
 
-    const activeCoupons = MOCK_COUPONS.filter(c => c.status === "active");
+    const svc = req.query.service_type && req.query.service_type !== "all" ? normalizeServiceType(req.query.service_type, null, true) : null;
+    const activeCoupons = MOCK_COUPONS.filter(c =>
+        c.status === "active" && (!svc || svc === "all" || !c.service_type || c.service_type === "all" || c.service_type === svc)
+    );
     res.json({
         success: true,
         coupons: activeCoupons
@@ -133,7 +137,8 @@ router.get("/admin", authenticateToken, adminOnly, async (req, res) => {
 
 /* VALIDATE & APPLY COUPON */
 router.post("/validate", async (req, res) => {
-    const { code, total, order_amount, amount } = req.body;
+    const { code, total, order_amount, amount, service_type } = req.body;
+    const reqSvc = service_type ? normalizeServiceType(service_type, null, true) : null;
     if (!code || typeof code !== 'string') {
         return res.status(400).json({
             success: false,
@@ -167,6 +172,18 @@ router.post("/validate", async (req, res) => {
             success: false,
             valid: false,
             message: `Coupon code "${cleanCode}" is invalid or expired`
+        });
+    }
+
+    // 0. Service-type isolation check
+    const couponSvc = coupon.service_type && coupon.service_type !== "all"
+        ? normalizeServiceType(coupon.service_type, null, true)
+        : "all";
+    if (reqSvc && reqSvc !== "all" && couponSvc !== "all" && couponSvc !== reqSvc) {
+        return res.status(400).json({
+            success: false,
+            valid: false,
+            message: `Coupon "${coupon.code}" is not valid for this service.`
         });
     }
 
@@ -239,7 +256,8 @@ router.post("/validate", async (req, res) => {
 
 /* CREATE NEW COUPON */
 router.post("/", authenticateToken, adminOnly, async (req, res) => {
-    const { code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit } = req.body;
+    const { code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, service_type } = req.body;
+    const normSvc = service_type === "all" ? "all" : normalizeServiceType(service_type || "all", "all", true);
     if (!code || discount_value === undefined) {
         return res.status(400).json({ success: false, message: "Coupon code and discount value are required" });
     }
@@ -259,10 +277,10 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
         }
 
         const result = await pool.query(
-            `INSERT INTO coupons (code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active')
+            `INSERT INTO coupons (code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status, service_type)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10)
              RETURNING *`,
-            [cleanCode, discount_type || 'percent', Number(discount_value), Number(min_order || 0), Number(max_discount || 200), description || '', headline || '', expiry_date || '2027-12-31', Number(usage_limit || 1000)]
+            [cleanCode, discount_type || 'percent', Number(discount_value), Number(min_order || 0), Number(max_discount || 200), description || '', headline || '', expiry_date || '2027-12-31', Number(usage_limit || 1000), normSvc]
         );
         const createdCoupon = result.rows[0];
         sendNotification({
@@ -303,7 +321,8 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
 /* UPDATE / EDIT COUPON */
 router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
     const id = parseInt(req.params.id);
-    const { code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status } = req.body;
+    const { code, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status, service_type } = req.body;
+    const normSvc = service_type !== undefined ? (service_type === "all" ? "all" : normalizeServiceType(service_type, "all", true)) : null;
     
     try {
         const cleanCode = code ? code.trim().toUpperCase() : null;
@@ -326,10 +345,11 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 expiry_date = COALESCE($8, expiry_date),
                 usage_limit = COALESCE($9, usage_limit),
                 status = COALESCE($10, status),
+                service_type = COALESCE($11, service_type),
                 updated_at = NOW()
-            WHERE id = $11
+            WHERE id = $12
             RETURNING *
-        `, [cleanCode, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status, id]);
+        `, [cleanCode, discount_type, discount_value, min_order, max_discount, description, headline, expiry_date, usage_limit, status, normSvc, id]);
 
         if (result.rows && result.rows.length > 0) {
             return res.json({ success: true, coupon: result.rows[0] });

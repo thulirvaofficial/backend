@@ -462,7 +462,16 @@ async function sendNotification({
         ).catch(() => { });
     } catch (_) { }
 
-    return payload;
+    return {
+        ...payload,
+        delivery_result: {
+            status: logEntry.status,
+            tokens_targeted: logEntry.tokens_targeted,
+            success_count: logEntry.success_count,
+            failure_count: logEntry.failure_count,
+            errors: logEntry.errors
+        }
+    };
 }
 
 /**
@@ -531,6 +540,7 @@ async function notifyOrderStatusChange(order, newStatus) {
         title,
         message,
         type: "order_status",
+        serviceType: isKc ? "meat_seafood" : "daily_essentials",
         targetId: order.id,
         forAdmin: false,
         recipientRole: "customer",
@@ -561,10 +571,12 @@ async function notifyAdminNewOrder(order) {
     const typeLabel = isPickup ? "Store Pickup Order" : "Home Delivery Order";
     const amount = Number(order.total || order.total_amount || 0).toFixed(0);
 
+    const isKc = String(order.service_type || "").toLowerCase() === "meat_seafood";
     return sendNotification({
-        title: "New Order Received! 🔔",
+        title: isKc ? "New KC Order Received" : "New Order Received",
         message: `New ${typeLabel} #${order.id} received from ${order.customer_name || 'Customer'} worth ₹${amount}.`,
         type: isPickup ? "pickup_order" : "new_order",
+        serviceType: isKc ? "meat_seafood" : "daily_essentials",
         targetId: order.id,
         forAdmin: true,
         recipientRole: "admin",

@@ -45,15 +45,16 @@ function clearLoginAttempts(key, ip = "127.0.0.1") {
 }
 
 function extractUserId(req) {
+    if (req.user && req.user.id) return req.user.id;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith("Bearer ")) {
         try {
-            const token = authHeader.substring(7);
-            const decoded = jwt.verify(token, process.env.JWT_SECRET || "thulirva_secret_key_2026");
-            return decoded.id;
+            const { verifyToken } = require("../utils/jwtConfig");
+            const decoded = verifyToken(authHeader.substring(7));
+            return decoded?.id || null;
         } catch (_) {}
     }
-    return req.body.id || req.body.userId || req.query.id || req.query.userId || null;
+    return null;
 }
 
 const { uploadUserProfilePhoto, USER_UPLOADS_DIR } = require("../middleware/uploadMiddleware");
@@ -867,7 +868,16 @@ router.get("/admin/profile", authenticateToken, adminOnly, async (req, res) => {
 });
 
 router.get("/profile/:id", async (req, res) => {
+    const callerId = extractUserId(req);
+    const callerRole = String(req.user?.role || "").toLowerCase();
     const id = req.params.id;
+    if (!callerId) {
+        return res.status(401).json({ success: false, message: "Authentication required" });
+    }
+    const isPrivileged = ["admin", "super_admin", "customer_support", "order_manager"].includes(callerRole);
+    if (!isPrivileged && String(callerId) !== String(id)) {
+        return res.status(403).json({ success: false, message: "Access denied" });
+    }
     try {
         const result = await pool.query(
             `SELECT id, name, email, phone, alternate_phone, address, city, pincode, profile_photo, role, created_at
@@ -881,9 +891,10 @@ router.get("/profile/:id", async (req, res) => {
         console.warn("[AUTH PROFILE GET BY ID DB ERROR]", dbErr.message);
     }
 
-    const memUser = IN_MEMORY_USERS.find(u => u.id == id || u.email.toLowerCase() === id.toLowerCase() || u.phone === id);
+    const memUser = IN_MEMORY_USERS.find(u => u.id == id || (u.email && u.email.toLowerCase() === id.toLowerCase()) || u.phone === id);
     if (memUser) {
-        return res.json({ success: true, user: memUser });
+        const { password, password_hash, ...safeUser } = memUser;
+        return res.json({ success: true, user: safeUser });
     }
 
     res.status(404).json({ success: false, message: "Customer profile not found" });
