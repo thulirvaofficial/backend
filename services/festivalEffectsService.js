@@ -88,6 +88,11 @@ const FESTIVAL_CATALOG = [
 const VALID_FESTIVALS = new Set(FESTIVAL_CATALOG.map(f => f.id));
 const VALID_TARGETS = new Set(["both", "thulirva", "kc"]);
 const VALID_MODES = new Set(["auto", "force_on", "force_off"]);
+const INTENSITY_MAP = {
+    low: { intensity: 0.38, density: 0.40 },
+    medium: { intensity: 0.65, density: 0.68 },
+    high: { intensity: 0.90, density: 0.95 }
+};
 
 const DEFAULT_CONFIG = {
     enabled: false,
@@ -95,9 +100,10 @@ const DEFAULT_CONFIG = {
     festival: "diwali",
     target_service: "both",
     mode: "auto",
-    speed: 1.0,
-    intensity: 0.7,
-    density: 0.65,
+    speed: 0.85,
+    intensity_level: "medium",
+    intensity: 0.65,
+    density: 0.68,
     decorations: {
         particles: true,
         lights: true,
@@ -134,15 +140,20 @@ function sanitizeConfig(raw = {}, prev = DEFAULT_CONFIG) {
     const sch = raw.schedule && typeof raw.schedule === "object" ? raw.schedule : {};
     const prevSch = prev.schedule || DEFAULT_CONFIG.schedule;
 
+    const rawLevel = String(raw.intensity_level || prev.intensity_level || "").toLowerCase();
+    const intensityLevel = INTENSITY_MAP[rawLevel] ? rawLevel : (raw.intensity !== undefined ? (Number(raw.intensity) <= 0.48 ? "low" : (Number(raw.intensity) >= 0.82 ? "high" : "medium")) : "medium");
+    const mapped = INTENSITY_MAP[intensityLevel];
+
     return {
         enabled: typeof raw.enabled === "boolean" ? raw.enabled : Boolean(prev.enabled),
         emergency_disable: typeof raw.emergency_disable === "boolean" ? raw.emergency_disable : Boolean(prev.emergency_disable),
         festival,
         target_service: target,
         mode,
-        speed: Number(clamp(raw.speed ?? prev.speed, 0.3, 2.5, 1.0).toFixed(2)),
-        intensity: Number(clamp(raw.intensity ?? prev.intensity, 0.1, 1.0, 0.7).toFixed(2)),
-        density: Number(clamp(raw.density ?? prev.density, 0.1, 1.0, 0.65).toFixed(2)),
+        speed: Number(clamp(raw.speed ?? prev.speed, 0.4, 1.8, 0.85).toFixed(2)),
+        intensity_level: intensityLevel,
+        intensity: Number(clamp(raw.intensity ?? mapped.intensity, 0.2, 1.0, mapped.intensity).toFixed(2)),
+        density: Number(clamp(raw.density ?? mapped.density, 0.2, 1.0, mapped.density).toFixed(2)),
         decorations: {
             particles: typeof dec.particles === "boolean" ? dec.particles : Boolean(prevDec.particles),
             lights: typeof dec.lights === "boolean" ? dec.lights : Boolean(prevDec.lights),
@@ -274,6 +285,7 @@ function resolveStatus(cfg, service = "thulirva", nowMs = Date.now()) {
             festival: cfg.festival,
             target_service: cfg.target_service,
             speed: cfg.speed,
+            intensity_level: cfg.intensity_level || "medium",
             intensity: cfg.intensity,
             density: cfg.density,
             decorations: { ...cfg.decorations },
