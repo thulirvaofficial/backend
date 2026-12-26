@@ -87,6 +87,9 @@ const businessConfigRoutes =
 const announcementRoutes =
     require("./routes/announcements");
 
+const festivalEffectsRoutes =
+    require("./routes/festivalEffects");
+
 const { supportRouter, adminSupportRouter } =
     require("./routes/support");
 
@@ -440,6 +443,16 @@ app.use(
 app.use(
     "/api/admin/announcements",
     announcementRoutes
+);
+
+app.use(
+    "/api/festival-effects",
+    festivalEffectsRoutes
+);
+
+app.use(
+    "/api/admin/festival-effects",
+    festivalEffectsRoutes
 );
 
 app.use(
