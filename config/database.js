@@ -2049,9 +2049,9 @@ async function seedDualServiceDefaults(customPool = pool) {
             }
         }
 
-        // 5. Ensure starter Meat & Seafood products exist if none exist yet
+        // 5. Ensure starter Meat & Seafood products exist if no active KC products exist yet
         const meatProdCheck = await customPool.query(
-            "SELECT COUNT(*)::int AS cnt FROM products WHERE service_type = 'meat_seafood' AND status <> 'deleted'"
+            "SELECT COUNT(*)::int AS cnt FROM products WHERE service_type = 'meat_seafood' AND LOWER(COALESCE(status, 'active')) = 'active' AND deleted_at IS NULL AND is_active IS NOT FALSE"
         ).catch(() => ({ rows: [{ cnt: 0 }] }));
 
         if ((meatProdCheck.rows?.[0]?.cnt || 0) === 0) {
