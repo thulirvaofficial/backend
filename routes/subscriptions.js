@@ -1505,23 +1505,44 @@ router.post("/", async (req, res) => {
 /* UPDATE SUBSCRIPTION STATUS (Pause, Resume, Cancel, Payment) */
 const updateSubStatusHandler = async (req, res) => {
     const id = req.params.id;
-    const { status, payment_status } = req.body;
+    const { status, payment_status } = req.body || {};
 
     if (!status && !payment_status) {
         return res.status(400).json({ success: false, message: "Status or payment_status is required" });
     }
 
-    try {
-        if (status && payment_status) {
-            await pool.query("UPDATE subscriptions SET status=$1, payment_status=$2 WHERE id=$3", [status, payment_status, id]);
-        } else if (status) {
-            await pool.query("UPDATE subscriptions SET status=$1 WHERE id=$2", [status, id]);
-        } else if (payment_status) {
-            await pool.query("UPDATE subscriptions SET payment_status=$1 WHERE id=$2", [payment_status, id]);
-        }
-    } catch {}
+    const userRole = String(req.user?.role || "").toLowerCase();
+    const isAdminUser = ["admin", "super_admin", "subscription_manager", "order_manager"].includes(userRole);
+    if (!isAdminUser && payment_status) {
+        return res.status(403).json({ success: false, message: "Only admins can update subscription payment status." });
+    }
+    if (!isAdminUser && status && !["paused", "active", "cancelled"].includes(String(status).toLowerCase())) {
+        return res.status(403).json({ success: false, message: "Customers can only pause, resume, or cancel their subscription." });
+    }
 
-    const sub = MOCK_SUBSCRIPTIONS.find(s => s.id == id);
+    let updatedRow = null;
+    try {
+        if (!isAdminUser) {
+            const ownRes = await pool.query("SELECT user_id FROM subscriptions WHERE id=$1", [id]);
+            if (ownRes.rows.length && String(ownRes.rows[0].user_id) !== String(req.user?.id)) {
+                return res.status(403).json({ success: false, message: "Not authorized to update this subscription." });
+            }
+        }
+        if (status && payment_status) {
+            const r = await pool.query("UPDATE subscriptions SET status=$1, payment_status=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$3 RETURNING *", [status, payment_status, id]);
+            updatedRow = r.rows[0] || null;
+        } else if (status) {
+            const r = await pool.query("UPDATE subscriptions SET status=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 RETURNING *", [status, id]);
+            updatedRow = r.rows[0] || null;
+        } else if (payment_status) {
+            const r = await pool.query("UPDATE subscriptions SET payment_status=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 RETURNING *", [payment_status, id]);
+            updatedRow = r.rows[0] || null;
+        }
+    } catch (err) {
+        return res.status(500).json({ success: false, message: "Failed to update subscription: " + err.message });
+    }
+
+    const sub = updatedRow || MOCK_SUBSCRIPTIONS.find(s => s.id == id);
     if (sub) {
         if (status) sub.status = status;
         if (payment_status) sub.payment_status = payment_status;
@@ -1532,7 +1553,7 @@ const updateSubStatusHandler = async (req, res) => {
 
     res.json({
         success: true,
-        message: `Subscription updated successfully`,
+        message: "Subscription updated successfully",
         subscription: sub
     });
 };
@@ -1755,8 +1776,8 @@ router.put("/:id/verify-payment", authenticateToken, adminOnly, verifyPaymentHan
 router.post("/:id/approve-payment", authenticateToken, adminOnly, verifyPaymentHandler);
 router.post("/:id/reject-payment", authenticateToken, adminOnly, rejectPaymentHandler);
 router.put("/:id/reject-payment", authenticateToken, adminOnly, rejectPaymentHandler);
-router.patch("/:id/status", updateSubStatusHandler);
-router.put("/:id/status", updateSubStatusHandler);
+router.patch("/:id/status", authenticateToken, updateSubStatusHandler);
+router.put("/:id/status", authenticateToken, updateSubStatusHandler);
 
 /* GET SINGLE SUBSCRIPTION BY ID */
 router.get("/:id", async (req, res) => {

@@ -109,7 +109,8 @@ router.post("/", async (req, res) => {
         if (authHeader && authHeader.startsWith("Bearer ")) {
             try {
                 const token = authHeader.substring(7);
-                const decoded = jwt.verify(token, process.env.JWT_SECRET || "thulirva_secret_key_2026");
+                const { verifyToken } = require("../utils/jwtConfig");
+                const decoded = verifyToken(token);
                 authenticatedUserId = decoded.id;
             } catch (_) { }
         }
@@ -917,8 +918,8 @@ router.post("/", async (req, res) => {
         notifyAdminNewOrder(orderData).catch(() => { });
         sendNotification({
             userId: orderData.user_id,
-            title: service_type === "meat_seafood" ? "Pre-Order Confirmed! 🥩" : "Order Placed! 🌾",
-            message: `Your Thulirva ${service_type === "meat_seafood" ? "Meat & Seafood" : "Daily Essentials"} order #${orderData.order_number || orderData.id} worth ₹${Number(orderData.total || 0).toFixed(0)} has been placed successfully.`,
+            title: service_type === "meat_seafood" ? "Kari & Catch Pre-Order Confirmed" : "Order Placed",
+            message: `Your ${service_type === "meat_seafood" ? "Kari & Catch" : "Thulirva Daily Essentials"} order #${orderData.order_number || orderData.id} worth ₹${Number(orderData.total || 0).toFixed(0)} has been placed successfully.`,
             type: "order_status",
             targetId: orderData.id,
             serviceType: service_type,
@@ -1223,7 +1224,7 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
                 const subRes = await pool.query("SELECT * FROM subscriptions ORDER BY created_at DESC");
                 const subRows = subRes.rows || [];
                 const subDbIds = new Set(subRows.map(r => r.id.toString()));
-                const subsFilePath = path.resolve(__dirname, "..", "data", "mock_subscriptions.json");
+                const subsFilePath = path.resolve(__dirname, "..", "data", "subscriptions.json");
                 let memSubs = [];
                 if (fs.existsSync(subsFilePath)) {
                     try { memSubs = JSON.parse(fs.readFileSync(subsFilePath, "utf8")); } catch (_) { }
@@ -2190,7 +2191,10 @@ router.post("/:id/rate", async (req, res) => {
         // Find order from disk/DB
         let order = (getMockOrders() || []).find(o => o.id?.toString() === orderId.toString() || o.order_number === orderId);
         try {
-            const dbRes = await pool.query("SELECT * FROM orders WHERE id = $1 OR order_number = $1", [orderId]);
+            const numericOrderId = /^\d+$/.test(String(orderId)) ? Number(orderId) : null;
+            const dbRes = numericOrderId !== null
+                ? await pool.query("SELECT * FROM orders WHERE id = $1 OR order_number = $2", [numericOrderId, String(orderId)])
+                : await pool.query("SELECT * FROM orders WHERE order_number = $1", [String(orderId)]);
             if (dbRes.rows.length > 0) order = dbRes.rows[0];
         } catch (_) { }
 

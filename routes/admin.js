@@ -16,119 +16,208 @@ const router = express.Router();
 router.use(authenticateToken, adminOnly);
 
 router.get("/dashboard", async (req, res) => {
+    const svcRaw = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
+    const svc = svcRaw === "kc" ? "meat_seafood" : (svcRaw === "thulirva" ? "daily_essentials" : svcRaw);
+    const range = String(req.query.range || "all_time").toLowerCase().trim();
+
+    function getRangeStart(r) {
+        const now = new Date();
+        const istOffset = 5.5 * 60 * 60 * 1000;
+        const istNow = new Date(now.getTime() + istOffset);
+        const startIstMidnight = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) - istOffset;
+        if (r === "today") return new Date(startIstMidnight);
+        if (r === "yesterday") return new Date(startIstMidnight - 86400000);
+        if (r === "7d" || r === "last_7_days") return new Date(startIstMidnight - 6 * 86400000);
+        if (r === "30d" || r === "last_30_days") return new Date(startIstMidnight - 29 * 86400000);
+        if (r === "this_month") return new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1) - istOffset);
+        return null;
+    }
+    function getRangeEnd(r) {
+        if (r !== "yesterday") return null;
+        const now = new Date();
+        const istOffset = 5.5 * 60 * 60 * 1000;
+        const istNow = new Date(now.getTime() + istOffset);
+        return new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) - istOffset);
+    }
+
+    const startDate = getRangeStart(range);
+    const endDate = getRangeEnd(range);
+    const todayStart = getRangeStart("today");
+
     try {
-        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
-        const prodSvcFilter = svc ? " WHERE COALESCE(service_type, 'daily_essentials') = $1 AND status <> 'deleted'" : " WHERE status <> 'deleted'";
-        const ordSvcFilter = svc ? " AND COALESCE(service_type, 'daily_essentials') = $1" : "";
+        const prodSvcFilter = svc ? " WHERE COALESCE(service_type, 'daily_essentials') = $1 AND status <> 'deleted' AND deleted_at IS NULL" : " WHERE status <> 'deleted' AND deleted_at IS NULL";
         const svcParams = svc ? [svc] : [];
+        const ordConds = ["1=1"];
+        const ordParams = [];
+        if (svc) {
+            ordParams.push(svc);
+            ordConds.push(`COALESCE(service_type, 'daily_essentials') = $${ordParams.length}`);
+        }
+        if (startDate) {
+            ordParams.push(startDate.toISOString());
+            ordConds.push(`created_at >= $${ordParams.length}`);
+        }
+        if (endDate) {
+            ordParams.push(endDate.toISOString());
+            ordConds.push(`created_at < $${ordParams.length}`);
+        }
+        const ordWhere = ordConds.join(" AND ");
 
         const products = await pool.query(`SELECT COUNT(*) FROM products${prodSvcFilter}`, svcParams);
-        const orders = await pool.query(`SELECT COUNT(*) FROM orders WHERE 1=1${ordSvcFilter}`, svcParams);
+        const orders = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere}`, ordParams);
         const customers = await pool.query("SELECT COUNT(*) FROM users WHERE role='customer'");
-        
-        // Comprehensive order revenue from paid, verified, completed, and processing/delivered orders
-        const orderRevRes = await pool.query(`
-            SELECT COALESCE(SUM(total), 0) AS revenue 
-            FROM orders 
-            WHERE (LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')
-               OR LOWER(COALESCE(order_status, '')) IN ('delivered', 'collected', 'processing', 'ready_for_pickup')
-               OR LOWER(COALESCE(payment_method, '')) = 'cod')${ordSvcFilter}
-        `, svcParams);
-        // Subscriptions revenue from active / verified subscribers (Daily Essentials only)
-        const subRevRes = svc === "meat_seafood"
-            ? { rows: [{ sub_revenue: 0 }] }
-            : await pool.query(`
-                SELECT COALESCE(SUM(total_price), 0) AS sub_revenue 
-                FROM subscriptions 
-                WHERE LOWER(COALESCE(status, '')) IN ('active', 'paused')
-                   OR LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified')
-            `);
-        
-        const totalRevenue = (Number(orderRevRes.rows[0]?.revenue) || 0) + (Number(subRevRes.rows[0]?.sub_revenue) || 0);
-        const pending = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(order_status, 'pending'))='pending'${ordSvcFilter}`, svcParams);
-        const subscriptions = svc === "meat_seafood"
-            ? { rows: [{ count: 0 }] }
-            : await pool.query("SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, 'active'))='active'");
-        const pendingSubscriptions = svc === "meat_seafood"
-            ? { rows: [{ count: 0 }] }
-            : await pool.query(`
-                SELECT COUNT(*) FROM subscriptions 
+
+        // Recognized revenue strictly excludes unpaid pending, cancelled, rejected, failed & refunded orders
+        const revSql = `
+            SELECT
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(billing_source, 'online')) <> 'central_pos' THEN total ELSE 0 END), 0) AS online_revenue,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(billing_source, 'online')) = 'central_pos' THEN total ELSE 0 END), 0) AS pos_revenue,
+                COALESCE(SUM(COALESCE(refund_amount, 0)), 0) AS refunds_total
+            FROM orders
+            WHERE ${ordWhere}
+              AND LOWER(COALESCE(order_status, '')) NOT IN ('cancelled', 'rejected', 'failed')
+              AND LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')
+        `;
+        const orderRevRes = await pool.query(revSql, ordParams);
+
+        const todayParams = svc ? [svc, todayStart.toISOString()] : [todayStart.toISOString()];
+        const todaySvcWhere = svc ? "COALESCE(service_type, 'daily_essentials') = $1 AND created_at >= $2" : "created_at >= $1";
+        const todayRevRes = await pool.query(`
+            SELECT COALESCE(SUM(total), 0) AS todays_revenue
+            FROM orders
+            WHERE ${todaySvcWhere}
+              AND LOWER(COALESCE(order_status, '')) NOT IN ('cancelled', 'rejected', 'failed')
+              AND LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')
+        `, todayParams);
+
+        // Subscriptions revenue strictly for Daily Essentials & ONLY verified/paid/active
+        let subRevenue = 0;
+        let activeSubCount = 0;
+        let pendingSubCount = 0;
+        if (svc !== "meat_seafood") {
+            const subConds = [
+                "LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'rejected', 'failed', 'expired')",
+                "LOWER(COALESCE(payment_status, '')) IN ('paid', 'verified', 'completed', 'success')"
+            ];
+            const subParams = [];
+            if (startDate) { subParams.push(startDate.toISOString()); subConds.push(`created_at >= $${subParams.length}`); }
+            if (endDate) { subParams.push(endDate.toISOString()); subConds.push(`created_at < $${subParams.length}`); }
+            const subRevRes = await pool.query(`SELECT COALESCE(SUM(total_price), 0) AS sub_revenue FROM subscriptions WHERE ${subConds.join(" AND ")}`, subParams);
+            subRevenue = Number(subRevRes.rows[0]?.sub_revenue) || 0;
+            const subActRes = await pool.query("SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, '')) = 'active'");
+            activeSubCount = Number(subActRes.rows[0]?.count) || 0;
+            const subPendRes = await pool.query(`
+                SELECT COUNT(*) FROM subscriptions
                 WHERE LOWER(COALESCE(status, '')) IN ('pending', 'pending_approval', 'awaiting_approval', 'payment_pending', 'verifying', 'under_review')
                    OR (LOWER(COALESCE(status, '')) NOT IN ('approved', 'active', 'rejected', 'cancelled', 'expired', 'completed')
                        AND LOWER(COALESCE(payment_status, '')) IN ('pending', 'submitted', 'uploaded', 'under_review', 'verifying'))
             `);
-        const pendingVerifications = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(payment_status, 'pending')) NOT IN ('paid', 'verified', 'rejected', 'failed')${ordSvcFilter}`, svcParams);
-        const pendingPickups = await pool.query(`SELECT COUNT(*) FROM orders WHERE LOWER(COALESCE(delivery_type, ''))='pickup' AND LOWER(COALESCE(order_status, '')) NOT IN ('collected', 'delivered', 'cancelled')${ordSvcFilter}`, svcParams);
-        const recentOrdersRes = await pool.query(`SELECT * FROM orders WHERE 1=1${ordSvcFilter} ORDER BY created_at DESC LIMIT 10`, svcParams);
+            pendingSubCount = Number(subPendRes.rows[0]?.count) || 0;
+        }
+
+        const onlineRevenue = Number(orderRevRes.rows[0]?.online_revenue) || 0;
+        const posRevenue = Number(orderRevRes.rows[0]?.pos_revenue) || 0;
+        const refundsTotal = Number(orderRevRes.rows[0]?.refunds_total) || 0;
+        const totalRevenue = Math.max(0, Number((onlineRevenue + posRevenue + subRevenue - refundsTotal).toFixed(2)));
+        const todaysRevenue = Number(todayRevRes.rows[0]?.todays_revenue) || 0;
+
+        const pending = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere} AND LOWER(COALESCE(order_status, 'pending'))='pending'`, ordParams);
+        const processing = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere} AND LOWER(COALESCE(order_status, '')) IN ('confirmed', 'accepted', 'processing', 'preparing', 'packed')`, ordParams);
+        const completed = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere} AND LOWER(COALESCE(order_status, '')) IN ('delivered', 'collected', 'completed')`, ordParams);
+        const pendingVerifications = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere} AND LOWER(COALESCE(order_status, '')) <> 'cancelled' AND LOWER(COALESCE(payment_status, 'pending')) NOT IN ('paid', 'verified', 'rejected', 'failed', 'refunded')`, ordParams);
+        const pendingPickups = await pool.query(`SELECT COUNT(*) FROM orders WHERE ${ordWhere} AND LOWER(COALESCE(delivery_type, ''))='pickup' AND LOWER(COALESCE(order_status, '')) NOT IN ('collected', 'delivered', 'cancelled')`, ordParams);
+        const recentOrdersRes = await pool.query(`SELECT * FROM orders WHERE ${ordWhere} ORDER BY created_at DESC LIMIT 10`, ordParams);
 
         res.json({
             success: true,
+            source: "postgresql",
+            service_type: svc || "all",
+            range,
             stats: {
-                products: Number(products.rows[0]?.count) || 12,
+                products: Number(products.rows[0]?.count) || 0,
                 orders: Number(orders.rows[0]?.count) || 0,
                 customers: Number(customers.rows[0]?.count) || 0,
                 revenue: totalRevenue,
                 total_revenue: totalRevenue,
+                recognized_revenue: totalRevenue,
+                online_revenue: onlineRevenue,
+                pos_revenue: posRevenue,
+                subscription_revenue: subRevenue,
+                refunds_total: refundsTotal,
+                todays_revenue: todaysRevenue,
                 pending_orders: Number(pending.rows[0]?.count) || 0,
-                subscriptions: Number(subscriptions.rows[0]?.count) || 0,
-                pending_subscriptions: Number(pendingSubscriptions.rows[0]?.count) || 0,
+                processing_orders: Number(processing.rows[0]?.count) || 0,
+                completed_orders: Number(completed.rows[0]?.count) || 0,
+                subscriptions: activeSubCount,
+                pending_subscriptions: pendingSubCount,
                 pending_verifications: Number(pendingVerifications.rows[0]?.count) || 0,
                 pending_pickups: Number(pendingPickups.rows[0]?.count) || 0
             },
-            monthly_sales: totalRevenue > 0 ? [{ month: "Current Month", revenue: totalRevenue, orders: Number(orders.rows[0]?.count) || 0 }] : [],
+            monthly_sales: totalRevenue > 0 ? [{ month: "Selected Period", revenue: totalRevenue, orders: Number(orders.rows[0]?.count) || 0 }] : [],
             top_products: [],
             recent_orders: recentOrdersRes.rows || []
         });
-    } catch {
-        // Real dynamic calculation strictly from live orders & subscriptions
-        const orders = ordersRoute.getOrders ? ordersRoute.getOrders() : [];
-        const subs = subscriptionsRoute.getSubscriptions ? subscriptionsRoute.getSubscriptions() : [];
+    } catch (err) {
+        console.warn("[ADMIN DASHBOARD DB FALLBACK]", err.message);
+        // Strictly service-scoped fallback; NEVER sum unpaid/pending orders or dairy subs into KC
+        const allOrders = ordersRoute.getOrders ? ordersRoute.getOrders() : [];
+        const allSubs = subscriptionsRoute.getSubscriptions ? subscriptionsRoute.getSubscriptions() : [];
+        const orders = svc
+            ? allOrders.filter(o => (String(o.service_type || "daily_essentials").toLowerCase()) === svc)
+            : allOrders;
+        const subs = svc === "meat_seafood" ? [] : allSubs;
+        const isPaid = (st) => ["paid", "verified", "completed", "success"].includes(String(st || "").toLowerCase());
+        const isCancelled = (st) => ["cancelled", "rejected", "failed"].includes(String(st || "").toLowerCase());
+
         const orderRev = orders
-            .filter(o => ['paid', 'verified', 'completed', 'success'].includes((o.payment_status || '').toLowerCase()) || ['delivered', 'collected', 'processing'].includes((o.order_status || '').toLowerCase()) || (o.payment_method || '').toLowerCase() === 'cod')
+            .filter(o => !isCancelled(o.order_status) && isPaid(o.payment_status))
             .reduce((sum, o) => sum + Number(o.total || 0), 0);
         const subRev = subs
-            .filter(s => ['active', 'paused'].includes((s.status || '').toLowerCase()) || ['paid', 'verified'].includes((s.payment_status || '').toLowerCase()))
+            .filter(s => !isCancelled(s.status) && isPaid(s.payment_status))
             .reduce((sum, s) => sum + Number(s.total_price || 0), 0);
-        const totalRevenue = (orderRev + subRev) > 0 ? (orderRev + subRev) : (orders.reduce((sum, o) => sum + Number(o.total || 0), 0) + subs.reduce((sum, s) => sum + Number(s.total_price || 0), 0));
-        const pendingCount = orders.filter(o => o.order_status === 'pending').length;
+        const refundsTotal = orders.reduce((sum, o) => sum + Number(o.refund_amount || 0), 0);
+        const totalRevenue = Math.max(0, Number((orderRev + subRev - refundsTotal).toFixed(2)));
+        const pendingCount = orders.filter(o => String(o.order_status || "").toLowerCase() === "pending").length;
 
         const customerSet = new Set();
-        orders.forEach(o => {
-            const k = o.customer_phone || o.customer_email || o.customer_name;
-            if (k) customerSet.add(k);
-        });
-        subs.forEach(s => {
-            const k = s.customer_phone || s.customer_email || s.customer_name;
-            if (k) customerSet.add(k);
-        });
+        orders.forEach(o => { const k = o.customer_phone || o.customer_email || o.customer_name; if (k) customerSet.add(k); });
+        subs.forEach(s => { const k = s.customer_phone || s.customer_email || s.customer_name; if (k) customerSet.add(k); });
 
         const pendingSubsCount = subs.filter(s => {
-            const status = (s.status || '').toLowerCase();
-            const paymentStatus = (s.payment_status || '').toLowerCase();
-            if (['approved', 'active', 'rejected', 'cancelled', 'expired', 'completed'].includes(status)) {
-                return false;
-            }
-            return ['pending', 'pending_approval', 'awaiting_approval', 'payment_pending', 'verifying', 'under_review'].includes(status) ||
-                   ['pending', 'submitted', 'uploaded', 'under_review', 'verifying'].includes(paymentStatus);
+            const status = String(s.status || "").toLowerCase();
+            const paymentStatus = String(s.payment_status || "").toLowerCase();
+            if (["approved", "active", "rejected", "cancelled", "expired", "completed"].includes(status)) return false;
+            return ["pending", "pending_approval", "awaiting_approval", "payment_pending", "verifying", "under_review"].includes(status) ||
+                   ["pending", "submitted", "uploaded", "under_review", "verifying"].includes(paymentStatus);
         }).length;
 
         res.json({
             success: true,
+            source: "fallback_json",
+            warning: err.message,
+            service_type: svc || "all",
+            range,
             stats: {
-                products: 12,
+                products: 0,
                 orders: orders.length,
                 customers: customerSet.size,
                 revenue: totalRevenue,
                 total_revenue: totalRevenue,
+                recognized_revenue: totalRevenue,
+                online_revenue: orderRev,
+                pos_revenue: 0,
+                subscription_revenue: subRev,
+                refunds_total: refundsTotal,
+                todays_revenue: 0,
                 pending_orders: pendingCount,
-                subscriptions: subs.filter(s => (s.status || '').toLowerCase() === 'active').length,
+                processing_orders: orders.filter(o => ["confirmed", "accepted", "processing", "preparing", "packed"].includes(String(o.order_status || "").toLowerCase())).length,
+                completed_orders: orders.filter(o => ["delivered", "collected", "completed"].includes(String(o.order_status || "").toLowerCase())).length,
+                subscriptions: subs.filter(s => String(s.status || "").toLowerCase() === "active").length,
                 pending_subscriptions: pendingSubsCount,
-                pending_verifications: orders.filter(o => !['paid', 'verified', 'rejected', 'failed'].includes((o.payment_status || '').toLowerCase())).length,
-                pending_pickups: orders.filter(o => o.is_pickup && !['collected', 'delivered', 'cancelled'].includes((o.order_status || '').toLowerCase())).length
+                pending_verifications: orders.filter(o => !isCancelled(o.order_status) && !["paid", "verified", "rejected", "failed", "refunded"].includes(String(o.payment_status || "").toLowerCase())).length,
+                pending_pickups: orders.filter(o => o.is_pickup && !["collected", "delivered", "cancelled"].includes(String(o.order_status || "").toLowerCase())).length
             },
-            monthly_sales: totalRevenue > 0 ? [
-                { month: "Current Month", revenue: totalRevenue, orders: orders.length }
-            ] : [],
+            monthly_sales: totalRevenue > 0 ? [{ month: "Selected Period", revenue: totalRevenue, orders: orders.length }] : [],
             top_products: [],
             recent_orders: orders.slice(0, 10)
         });

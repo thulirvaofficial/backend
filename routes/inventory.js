@@ -37,7 +37,7 @@ router.get("/", requirePermission("inventory", "view"), async (req, res) => {
 
         const prodRes = await pool.query(
             `SELECT p.id, p.name, p.sku, p.service_type, p.stock, p.low_stock_threshold,
-                    p.price, p.status, p.is_active, p.image, p.unit, p.version, p.updated_at,
+                    p.price, p.status, p.is_active, p.image, COALESCE(p.unit, p.weight) AS unit, p.version, p.updated_at,
                     c.name AS category_name
              FROM products p
              LEFT JOIN categories c ON c.id = p.category_id
@@ -50,7 +50,7 @@ router.get("/", requirePermission("inventory", "view"), async (req, res) => {
         let variantsByProd = {};
         if (ids.length) {
             const vRes = await pool.query(
-                `SELECT id, product_id, name, sku, weight, price, stock, is_active
+                `SELECT id, product_id, name, sku, COALESCE(weight, weight_value::text) AS weight, price, stock, is_active
                  FROM product_variants WHERE product_id = ANY($1::int[]) ORDER BY id ASC`,
                 [ids]
             );

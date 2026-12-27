@@ -82,9 +82,18 @@ async function createEmployee(payload, createdBy = "Super Admin") {
     if (!roleCheck.rows[0]) throw new Error(`Invalid role: ${roleKey}`);
 
     const employeeCode = String(payload.employee_code || `EMP-${Date.now().toString().slice(-6)}`).trim().toUpperCase();
-    const tempPassword = payload.temporary_password && String(payload.temporary_password).length >= 8
-        ? String(payload.temporary_password)
-        : generateTempPassword();
+    const providedPwd = payload.password !== undefined && String(payload.password).trim() !== ""
+        ? String(payload.password)
+        : (payload.temporary_password !== undefined && String(payload.temporary_password).trim() !== ""
+            ? String(payload.temporary_password)
+            : null);
+    if (providedPwd !== null && providedPwd.length < 8) {
+        throw new Error("Password must be at least 8 characters.");
+    }
+    if (payload.confirm_password !== undefined && providedPwd !== null && String(payload.confirm_password) !== providedPwd) {
+        throw new Error("Password and confirm password do not match.");
+    }
+    const tempPassword = providedPwd !== null ? providedPwd : generateTempPassword();
     const passwordHash = await bcrypt.hash(tempPassword, 12);
 
     const res = await pool.query(
@@ -154,8 +163,11 @@ async function updateEmployee(id, patch) {
 }
 
 async function resetEmployeePassword(id, customPassword = null) {
-    const tempPassword = customPassword && String(customPassword).length >= 8
-        ? String(customPassword)
+    if (customPassword !== null && String(customPassword).trim() !== "" && String(customPassword).length < 8) {
+        throw new Error("New password must be at least 8 characters.");
+    }
+    const tempPassword = customPassword && String(customPassword).trim().length >= 8
+        ? String(customPassword).trim()
         : generateTempPassword();
     const hash = await bcrypt.hash(tempPassword, 12);
     const res = await pool.query(

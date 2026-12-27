@@ -234,6 +234,15 @@ router.put("/:id", authenticateToken, async (req, res) => {
     }
 
     try {
+        const whereOwner = isAdmin(req.user) ? "WHERE id = $16" : "WHERE id = $16 AND user_id::text = $17";
+        const params = [
+            name, phone, address, city, state, pincode, is_default,
+            street, area, landmark, delivery_instructions,
+            latitude ? Number(latitude) : null,
+            longitude ? Number(longitude) : null,
+            serviceable_area_id, is_serviceable, id
+        ];
+        if (!isAdmin(req.user)) params.push(normUid(req.user.id));
         const result = await pool.query(`
             UPDATE addresses
             SET name = COALESCE($1, name),
@@ -251,19 +260,16 @@ router.put("/:id", authenticateToken, async (req, res) => {
                 longitude = COALESCE($13, longitude),
                 serviceable_area_id = COALESCE($14, serviceable_area_id),
                 is_serviceable = COALESCE($15, is_serviceable)
-            WHERE id = $16
+            ${whereOwner}
             RETURNING *
-        `, [
-            name, phone, address, city, state, pincode, is_default,
-            street, area, landmark, delivery_instructions,
-            latitude ? Number(latitude) : null,
-            longitude ? Number(longitude) : null,
-            serviceable_area_id, is_serviceable, id
-        ]);
+        `, params);
         if (result.rows.length) {
             return res.json({ success: true, address: result.rows[0], message: "Address updated successfully" });
         }
-    } catch {}
+        return res.status(404).json({ success: false, message: "Address not found or not authorized." });
+    } catch (err) {
+        console.warn("[Addresses PUT] DB warn:", err.message);
+    }
 
     const addr = MOCK_ADDRESSES.find(a => a.id === id);
     if (addr) {

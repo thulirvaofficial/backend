@@ -35,7 +35,7 @@ router.get("/sync", async (req, res) => {
                 [svc]
             ),
             pool.query(
-                `SELECT id, name, sku, category_id, category, description, price, mrp, tax_rate, hsn_code, unit, stock, low_stock_threshold,
+                `SELECT id, name, sku, category_id, category, description, price, COALESCE(mrp, compare_price) AS mrp, tax_rate, hsn_code, COALESCE(unit, weight) AS unit, stock, low_stock_threshold,
                         image, images, is_featured, is_subscription_eligible, is_active, status, service_type, version, updated_at
                  FROM products WHERE deleted_at IS NULL AND COALESCE(is_active, true) = true AND COALESCE(service_type, 'daily_essentials') = $1
                  ORDER BY id ASC`,

@@ -20,7 +20,7 @@ router.get("/catalog", requirePermission("orders", "view"), async (req, res) => 
             where += ` AND (LOWER(p.name) LIKE $2 OR LOWER(COALESCE(p.sku, '')) LIKE $2)`;
         }
         const prodRes = await pool.query(
-            `SELECT p.id, p.name, p.sku, p.price, p.mrp, p.tax_rate, p.hsn_code, p.stock, p.unit, p.image, p.images, p.service_type, c.name AS category_name
+            `SELECT p.id, p.name, p.sku, p.price, COALESCE(p.mrp, p.compare_price) AS mrp, p.tax_rate, p.hsn_code, p.stock, COALESCE(p.unit, p.weight) AS unit, p.image, p.images, p.service_type, c.name AS category_name
              FROM products p
              LEFT JOIN categories c ON c.id = p.category_id
              WHERE ${where}
@@ -31,7 +31,7 @@ router.get("/catalog", requirePermission("orders", "view"), async (req, res) => 
         let variantsByProd = {};
         if (ids.length) {
             const vRes = await pool.query(
-                "SELECT id, product_id, name, sku, weight, price, stock, tax_rate FROM product_variants WHERE product_id = ANY($1::int[]) AND COALESCE(is_active, true) = true ORDER BY id ASC",
+                "SELECT id, product_id, name, sku, COALESCE(weight, weight_value::text) AS weight, price, stock, tax_rate FROM product_variants WHERE product_id = ANY($1::int[]) AND COALESCE(is_active, true) = true ORDER BY id ASC",
                 [ids]
             );
             for (const v of vRes.rows || []) {
@@ -72,7 +72,7 @@ router.post("/invoices", requirePermission("orders", "edit"), async (req, res) =
                 throw Object.assign(new Error("Missing product_id in billing item."), { statusCode: 400 });
             }
             const pRes = await client.query(
-                "SELECT id, name, sku, price, tax_rate, hsn_code, stock, service_type, unit FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+                "SELECT id, name, sku, price, COALESCE(mrp, compare_price) AS mrp, tax_rate, hsn_code, stock, service_type, COALESCE(unit, weight) AS unit FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
                 [Number(raw.product_id)]
             );
             const prod = pRes.rows[0];

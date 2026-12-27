@@ -21,7 +21,8 @@ router.post("/subscribe", async (req, res) => {
         const authHeader = req.headers.authorization;
         if (authHeader && authHeader.startsWith("Bearer ")) {
             try {
-                const decoded = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET || "thulirva_secret_key_2026");
+                const { verifyToken } = require("../utils/jwtConfig");
+                const decoded = verifyToken(authHeader.slice(7));
                 userId = decoded.partner_id || decoded.id || userId;
                 role = decoded.role || role;
             } catch (_) {}

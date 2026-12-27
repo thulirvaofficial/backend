@@ -1135,6 +1135,18 @@ async function initializeDatabase() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         `);
+        for (const colSql of [
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS admin_id VARCHAR(100)",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS admin_email VARCHAR(200)",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS module VARCHAR(100)",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS target_user_id VARCHAR(100)",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS reason TEXT",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS before_state JSONB",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS after_state JSONB",
+            "ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS service_type VARCHAR(40)"
+        ]) {
+            await pool.query(colSql).catch(() => {});
+        }
 
         // Financial Ledger & Wallet Balances (Integer Minor Units / Paise)
         await pool.query(`
@@ -1468,33 +1480,27 @@ async function initializeDatabase() {
             try { await pool.query(idxSql); } catch { }
         }
 
-        // Rewards, Loyalty, Cashback, Deposit Rewards, Wallet, AI Support & Audit Logs
-        try {
-            const fsMig = require("fs");
-            const pathMig = require("path");
-            const migPath = pathMig.resolve(__dirname, "..", "migrations", "002_create_ai_loyalty_wallet_tables.sql");
-            if (fsMig.existsSync(migPath)) {
-                const migSql = fsMig.readFileSync(migPath, "utf-8");
-                await pool.query(migSql);
+        // Run each migration independently so one warning never blocks later migrations
+        const fsMig = require("fs");
+        const pathMig = require("path");
+        const migrationFiles = [
+            "002_create_ai_loyalty_wallet_tables.sql",
+            "003_market_fresh_prepaid_pickup.sql",
+            "004_dual_service_ecosystem.sql",
+            "005_ecosystem_transformation.sql",
+            "006_ecosystem_repair.sql"
+        ];
+        for (const migFile of migrationFiles) {
+            try {
+                const migPath = pathMig.resolve(__dirname, "..", "migrations", migFile);
+                if (fsMig.existsSync(migPath)) {
+                    const migSql = fsMig.readFileSync(migPath, "utf-8");
+                    await pool.query(migSql);
+                    console.log(`[+] Migration ${migFile} applied`);
+                }
+            } catch (migErr) {
+                console.warn(`[MIGRATION WARN] ${migFile}:`, migErr.message);
             }
-            const mig3Path = pathMig.resolve(__dirname, "..", "migrations", "003_market_fresh_prepaid_pickup.sql");
-            if (fsMig.existsSync(mig3Path)) {
-                const mig3Sql = fsMig.readFileSync(mig3Path, "utf-8");
-                await pool.query(mig3Sql);
-            }
-            const mig4Path = pathMig.resolve(__dirname, "..", "migrations", "004_dual_service_ecosystem.sql");
-            if (fsMig.existsSync(mig4Path)) {
-                const mig4Sql = fsMig.readFileSync(mig4Path, "utf-8");
-                await pool.query(mig4Sql);
-            }
-            const mig5Path = pathMig.resolve(__dirname, "..", "migrations", "005_ecosystem_transformation.sql");
-            if (fsMig.existsSync(mig5Path)) {
-                const mig5Sql = fsMig.readFileSync(mig5Path, "utf-8");
-                await pool.query(mig5Sql);
-                console.log("[+] Migration 005 (ecosystem transformation, RBAC, catalog sync) ready");
-            }
-        } catch (migErr) {
-            console.warn("[MIGRATION WARN]", migErr.message);
         }
 
         // Seed dual-service defaults (Meat & Seafood config/slots, Eggs & Meat categories, branding cleanup)

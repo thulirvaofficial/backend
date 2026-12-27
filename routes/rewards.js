@@ -249,7 +249,7 @@ adminRouter.get("/customers/:id", async (req, res) => {
         if (isDbOnline()) {
             const [uRes, oRes, sRes] = await Promise.all([
                 pool.query("SELECT id, name, email, phone, address, city, pincode, role, created_at FROM users WHERE id=$1", [targetId]),
-                pool.query("SELECT id, total_amount, status, payment_status, payment_method, created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20", [targetId]),
+                pool.query("SELECT id, total AS total_amount, total, order_status AS status, order_status, payment_status, payment_method, created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20", [targetId]),
                 pool.query("SELECT * FROM subscriptions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20", [targetId]).catch(() => ({ rows: [] }))
             ]);
             profile = uRes.rows[0] || null;
