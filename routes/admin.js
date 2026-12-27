@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { pool, getSchemaDiagnostics } = require("../config/database");
 const { authenticateToken, adminOnly, superAdminOnly } = require("../middleware/auth");
+const { normalizeServiceType } = require("../utils/serviceIsolation");
 const ordersRoute = require("./orders");
 const subscriptionsRoute = require("./subscriptions");
 
@@ -16,8 +17,9 @@ const router = express.Router();
 router.use(authenticateToken, adminOnly);
 
 router.get("/dashboard", async (req, res) => {
-    const svcRaw = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
-    const svc = svcRaw === "kc" ? "meat_seafood" : (svcRaw === "thulirva" ? "daily_essentials" : svcRaw);
+    const svc = req.query.service_type && req.query.service_type !== "all"
+        ? normalizeServiceType(req.query.service_type, null, true)
+        : null;
     const range = String(req.query.range || "all_time").toLowerCase().trim();
 
     function getRangeStart(r) {
@@ -707,12 +709,12 @@ router.post("/maintenance/reset-production-data", superAdminOnly, async (req, re
                         id: 9,
                         name: "Free-Range Pasture Farm Eggs (Pack of 6)",
                         description: "Nutritious brown eggs laid by cruelty-free country chickens foraging freely in natural green pastures. High protein and omega-3.",
-                        category: "Dairy",
+                        category: "KC Eggs",
                         price: 65,
                         compare_price: 75,
                         weight: "6 Eggs",
                         stock: 90,
-                        image: "/assets/images/products/fresh_paneer.jpg",
+                        image: "/assets/images/products/prod_daily_essentials_eggs.png",
                         badge: "Free Range",
                         status: "active"
                     },
@@ -1025,7 +1027,12 @@ router.post("/payments/:orderId/refund", async (req, res) => {
 router.get("/diagnostics/schema", superAdminOnly, async (req, res) => {
     try {
         const diag = typeof getSchemaDiagnostics === "function" ? getSchemaDiagnostics() : {};
-        const checkTables = ["products", "product_variants", "categories", "orders", "subscriptions", "roles", "employees", "inventory_movements", "catalog_sync_versions", "system_settings", "admin_audit_logs"];
+        const checkTables = [
+            "products", "product_variants", "categories", "orders", "subscriptions",
+            "roles", "employees", "inventory_movements", "catalog_sync_versions",
+            "system_settings", "admin_audit_logs",
+            "loyalty_configs", "loyalty_accounts", "cashback_configs", "wallet_accounts", "deposit_configs", "deposit_records"
+        ];
         const tableRes = await pool.query(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1::text[])",
             [checkTables]
@@ -1042,12 +1049,20 @@ router.get("/diagnostics/schema", superAdminOnly, async (req, res) => {
             if (!cols[r.table_name]) cols[r.table_name] = [];
             cols[r.table_name].push(r.column_name);
         }
+        const countsRes = await pool.query(`
+            SELECT
+                COUNT(*) FILTER (WHERE status <> 'deleted' AND deleted_at IS NULL AND COALESCE(service_type, 'daily_essentials') = 'daily_essentials')::int AS active_daily,
+                COUNT(*) FILTER (WHERE status <> 'deleted' AND deleted_at IS NULL AND COALESCE(service_type, 'daily_essentials') = 'meat_seafood')::int AS active_kc,
+                COUNT(*) FILTER (WHERE LOWER(COALESCE(status, '')) = 'deleted' AND deleted_at IS NULL)::int AS deleted_missing_ts
+            FROM products
+        `).catch(() => ({ rows: [{}] }));
         const needProductCols = ["service_type", "mrp", "unit", "sku", "low_stock_threshold", "deleted_at", "is_active", "version"];
         const missingProductColumns = needProductCols.filter(c => !(cols.products || []).includes(c));
         res.json({
             success: true,
             diagnostics: diag,
             tables,
+            productCounts: countsRes.rows[0] || {},
             missingProductColumns,
             orderHasServiceType: (cols.orders || []).includes("service_type"),
             auditHasModule: (cols.admin_audit_logs || []).includes("module")

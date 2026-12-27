@@ -18,7 +18,7 @@ router.get("/", requirePermission("inventory", "view"), async (req, res) => {
         const search = String(req.query.search || "").trim().toLowerCase();
 
         const params = [];
-        const conds = ["p.deleted_at IS NULL"];
+        const conds = ["p.deleted_at IS NULL", "COALESCE(LOWER(p.status), 'active') <> 'deleted'"];
         if (svc && svc !== "all") {
             params.push(svc);
             conds.push(`COALESCE(p.service_type, 'daily_essentials') = $${params.length}`);

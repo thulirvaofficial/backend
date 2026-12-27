@@ -19,6 +19,7 @@ function normalizeStatus(raw) {
     if (s === "confirmed" || s === "order_confirmed") return "confirmed";
     if (s === "preparing" || s === "processing") return "preparing";
     if (s === "assigned" || s === "rider_assigned" || s === "partner_assigned") return "assigned";
+    if (s === "accepted" || s === "partner_accepted" || s === "offer_accepted") return "accepted";
     if (s === "picked_up" || s === "pickup_confirmed" || s === "pickup" || s === "hub_pickup") return "picked_up";
     if (s === "out_for_delivery" || s === "in_transit" || s === "transit" || s === "delivering" || s === "shipped") return "out_for_delivery";
     if (s === "delivered" || s === "completed" || s === "doorstep_delivered") return "delivered";
@@ -85,22 +86,35 @@ function validateTransition(currentStatusRaw, targetStatusRaw, { partnerId, orde
         if (current === "placed" || current === "confirmed" || current === "preparing") return { valid: true, current, target };
     }
 
-    // PICKED_UP: From assigned, preparing, confirmed, or placed/pending
-    if (target === "picked_up") {
-        if (current === "assigned" || current === "preparing" || current === "confirmed" || current === "placed") {
+    // ACCEPTED: Partner accepts an assigned order before pickup
+    if (target === "accepted") {
+        if (current === "assigned" || current === "placed" || current === "confirmed" || current === "preparing") {
             return { valid: true, current, target };
         }
         return {
             valid: false,
             code: "INVALID_TRANSITION",
             status: 400,
-            message: `Cannot confirm pickup from current status "${currentStatusRaw}". Order must be assigned first.`
+            message: `Cannot accept order from current status "${currentStatusRaw}".`
         };
     }
 
-    // OUT_FOR_DELIVERY: From picked_up, assigned, preparing, or placed
+    // PICKED_UP: From accepted, assigned, preparing, confirmed, or placed/pending
+    if (target === "picked_up") {
+        if (current === "accepted" || current === "assigned" || current === "preparing" || current === "confirmed" || current === "placed") {
+            return { valid: true, current, target };
+        }
+        return {
+            valid: false,
+            code: "INVALID_TRANSITION",
+            status: 400,
+            message: `Cannot confirm pickup from current status "${currentStatusRaw}". Order must be assigned or accepted first.`
+        };
+    }
+
+    // OUT_FOR_DELIVERY: From picked_up, accepted, assigned, preparing, or placed
     if (target === "out_for_delivery") {
-        if (current === "picked_up" || current === "assigned" || current === "preparing" || current === "placed") {
+        if (current === "picked_up" || current === "accepted" || current === "assigned" || current === "preparing" || current === "placed") {
             return { valid: true, current, target };
         }
         return {

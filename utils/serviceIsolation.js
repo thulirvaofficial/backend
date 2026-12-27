@@ -126,14 +126,15 @@ function classifyCategoryService(c) {
 
 const SQL_PRODUCT_SERVICE_CASE = `
     CASE
-        WHEN LOWER(COALESCE(p.service_type, '')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'meat', 'seafood')
+        WHEN LOWER(REPLACE(COALESCE(p.service_type, ''), '-', '_')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'kari_catch', 'meat', 'seafood', 'meat_and_seafood', 'non_veg', 'nonveg')
           THEN 'meat_seafood'
-        WHEN LOWER(COALESCE(p.service_type, '')) IN ('daily_essentials', 'agro_dairy', 'thulirva', 'dairy')
+        WHEN LOWER(REPLACE(COALESCE(p.service_type, ''), '-', '_')) IN ('daily_essentials', 'agro_dairy', 'agro_and_dairy', 'dairy_agro', 'thulirva', 'daily', 'dairy', 'grocery', 'vegetables', 'veg', 'agro', 'farm')
           THEN 'daily_essentials'
-        WHEN LOWER(COALESCE(c.service_type, '')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'meat', 'seafood')
+        WHEN LOWER(REPLACE(COALESCE(c.service_type, ''), '-', '_')) IN ('meat_seafood', 'kc', 'kari_and_catch', 'kari_catch', 'meat', 'seafood', 'meat_and_seafood', 'non_veg', 'nonveg')
           OR UPPER(COALESCE(p.sku, '')) LIKE 'KC-%'
-          OR LOWER(COALESCE(c.name, '')) ~ '(chicken|nattu\\s*kozhi|mutton|goat|lamb|beef|pork|fish|vanjaram|prawn|shrimp|crab|nandu|squid|seafood|meat|poultry)'
-          OR LOWER(COALESCE(c.slug, c.category_key, '')) ~ '(chicken|mutton|fish|prawn|crab|squid|seafood|meat|kc_eggs)'
+          OR UPPER(COALESCE(p.sku, '')) LIKE 'KC_%'
+          OR LOWER(COALESCE(c.name, '')) ~ '(chicken|nattu\\s*kozhi|mutton|goat|lamb|beef|pork|fish|vanjaram|prawn|shrimp|crab|nandu|squid|seafood|meat|poultry|ready[- ]to[- ]cook)'
+          OR LOWER(COALESCE(c.slug, c.category_key, '')) ~ '(chicken|mutton|fish|prawn|crab|squid|seafood|meat|kc_eggs|kc-eggs|ready_to_cook|ready-to-cook)'
           THEN 'meat_seafood'
         ELSE 'daily_essentials'
     END

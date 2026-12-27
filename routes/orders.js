@@ -1991,15 +1991,24 @@ const rejectPaymentHandler = async (req, res) => {
 router.put("/:id/reject-payment", authenticateToken, adminOnly, rejectPaymentHandler);
 router.post("/:id/reject-payment", authenticateToken, adminOnly, rejectPaymentHandler);
 
-/* CANCEL ORDER (ADMIN & CUSTOMER with Automatic Stock Restoration) */
+/* CANCEL ORDER (ADMIN & OWNING CUSTOMER with Automatic Stock Restoration) */
 const cancelOrderHandler = async (req, res) => {
     const id = parseInt(req.params.id);
     const reason = req.body.reason || req.body.cancellation_reason || "Cancelled by customer/admin";
+    const reqRole = String(req.user?.role || "").toLowerCase();
+    const isAdminUser = ["super_admin", "admin", "employee"].includes(reqRole);
 
     try {
         const orderRes = await pool.query("SELECT * FROM orders WHERE id = $1", [id]);
         if (orderRes.rows.length) {
             const currentOrder = orderRes.rows[0];
+            if (!isAdminUser && String(currentOrder.user_id || "") !== String(req.user?.id || "")) {
+                return res.status(403).json({ success: false, message: "You are not authorized to cancel this order." });
+            }
+            const curSt = String(currentOrder.order_status || "").toLowerCase();
+            if (curSt === "delivered" || curSt === "collected" || curSt === "completed") {
+                return res.status(400).json({ success: false, message: "Delivered orders cannot be cancelled." });
+            }
             // Restore product stock if not already restored
             if (!currentOrder.stock_restored) {
                 const itemsRes = await pool.query("SELECT * FROM order_items WHERE order_id = $1", [id]);
@@ -2075,8 +2084,8 @@ const cancelOrderHandler = async (req, res) => {
 
     res.json({ success: true, message: "Order cancelled successfully and stock restored.", order });
 };
-router.put("/:id/cancel", cancelOrderHandler);
-router.post("/:id/cancel", cancelOrderHandler);
+router.put("/:id/cancel", authenticateToken, cancelOrderHandler);
+router.post("/:id/cancel", authenticateToken, cancelOrderHandler);
 
 /* MARK PICKUP READY */
 router.put("/:id/ready-pickup", authenticateToken, adminOnly, async (req, res) => {

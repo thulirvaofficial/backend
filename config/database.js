@@ -1605,7 +1605,8 @@ async function initializeDatabase() {
             "003_market_fresh_prepaid_pickup.sql",
             "004_dual_service_ecosystem.sql",
             "005_ecosystem_transformation.sql",
-            "006_ecosystem_repair.sql"
+            "006_ecosystem_repair.sql",
+            "007_master_dual_service_repair.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1650,6 +1651,10 @@ async function initializeDatabase() {
                 await runMigrationStatements(pool, "006_ecosystem_repair.sql", fsFallback.readFileSync(p006, "utf-8"));
                 isDatabaseConnected = true;
                 schemaDiagnostics.dbConnected = true;
+            }
+            const p007 = pathFallback.resolve(__dirname, "..", "migrations", "007_master_dual_service_repair.sql");
+            if (fsFallback.existsSync(p007)) {
+                await runMigrationStatements(pool, "007_master_dual_service_repair.sql", fsFallback.readFileSync(p007, "utf-8"));
             }
         } catch (fErr) {
             schemaDiagnostics.failedStatements.push({ file: "006_fallback", index: 0, error: fErr.message, statement: "fallback" });
@@ -1823,7 +1828,7 @@ async function syncAuthoritativeData(customPool = pool) {
                     await customPool.query("DELETE FROM products WHERE id = $1", [row.id]);
                 } catch (_) {
                     await customPool.query(
-                        "UPDATE products SET status = 'deleted', veg_pos_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+                        "UPDATE products SET status = 'deleted', deleted_at = COALESCE(deleted_at, CURRENT_TIMESTAMP), is_active = false, veg_pos_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
                         [row.id]
                     ).catch(() => {});
                 }
@@ -1953,13 +1958,24 @@ async function seedDualServiceDefaults(customPool = pool) {
                 image: "/assets/images/meat_seafood_logo.png",
                 service_type: "meat_seafood",
                 display_order: 7
+            },
+            {
+                name: "Ready-to-Cook",
+                display_name: "Ready to Cook",
+                slug: "ready_to_cook",
+                emoji: "🍳",
+                description: "Marinated cuts, biryani packs, and coastal fry packs ready to cook in minutes.",
+                image: "/assets/images/meat_seafood_logo.png",
+                service_type: "meat_seafood",
+                display_order: 8
             }
         ];
 
         for (const c of ensureCategories) {
+            const altSlug = c.slug.replace(/_/g, "-");
             const exists = await customPool.query(
-                "SELECT id FROM categories WHERE LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($2) LIMIT 1",
-                [c.slug, c.name]
+                "SELECT id FROM categories WHERE LOWER(slug) IN (LOWER($1), LOWER($2)) OR LOWER(name) = LOWER($3) LIMIT 1",
+                [c.slug, altSlug, c.name]
             ).catch(() => ({ rows: [] }));
 
             if (!exists.rows || exists.rows.length === 0) {
@@ -1970,12 +1986,12 @@ async function seedDualServiceDefaults(customPool = pool) {
                         service_type, is_active, display_order
                     ) VALUES ($1,$2,$3,$3,$4,$4,$5,$5,$5,$5,$6,$6,$7,true,$8)`,
                     [c.name, c.display_name, c.emoji, c.description, c.image, c.slug, c.service_type, c.display_order]
-                ).catch(() => {});
+                ).catch((e) => console.warn(`[SEED CAT WARN] ${c.name}:`, e.message));
             } else {
                 await customPool.query(
-                    `UPDATE categories SET service_type = $1 WHERE id = $2 AND (service_type IS NULL OR service_type = '')`,
-                    [c.service_type, exists.rows[0].id]
-                ).catch(() => {});
+                    `UPDATE categories SET service_type = $1, slug = COALESCE(NULLIF(slug, ''), $2), category_key = COALESCE(NULLIF(category_key, ''), $2) WHERE id = $3`,
+                    [c.service_type, c.slug, exists.rows[0].id]
+                ).catch((e) => console.warn(`[SEED CAT UPDATE WARN] ${c.name}:`, e.message));
             }
         }
         await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
@@ -2032,11 +2048,20 @@ async function seedDualServiceDefaults(customPool = pool) {
 
         if ((meatProdCheck.rows?.[0]?.cnt || 0) === 0) {
             const meatCatRows = await customPool.query(
-                "SELECT id, slug FROM categories WHERE service_type = 'meat_seafood'"
+                "SELECT id, slug, category_key, name FROM categories WHERE service_type = 'meat_seafood'"
             ).catch(() => ({ rows: [] }));
             const meatCatMap = {};
             for (const r of (meatCatRows.rows || [])) {
-                meatCatMap[r.slug] = r.id;
+                if (r.slug) {
+                    meatCatMap[r.slug.toLowerCase()] = r.id;
+                    meatCatMap[r.slug.toLowerCase().replace(/-/g, "_")] = r.id;
+                }
+                if (r.category_key) {
+                    meatCatMap[r.category_key.toLowerCase().replace(/-/g, "_")] = r.id;
+                }
+                if (r.name) {
+                    meatCatMap[r.name.toLowerCase().replace(/[\s-]+/g, "_")] = r.id;
+                }
             }
 
             const starterMeatProducts = [
@@ -2119,23 +2144,40 @@ async function seedDualServiceDefaults(customPool = pool) {
                     badge: "Daily Essential",
                     cuts: ["Pack of 6 Eggs", "Pack of 12 Eggs", "Tray of 30 Eggs"],
                     cleanings: ["Standard Hygienic Pack"]
+                },
+                {
+                    slug: "ready_to_cook",
+                    name: "Malabar Chicken Fry Pack (Marinated)",
+                    short_description: "Fresh boneless chicken marinated in coastal spices, ready to pan-fry.",
+                    description: "Freshly cut chicken marinated in traditional South Indian spice blend with zero artificial preservatives.",
+                    price: 240, compare_price: 280, sku: "KC-RTC-MCF-500", stock: 30, weight: "500 g",
+                    badge: "Ready to Cook",
+                    cuts: ["Boneless Bites", "Bone-in Fry Pieces"],
+                    cleanings: ["Marinated & Sealed Fresh"]
                 }
             ];
 
             for (const mp of starterMeatProducts) {
-                const catId = meatCatMap[mp.slug] || null;
-                if (!catId) continue;
+                const catId = meatCatMap[mp.slug] || meatCatMap[mp.slug.replace(/_/g, "-")] || null;
+                if (!catId) {
+                    console.warn(`[SEED MEAT SKIP] No category for slug=${mp.slug}`);
+                    continue;
+                }
+                const imgUrl = mp.slug === "kc_eggs" ? "/assets/images/products/prod_daily_essentials_eggs.png" : "/assets/images/kari_and_catch_logo.png";
                 const pRes = await customPool.query(
                     `INSERT INTO products (
-                        name, short_description, description, category_id, price, compare_price, sku, stock, weight,
-                        image, badge, status, service_type, cut_options, cleaning_options, preorder_only
-                    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'/assets/images/meat_seafood_logo.png',$10,'active','meat_seafood',$11::jsonb,$12::jsonb,true)
+                        name, short_description, description, category_id, price, compare_price, mrp, sku, stock, weight, unit,
+                        image, badge, status, is_active, service_type, cut_options, cleaning_options, preorder_only
+                    ) VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$9,$10,$11,'active',true,'meat_seafood',$12::jsonb,$13::jsonb,true)
                     RETURNING id`,
                     [
                         mp.name, mp.short_description, mp.description, catId, mp.price, mp.compare_price,
-                        mp.sku, mp.stock, mp.weight, mp.badge, JSON.stringify(mp.cuts), JSON.stringify(mp.cleanings)
+                        mp.sku, mp.stock, mp.weight, imgUrl, mp.badge, JSON.stringify(mp.cuts), JSON.stringify(mp.cleanings)
                     ]
-                ).catch(() => ({ rows: [] }));
+                ).catch((e) => {
+                    console.warn(`[SEED MEAT WARN] ${mp.name}:`, e.message);
+                    return { rows: [] };
+                });
                 if (pRes.rows?.[0]?.id) {
                     const pid = pRes.rows[0].id;
                     await customPool.query(

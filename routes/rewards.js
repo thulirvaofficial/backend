@@ -8,6 +8,16 @@ const rewardsService = require("../services/rewardsService");
 const customerRouter = express.Router();
 const adminRouter = express.Router();
 
+function sanitizeRewardsError(err, fallback = "Wallet & Rewards service is temporarily unavailable. Please try again.") {
+    const msg = String(err?.message || "");
+    if (!msg) return fallback;
+    if (/relation\s+"|column\s+"|syntax error|constraint|pg_|ECONN|timeout|does not exist|duplicate key|invalid input syntax/i.test(msg)) {
+        console.error("[REWARDS DB ERROR]", msg);
+        return fallback;
+    }
+    return msg;
+}
+
 // ---------------------------------------------------------------------------
 // CUSTOMER ENDPOINTS (ALL AUTHENTICATED — USER ID FROM VERIFIED JWT ONLY)
 // ---------------------------------------------------------------------------
@@ -16,7 +26,7 @@ customerRouter.get("/summary", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, ...summary });
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        return res.status(500).json({ success: false, message: sanitizeRewardsError(err) });
     }
 });
 
@@ -25,7 +35,7 @@ customerRouter.get("/wallet", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, wallet: summary.wallet });
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        return res.status(500).json({ success: false, message: sanitizeRewardsError(err) });
     }
 });
 
@@ -34,7 +44,7 @@ customerRouter.get("/loyalty", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, loyalty: summary.loyalty, config: summary.configs.loyalty });
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        return res.status(500).json({ success: false, message: sanitizeRewardsError(err) });
     }
 });
 
@@ -44,7 +54,7 @@ customerRouter.post("/loyalty/preview-redeem", authenticateToken, async (req, re
         const preview = await rewardsService.previewLoyaltyRedemption(req.user.id, points, order_total ?? null);
         return res.json({ success: true, ...preview });
     } catch (err) {
-        return res.status(400).json({ success: false, message: err.message });
+        return res.status(400).json({ success: false, message: sanitizeRewardsError(err, "Unable to preview redemption.") });
     }
 });
 
@@ -60,7 +70,7 @@ customerRouter.post("/loyalty/redeem", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, redemption: result, ...summary });
     } catch (err) {
-        return res.status(400).json({ success: false, message: err.message });
+        return res.status(400).json({ success: false, message: sanitizeRewardsError(err, "Unable to redeem loyalty points.") });
     }
 });
 
@@ -69,7 +79,7 @@ customerRouter.get("/cashback", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, cashback: summary.cashback, config: summary.configs.cashback });
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        return res.status(500).json({ success: false, message: sanitizeRewardsError(err) });
     }
 });
 
@@ -80,7 +90,7 @@ customerRouter.post("/cashback/claim", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, ...result, ...summary });
     } catch (err) {
-        return res.status(400).json({ success: false, message: err.message });
+        return res.status(400).json({ success: false, message: sanitizeRewardsError(err, "Unable to claim cashback.") });
     }
 });
 
@@ -89,7 +99,7 @@ customerRouter.get("/deposits", authenticateToken, async (req, res) => {
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, deposits: summary.deposits, config: summary.configs.deposit });
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        return res.status(500).json({ success: false, message: sanitizeRewardsError(err) });
     }
 });
 
@@ -99,7 +109,7 @@ customerRouter.post("/deposits/:id/claim", authenticateToken, async (req, res) =
         const summary = await rewardsService.getCustomerRewardsSummary(req.user.id);
         return res.json({ success: true, claimed: result, ...summary });
     } catch (err) {
-        return res.status(400).json({ success: false, message: err.message });
+        return res.status(400).json({ success: false, message: sanitizeRewardsError(err, "Unable to claim deposit reward.") });
     }
 });
 

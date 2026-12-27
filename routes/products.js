@@ -11,6 +11,7 @@ const {
     SQL_PRODUCT_SERVICE_CASE
 } = require("../utils/serviceIsolation");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { requirePermission } = require("../middleware/rbac");
 const { uploadProductImage } = require("../middleware/uploadMiddleware");
 
 const router = express.Router();
@@ -621,7 +622,7 @@ async function resolveAndValidateCategory(category_id, category_name) {
 }
 
 /* CREATE PRODUCT */
-router.post("/", authenticateToken, adminOnly, async (req, res) => {
+router.post("/", authenticateToken, requirePermission("products", "create"), async (req, res) => {
     try {
         const {
             name, description, short_description, category, category_id,
@@ -772,7 +773,7 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
 });
 
 /* UPDATE PRODUCT */
-router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
+router.put("/:id", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     try {
         const id = parseInt(req.params.id);
         const {
@@ -992,7 +993,7 @@ router.put("/:id/images", authenticateToken, adminOnly, async (req, res) => {
 });
 
 /* DUPLICATE PRODUCT WITHIN SAME SERVICE */
-router.post("/:id/duplicate", authenticateToken, adminOnly, async (req, res) => {
+router.post("/:id/duplicate", authenticateToken, requirePermission("products", "create"), async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         const q = await pool.query("SELECT * FROM products WHERE id = $1 AND deleted_at IS NULL", [id]);
@@ -1014,7 +1015,7 @@ router.post("/:id/duplicate", authenticateToken, adminOnly, async (req, res) => 
 });
 
 /* EXPORT PRODUCTS CSV */
-router.get("/admin/export-csv", authenticateToken, adminOnly, async (req, res) => {
+router.get("/admin/export-csv", authenticateToken, requirePermission("products", "export"), async (req, res) => {
     try {
         const svc = req.query.service_type && req.query.service_type !== "all" ? normalizeServiceType(req.query.service_type, null, true) : "all";
         const params = [];
@@ -1039,7 +1040,7 @@ router.get("/admin/export-csv", authenticateToken, adminOnly, async (req, res) =
 });
 
 /* BULK STATUS / PRICE UPDATE */
-router.post("/admin/bulk-update", authenticateToken, adminOnly, async (req, res) => {
+router.post("/admin/bulk-update", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     try {
         const { ids, status, price_multiplier, stock } = req.body || {};
         if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ success: false, message: "ids array is required." });
@@ -1065,29 +1066,96 @@ router.post("/admin/bulk-update", authenticateToken, adminOnly, async (req, res)
     }
 });
 
-/* SOFT DELETE PRODUCT (preserves historical order/invoice linkage) */
-router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
-    const id = parseInt(req.params.id);
+/* ARCHIVE / UNARCHIVE PRODUCT (preserves product & history) */
+router.post("/:id/archive", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const restore = req.body?.restore === true || req.body?.status === "active";
     try {
-        let deletedSvc = "daily_essentials";
+        const nextStatus = restore ? "active" : "archived";
+        const nextActive = restore;
+        const upd = await pool.query(
+            `UPDATE products
+             SET status = $1, is_active = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $3 AND deleted_at IS NULL
+             RETURNING *`,
+            [nextStatus, nextActive, id]
+        );
+        if (!upd.rows[0]) {
+            return res.status(404).json({ success: false, message: "Product not found." });
+        }
+        const svc = upd.rows[0].service_type || "daily_essentials";
+        try { require("../services/catalogSyncService").bumpCatalogVersion(svc, "product", restore ? "restored" : "archived", id); } catch (_) {}
+        try { req.app.get("io")?.emit("product:updated", { action: restore ? "restore" : "archive", id, product: upd.rows[0] }); } catch (_) {}
+        return res.json({
+            success: true,
+            message: restore ? "Product restored to active catalog." : "Product archived safely.",
+            product: upd.rows[0]
+        });
+    } catch (error) {
+        console.error("Archive product error:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update product archive status." });
+    }
+});
+
+/* DELETE PRODUCT — Dependency-aware soft delete (permanent hard delete ONLY when unreferenced & ?permanent=true) */
+router.delete("/:id", authenticateToken, requirePermission("products", "delete"), async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const requestPermanent = String(req.query.permanent || req.body?.permanent || "false").toLowerCase() === "true";
+    try {
+        const existingRes = await pool.query("SELECT id, name, sku, service_type FROM products WHERE id = $1 LIMIT 1", [id]);
+        const existing = existingRes.rows[0] || null;
+        let deletedSvc = existing?.service_type || "daily_essentials";
+
+        // Inspect historical dependencies so orders/invoices/subscriptions are never broken
+        const refs = { order_items: 0, subscription_plans: 0, subscriptions: 0 };
         try {
-            const delRes = await pool.query(
-                "UPDATE products SET deleted_at = CURRENT_TIMESTAMP, is_active = false, status = 'deleted', version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING service_type",
+            const oi = await pool.query("SELECT COUNT(*)::int AS cnt FROM order_items WHERE product_id = $1", [id]);
+            refs.order_items = Number(oi.rows[0]?.cnt || 0);
+        } catch (_) {}
+        try {
+            const sp = await pool.query("SELECT COUNT(*)::int AS cnt FROM subscription_plans WHERE product_id = $1", [id]);
+            refs.subscription_plans = Number(sp.rows[0]?.cnt || 0);
+        } catch (_) {}
+        try {
+            if (existing?.name) {
+                const sub = await pool.query(
+                    "SELECT COUNT(*)::int AS cnt FROM subscriptions WHERE LOWER(COALESCE(product_name, '')) = LOWER($1)",
+                    [existing.name]
+                );
+                refs.subscriptions = Number(sub.rows[0]?.cnt || 0);
+            }
+        } catch (_) {}
+
+        const hasDeps = refs.order_items > 0 || refs.subscription_plans > 0 || refs.subscriptions > 0;
+        let deletionMode = "soft";
+        let message = "Product archived safely. Historical orders and invoices remain intact.";
+
+        if (requestPermanent && !hasDeps) {
+            await pool.query("DELETE FROM product_variants WHERE product_id = $1", [id]).catch(() => {});
+            await pool.query("DELETE FROM products WHERE id = $1", [id]);
+            deletionMode = "hard";
+            message = "Product permanently deleted.";
+        } else {
+            await pool.query(
+                "UPDATE products SET deleted_at = CURRENT_TIMESTAMP, is_active = false, status = 'deleted', version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
                 [id]
             );
-            if (delRes.rows[0]?.service_type) deletedSvc = delRes.rows[0].service_type;
-        } catch (_) { }
+            if (requestPermanent && hasDeps) {
+                message = "Product is linked to existing orders/subscriptions, so it was soft-deleted to preserve historical records.";
+            }
+        }
+
         const localList = loadLocalProducts().filter(p => p.id !== id);
         saveLocalProducts(localList);
         const allContent = loadProductContent();
         delete allContent[id.toString()];
         saveProductContent(allContent);
         try { require("../services/catalogSyncService").bumpCatalogVersion(deletedSvc, "product", "deleted", id); } catch (_) {}
-        try { req.app.get("io")?.emit("product:updated", { action: "delete", id }); } catch (_) {}
-        res.json({ success: true, message: "Product archived safely." });
+        try { req.app.get("io")?.emit("product:updated", { action: "delete", id, deletion_mode: deletionMode }); } catch (_) {}
+        return res.json({ success: true, message, deletion_mode: deletionMode, references: refs });
     } catch (error) {
         console.error("Delete product error:", error.message);
-        res.status(500).json({ success: false, message: error.message });
+        return res.status(500).json({ success: false, message: "Unable to delete product right now." });
     }
 });
 

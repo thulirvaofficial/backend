@@ -369,7 +369,7 @@ async function checkSubscriptionExpiryScheduler() {
     });
 }
 
-router.post("/run-expiry-check", (req, res) => {
+router.post("/run-expiry-check", authenticateToken, adminOnly, (req, res) => {
     checkSubscriptionExpiryScheduler();
     res.json({
         success: true,
@@ -556,7 +556,7 @@ router.get("/admin/logs", authenticateToken, adminOnly, async (req, res) => {
 });
 
 /* TEST FCM DISPATCH ENDPOINT FOR VERIFICATION */
-router.post("/test-dispatch", async (req, res) => {
+router.post("/test-dispatch", authenticateToken, adminOnly, async (req, res) => {
     const { token, title, message, forAdmin, userId, type, targetId } = req.body;
     try {
         const result = await sendNotification({

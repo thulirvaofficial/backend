@@ -1658,41 +1658,54 @@ router.get("/tracking/:orderId", async (req, res) => {
  * POST /api/delivery/accept/:orderId
  * Partner accepts an order or subscription delivery
  */
-router.post("/accept/:orderId", async (req, res) => {
+router.post("/accept/:orderId", authenticatePartner, async (req, res) => {
     try {
         const orderId = req.params.orderId;
-        const partnerId = req.partner?.partner_id || req.body?.partner_id || req.body?.partnerId;
+        const partnerId = req.partner?.partner_id;
         if (!partnerId) {
-            return res.status(400).json({ success: false, message: "partner_id is required" });
+            return res.status(401).json({ success: false, message: "Authenticated partner identity required" });
         }
 
         const isSub = orderId.toString().startsWith("SUB-");
         const cleanId = isSub ? orderId.toString().replace("SUB-", "") : orderId.toString();
 
         if (isSub) {
-            const subs = loadJson(SUBS_DELIVERIES_FILE, []);
-            const sub = subs.find(s => s.id?.toString() === cleanId || s.subscription_id?.toString() === cleanId);
-            if (sub) {
-                sub.partner_id = partnerId;
-                sub.status = "assigned";
-                saveJson(SUBS_DELIVERIES_FILE, subs);
-            }
+            await pool.query(
+                `UPDATE daily_subscription_deliveries
+                 SET partner_id = $1, status = 'accepted'
+                 WHERE (daily_id = $2 OR subscription_id = $2)
+                   AND (partner_id IS NULL OR partner_id = $1)`,
+                [partnerId, cleanId]
+            ).catch(() => {});
         } else {
-            const orders = loadJson(ORDERS_FILE, []);
-            const order = orders.find(o => o.id?.toString() === cleanId || o.order_number === cleanId);
-            if (order) {
-                order.partner_id = partnerId;
-                order.order_status = "assigned";
-                saveJson(ORDERS_FILE, orders);
+            const ordRes = await pool.query(
+                "SELECT id, order_status, partner_id FROM orders WHERE id::text = $1 OR order_number = $1 LIMIT 1",
+                [cleanId]
+            );
+            const ord = ordRes.rows[0];
+            if (!ord) {
+                return res.status(404).json({ success: false, message: "Order not found" });
             }
+            const chk = validateTransition(ord.order_status, "accepted", {
+                partnerId,
+                orderPartnerId: ord.partner_id,
+                isAdmin: false
+            });
+            if (!chk.valid) {
+                return res.status(chk.status || 400).json({ success: false, code: chk.code, message: chk.message });
+            }
+            await pool.query(
+                `UPDATE orders SET partner_id = $1, order_status = 'accepted', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+                [partnerId, ord.id]
+            );
+            await recordStatusHistory({ orderId: ord.id, status: "accepted", partnerId, notes: "Accepted by delivery partner" }).catch(() => {});
         }
 
         try {
-            const { broadcastStatusChange } = require("../utils/deliveryStateMachine");
-            broadcastStatusChange(orderId, "assigned", { partnerId });
+            broadcastStatusChange({ orderId, status: "accepted", partnerId });
         } catch (_) {}
 
-        return res.json({ success: true, message: `Order ${orderId} accepted and assigned to partner ${partnerId}` });
+        return res.json({ success: true, message: `Order ${orderId} accepted by partner ${partnerId}`, status: "accepted" });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
@@ -1700,13 +1713,13 @@ router.post("/accept/:orderId", async (req, res) => {
 
 /**
  * POST /api/delivery/status/:orderId
- * Delivery status update handler
+ * Delivery status update handler (authenticated & validated via state machine)
  */
-router.post("/status/:orderId", async (req, res) => {
+router.post("/status/:orderId", authenticatePartner, async (req, res) => {
     try {
         const orderId = req.params.orderId;
         const status = req.body?.status || req.body?.order_status;
-        const partnerId = req.partner?.partner_id || req.body?.partner_id || req.body?.partnerId;
+        const partnerId = req.partner?.partner_id;
 
         if (!status) {
             return res.status(400).json({ success: false, message: "status is required" });
@@ -1714,31 +1727,46 @@ router.post("/status/:orderId", async (req, res) => {
 
         const isSub = orderId.toString().startsWith("SUB-");
         const cleanId = isSub ? orderId.toString().replace("SUB-", "") : orderId.toString();
+        const normalizedTarget = normalizeStatus(status);
 
         if (isSub) {
-            const subs = loadJson(SUBS_DELIVERIES_FILE, []);
-            const sub = subs.find(s => s.id?.toString() === cleanId || s.subscription_id?.toString() === cleanId);
-            if (sub) {
-                sub.status = status;
-                if (partnerId) sub.partner_id = partnerId;
-                saveJson(SUBS_DELIVERIES_FILE, subs);
-            }
+            await pool.query(
+                `UPDATE daily_subscription_deliveries
+                 SET status = $1, partner_id = COALESCE(partner_id, $2)
+                 WHERE (daily_id = $3 OR subscription_id = $3)
+                   AND (partner_id IS NULL OR partner_id = $2)`,
+                [normalizedTarget, partnerId, cleanId]
+            ).catch(() => {});
         } else {
-            const orders = loadJson(ORDERS_FILE, []);
-            const order = orders.find(o => o.id?.toString() === cleanId || o.order_number === cleanId);
-            if (order) {
-                order.order_status = status;
-                if (partnerId) order.partner_id = partnerId;
-                saveJson(ORDERS_FILE, orders);
+            const ordRes = await pool.query(
+                "SELECT id, order_status, partner_id, delivery_proof FROM orders WHERE id::text = $1 OR order_number = $1 LIMIT 1",
+                [cleanId]
+            );
+            const ord = ordRes.rows[0];
+            if (!ord) {
+                return res.status(404).json({ success: false, message: "Order not found" });
             }
+            const chk = validateTransition(ord.order_status, normalizedTarget, {
+                partnerId,
+                orderPartnerId: ord.partner_id,
+                hasProof: Boolean(ord.delivery_proof),
+                isAdmin: false
+            });
+            if (!chk.valid) {
+                return res.status(chk.status || 400).json({ success: false, code: chk.code, message: chk.message });
+            }
+            await pool.query(
+                `UPDATE orders SET order_status = $1, partner_id = COALESCE(partner_id, $2), updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+                [normalizedTarget, partnerId, ord.id]
+            );
+            await recordStatusHistory({ orderId: ord.id, status: normalizedTarget, partnerId, notes: req.body?.notes || `Updated to ${normalizedTarget}` }).catch(() => {});
         }
 
         try {
-            const { broadcastStatusChange } = require("../utils/deliveryStateMachine");
-            broadcastStatusChange(orderId, status, { partnerId });
+            broadcastStatusChange({ orderId, status: normalizedTarget, partnerId });
         } catch (_) {}
 
-        return res.json({ success: true, message: `Order ${orderId} status updated to ${status}` });
+        return res.json({ success: true, message: `Order ${orderId} status updated to ${normalizedTarget}`, status: normalizedTarget });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
