@@ -1656,6 +1656,7 @@ async function initializeDatabase() {
             if (fsFallback.existsSync(p007)) {
                 await runMigrationStatements(pool, "007_master_dual_service_repair.sql", fsFallback.readFileSync(p007, "utf-8"));
             }
+            await seedDualServiceDefaults(pool);
         } catch (fErr) {
             schemaDiagnostics.failedStatements.push({ file: "006_fallback", index: 0, error: fErr.message, statement: "fallback" });
         }
@@ -1971,6 +1972,10 @@ async function seedDualServiceDefaults(customPool = pool) {
             }
         ];
 
+        // Ensure sequences are aligned BEFORE seeding categories so inserts never hit pkey collision
+        await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
+        await customPool.query("SELECT setval('products_id_seq', (SELECT GREATEST(MAX(id), 1) FROM products))").catch(() => {});
+
         for (const c of ensureCategories) {
             const altSlug = c.slug.replace(/_/g, "-");
             const exists = await customPool.query(
@@ -1986,7 +1991,10 @@ async function seedDualServiceDefaults(customPool = pool) {
                         service_type, is_active, display_order
                     ) VALUES ($1,$2,$3,$3,$4,$4,$5,$5,$5,$5,$6,$6,$7,true,$8)`,
                     [c.name, c.display_name, c.emoji, c.description, c.image, c.slug, c.service_type, c.display_order]
-                ).catch((e) => console.warn(`[SEED CAT WARN] ${c.name}:`, e.message));
+                ).catch((e) => {
+                    schemaDiagnostics.failedStatements.push({ file: "seed_cat", index: 0, error: e.message, statement: c.name });
+                    console.warn(`[SEED CAT WARN] ${c.name}:`, e.message);
+                });
             } else {
                 await customPool.query(
                     `UPDATE categories SET service_type = $1, slug = COALESCE(NULLIF(slug, ''), $2), category_key = COALESCE(NULLIF(category_key, ''), $2) WHERE id = $3`,
@@ -2175,6 +2183,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                         mp.sku, mp.stock, mp.weight, imgUrl, mp.badge, JSON.stringify(mp.cuts), JSON.stringify(mp.cleanings)
                     ]
                 ).catch((e) => {
+                    schemaDiagnostics.failedStatements.push({ file: "seed_meat", index: 0, error: e.message, statement: mp.name });
                     console.warn(`[SEED MEAT WARN] ${mp.name}:`, e.message);
                     return { rows: [] };
                 });
