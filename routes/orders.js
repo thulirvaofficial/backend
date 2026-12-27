@@ -145,9 +145,25 @@ router.post("/", async (req, res) => {
             return cat !== "subscription" && !idStr.startsWith("SUB_") && !it.is_subscription && !nameLower.includes("(30 days plan)") && !nameLower.includes("subscription plan");
         });
 
-        // If subscription items are present, create dedicated subscription records
+        // If subscription items are present, block meat_seafood before creating subscription records
         let createdSubs = [];
         if (subscriptionItems.length > 0 && typeof subscriptionsRouter.createSubscriptionRecord === "function") {
+            const reqSvcLower = String(service_type || "").toLowerCase().trim();
+            if (reqSvcLower === MEAT_SERVICE || reqSvcLower === "kc") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Subscriptions are only available for Thulirva Dairy & Agro products, not Kari & Catch."
+                });
+            }
+            for (const subIt of subscriptionItems) {
+                const subSvc = classifyProductService(subIt);
+                if (subSvc === MEAT_SERVICE) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Meat & Seafood items cannot be purchased as subscriptions."
+                    });
+                }
+            }
             for (const subIt of subscriptionItems) {
                 const subPlanId = String(subIt.id || "").replace("SUB_", "") || null;
                 const createdSub = await subscriptionsRouter.createSubscriptionRecord({

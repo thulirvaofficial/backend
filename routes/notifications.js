@@ -128,16 +128,31 @@ router.put("/:id/read", async (req, res) => {
     res.json({ success: true, message: "Notification marked as read" });
 });
 
-/* MARK ALL AS READ FOR USER */
+/* MARK ALL AS READ FOR USER (optionally scoped by service_type) */
 router.put("/user/:identifier/read-all", async (req, res) => {
     const ident = req.params.identifier.trim().toLowerCase();
+    const rawSvc = req.query.service_type !== undefined ? req.query.service_type : (req.body && req.body.service_type);
+    const svc = rawSvc && String(rawSvc).toLowerCase().trim() !== "all"
+        ? normalizeServiceType(rawSvc, null, true)
+        : null;
     try {
-        await pool.query("UPDATE notifications SET is_read = true WHERE LOWER(user_id::text) = $1", [ident]);
+        if (svc) {
+            await pool.query(
+                `UPDATE notifications SET is_read = true
+                 WHERE LOWER(user_id::text) = $1
+                   AND (service_type = $2 OR ($2 = 'daily_essentials' AND (service_type IS NULL OR service_type = '')))`,
+                [ident, svc]
+            );
+        } else {
+            await pool.query("UPDATE notifications SET is_read = true WHERE LOWER(user_id::text) = $1", [ident]);
+        }
     } catch {}
 
     IN_APP_NOTIFICATIONS.forEach(n => {
         if ((n.user_id || "").toString().toLowerCase() === ident || ident === "all") {
-            n.is_read = true;
+            if (!svc || normalizeServiceType(n.service_type, "daily_essentials", false) === svc) {
+                n.is_read = true;
+            }
         }
     });
 

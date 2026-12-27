@@ -219,7 +219,7 @@ router.get("/", async (req, res) => {
         let list = [];
         let dbSucceeded = false;
         try {
-            const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted'" : "WHERE p.status='active'";
+            const whereClause = includeInactive ? "WHERE COALESCE(p.status, 'active') <> 'deleted' AND p.deleted_at IS NULL" : "WHERE p.status='active' AND p.deleted_at IS NULL";
             const result = await pool.query(`
                 SELECT p.*,
                        ${SQL_PRODUCT_SERVICE_CASE} AS service_type,
