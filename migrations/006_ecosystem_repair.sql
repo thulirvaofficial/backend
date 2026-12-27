@@ -61,7 +61,7 @@ BEGIN
         EXECUTE 'UPDATE products SET mrp = compare_price WHERE mrp IS NULL AND compare_price IS NOT NULL';
     END IF;
     IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'weight') THEN
-        EXECUTE 'UPDATE products SET unit = weight WHERE (unit IS NULL OR TRIM(unit) = '''') AND weight IS NOT NULL AND TRIM(weight) <> ''''';
+        EXECUTE 'UPDATE products SET unit = weight::text WHERE (unit IS NULL OR TRIM(unit::text) = '''') AND weight IS NOT NULL AND TRIM(weight::text) <> ''''';
     END IF;
 END $$;
 

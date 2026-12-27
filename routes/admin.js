@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { pool } = require("../config/database");
+const { pool, getSchemaDiagnostics } = require("../config/database");
 const { authenticateToken, adminOnly, superAdminOnly } = require("../middleware/auth");
 const ordersRoute = require("./orders");
 const subscriptionsRoute = require("./subscriptions");
@@ -1016,6 +1016,42 @@ router.post("/payments/:orderId/refund", async (req, res) => {
             }).catch(() => {});
         }
         res.json({ success: true, order: updated });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* SUPER ADMIN SCHEMA DIAGNOSTICS (no secrets, no PII) */
+router.get("/diagnostics/schema", superAdminOnly, async (req, res) => {
+    try {
+        const diag = typeof getSchemaDiagnostics === "function" ? getSchemaDiagnostics() : {};
+        const checkTables = ["products", "product_variants", "categories", "orders", "subscriptions", "roles", "employees", "inventory_movements", "catalog_sync_versions", "system_settings", "admin_audit_logs"];
+        const tableRes = await pool.query(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1::text[])",
+            [checkTables]
+        ).catch(() => ({ rows: [] }));
+        const existingTables = new Set((tableRes.rows || []).map(r => r.table_name));
+        const tables = {};
+        for (const t of checkTables) tables[t] = existingTables.has(t);
+
+        const colRes = await pool.query(
+            "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('products', 'product_variants', 'orders', 'admin_audit_logs')"
+        ).catch(() => ({ rows: [] }));
+        const cols = {};
+        for (const r of colRes.rows || []) {
+            if (!cols[r.table_name]) cols[r.table_name] = [];
+            cols[r.table_name].push(r.column_name);
+        }
+        const needProductCols = ["service_type", "mrp", "unit", "sku", "low_stock_threshold", "deleted_at", "is_active", "version"];
+        const missingProductColumns = needProductCols.filter(c => !(cols.products || []).includes(c));
+        res.json({
+            success: true,
+            diagnostics: diag,
+            tables,
+            missingProductColumns,
+            orderHasServiceType: (cols.orders || []).includes("service_type"),
+            auditHasModule: (cols.admin_audit_logs || []).includes("module")
+        });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }

@@ -12,15 +12,132 @@ const pool = new Pool({
 
 let isDatabaseConnected = false;
 
+const schemaDiagnostics = {
+    initializedAt: null,
+    dbConnected: false,
+    initError: null,
+    migrations: {},
+    failedStatements: [],
+    repairedStatements: 0
+};
+
+function getSchemaDiagnostics() {
+    return {
+        ...schemaDiagnostics,
+        dbConnected: isDatabaseConnected
+    };
+}
+
+function splitSqlStatements(sql) {
+    const stmts = [];
+    let current = "";
+    let i = 0;
+    let inSingle = false;
+    let inDouble = false;
+    let inDollar = false;
+    while (i < sql.length) {
+        const ch = sql[i];
+        const next = sql[i + 1];
+        if (!inSingle && !inDouble && !inDollar && ch === "-" && next === "-") {
+            while (i < sql.length && sql[i] !== "\n") i++;
+            continue;
+        }
+        if (!inSingle && !inDouble && !inDollar && ch === "/" && next === "*") {
+            i += 2;
+            while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i++;
+            i += 2;
+            continue;
+        }
+        if (!inSingle && !inDouble && ch === "$" && next === "$") {
+            inDollar = !inDollar;
+            current += "$$";
+            i += 2;
+            continue;
+        }
+        if (!inDollar && !inDouble && ch === "'") {
+            current += ch;
+            if (inSingle && next === "'") {
+                current += "'";
+                i += 2;
+                continue;
+            }
+            inSingle = !inSingle;
+            i++;
+            continue;
+        }
+        if (!inDollar && !inSingle && ch === '"') {
+            inDouble = !inDouble;
+            current += ch;
+            i++;
+            continue;
+        }
+        if (!inSingle && !inDouble && !inDollar && ch === ";") {
+            const trimmed = current.trim();
+            if (trimmed) stmts.push(trimmed);
+            current = "";
+            i++;
+            continue;
+        }
+        current += ch;
+        i++;
+    }
+    const tail = current.trim();
+    if (tail) stmts.push(tail);
+    return stmts;
+}
+
+async function runMigrationStatements(customPool, migFile, migSql) {
+    const stmts = splitSqlStatements(migSql);
+    let ok = 0;
+    let failed = 0;
+    for (let idx = 0; idx < stmts.length; idx++) {
+        const stmt = stmts[idx];
+        try {
+            await customPool.query(stmt);
+            ok++;
+            schemaDiagnostics.repairedStatements++;
+        } catch (stmtErr) {
+            failed++;
+            const preview = stmt.replace(/\s+/g, " ").slice(0, 140);
+            schemaDiagnostics.failedStatements.push({
+                file: migFile,
+                index: idx + 1,
+                error: stmtErr.message,
+                statement: preview
+            });
+            console.warn(`[MIGRATION STMT WARN] ${migFile} #${idx + 1}: ${stmtErr.message}`);
+        }
+    }
+    schemaDiagnostics.migrations[migFile] = { total: stmts.length, ok, failed };
+    console.log(`[+] Migration ${migFile}: ${ok}/${stmts.length} statements OK (${failed} failed)`);
+}
+
 pool.on("error", (err) => {
     isDatabaseConnected = false;
     console.error("PostgreSQL error:", err.message);
 });
 
 async function initializeDatabase() {
+    schemaDiagnostics.initializedAt = new Date().toISOString();
+    schemaDiagnostics.failedStatements = [];
+    schemaDiagnostics.migrations = {};
+    schemaDiagnostics.repairedStatements = 0;
+    schemaDiagnostics.initError = null;
     try {
         await pool.query("SELECT 1;");
         isDatabaseConnected = true;
+        schemaDiagnostics.dbConnected = true;
+
+        // Ensure system_settings exists before any migration flags read/write it
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS system_settings (
+                setting_key VARCHAR(120) PRIMARY KEY,
+                setting_value JSONB,
+                description TEXT,
+                updated_by VARCHAR(150),
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `).catch((e) => console.warn("system_settings init warn:", e.message));
 
         await pool.query(`
             CREATE TABLE IF NOT EXISTS users (
@@ -538,8 +655,8 @@ async function initializeDatabase() {
                 `);
                 await pool.query(`
                     INSERT INTO system_settings (setting_key, setting_value)
-                    VALUES ($1, 'done')
-                    ON CONFLICT (setting_key) DO UPDATE SET setting_value = 'done'
+                    VALUES ($1, '"done"'::jsonb)
+                    ON CONFLICT (setting_key) DO UPDATE SET setting_value = '"done"'::jsonb
                 `, [migKey]).catch(() => {});
                 console.log(`[+] Migrated ${upd.rowCount || 0} active zones to common Thulirva & KC geographic coverage`);
             }
@@ -1480,7 +1597,7 @@ async function initializeDatabase() {
             try { await pool.query(idxSql); } catch { }
         }
 
-        // Run each migration independently so one warning never blocks later migrations
+        // Run every migration statement independently so one warning never rolls back an entire migration
         const fsMig = require("fs");
         const pathMig = require("path");
         const migrationFiles = [
@@ -1495,10 +1612,10 @@ async function initializeDatabase() {
                 const migPath = pathMig.resolve(__dirname, "..", "migrations", migFile);
                 if (fsMig.existsSync(migPath)) {
                     const migSql = fsMig.readFileSync(migPath, "utf-8");
-                    await pool.query(migSql);
-                    console.log(`[+] Migration ${migFile} applied`);
+                    await runMigrationStatements(pool, migFile, migSql);
                 }
             } catch (migErr) {
+                schemaDiagnostics.migrations[migFile] = { error: migErr.message };
                 console.warn(`[MIGRATION WARN] ${migFile}:`, migErr.message);
             }
         }
@@ -1521,7 +1638,22 @@ async function initializeDatabase() {
         await syncAuthoritativeData(pool);
     } catch (error) {
         isDatabaseConnected = false;
+        schemaDiagnostics.dbConnected = false;
+        schemaDiagnostics.initError = error.message;
         console.error("[DATABASE ERROR]", error.message);
+        // Always attempt additive migration 006 even if an earlier startup step threw
+        try {
+            const fsFallback = require("fs");
+            const pathFallback = require("path");
+            const p006 = pathFallback.resolve(__dirname, "..", "migrations", "006_ecosystem_repair.sql");
+            if (fsFallback.existsSync(p006)) {
+                await runMigrationStatements(pool, "006_ecosystem_repair.sql", fsFallback.readFileSync(p006, "utf-8"));
+                isDatabaseConnected = true;
+                schemaDiagnostics.dbConnected = true;
+            }
+        } catch (fErr) {
+            schemaDiagnostics.failedStatements.push({ file: "006_fallback", index: 0, error: fErr.message, statement: "fallback" });
+        }
     }
 }
 
@@ -2042,5 +2174,7 @@ module.exports = {
     pool,
     initializeDatabase,
     isDbOnline,
-    syncAuthoritativeData
+    syncAuthoritativeData,
+    getSchemaDiagnostics,
+    splitSqlStatements
 };
