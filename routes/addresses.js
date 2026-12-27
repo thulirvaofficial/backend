@@ -131,6 +131,20 @@ router.post("/", authenticateToken, async (req, res) => {
     if (!name || !phone || !address || !pincode) {
         return res.status(400).json({ success: false, message: "Name, phone, address and pincode are required" });
     }
+    const cleanPhone = String(phone).replace(/\D/g, "");
+    const phone10 = cleanPhone.length > 10 ? cleanPhone.slice(-10) : cleanPhone;
+    if (!/^[6-9]\d{9}$/.test(phone10)) {
+        return res.status(400).json({ success: false, message: "Please provide a valid 10-digit Indian mobile number." });
+    }
+    if (!/^\d{6}$/.test(String(pincode).trim())) {
+        return res.status(400).json({ success: false, message: "Please provide a valid 6-digit PIN code." });
+    }
+    const latNum = latitude !== undefined && latitude !== null && latitude !== "" ? Number(latitude) : null;
+    const lngNum = longitude !== undefined && longitude !== null && longitude !== "" ? Number(longitude) : null;
+    if ((latNum !== null && (!Number.isFinite(latNum) || latNum < -90 || latNum > 90)) ||
+        (lngNum !== null && (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180))) {
+        return res.status(400).json({ success: false, message: "Invalid latitude/longitude coordinates." });
+    }
 
     // Check serviceability
     const { checkServiceability } = require("../services/serviceabilityService");
@@ -238,11 +252,16 @@ router.put("/:id", authenticateToken, async (req, res) => {
         const params = [
             name, phone, address, city, state, pincode, is_default,
             street, area, landmark, delivery_instructions,
-            latitude ? Number(latitude) : null,
-            longitude ? Number(longitude) : null,
+            latitude !== undefined && latitude !== null && latitude !== "" && Number.isFinite(Number(latitude)) ? Number(latitude) : null,
+            longitude !== undefined && longitude !== null && longitude !== "" && Number.isFinite(Number(longitude)) ? Number(longitude) : null,
             serviceable_area_id, is_serviceable, id
         ];
         if (!isAdmin(req.user)) params.push(normUid(req.user.id));
+        if (is_default === true) {
+            const ownerRes = await pool.query("SELECT user_id FROM addresses WHERE id = $1 LIMIT 1", [id]);
+            const targetUid = ownerRes.rows?.[0]?.user_id || req.user.id;
+            await pool.query("UPDATE addresses SET is_default = false WHERE user_id::text = $1 AND id <> $2", [normUid(targetUid), id]);
+        }
         const result = await pool.query(`
             UPDATE addresses
             SET name = COALESCE($1, name),
@@ -310,8 +329,16 @@ router.delete("/:id", authenticateToken, async (req, res) => {
         } catch {}
     }
     try {
-        await pool.query("DELETE FROM addresses WHERE id = $1", [id]);
-    } catch {}
+        const delRes = isAdmin(req.user)
+            ? await pool.query("DELETE FROM addresses WHERE id = $1", [id])
+            : await pool.query("DELETE FROM addresses WHERE id = $1 AND user_id::text = $2", [id, normUid(req.user.id)]);
+        if (delRes.rowCount === 0 && !MOCK_ADDRESSES.some(a => a.id === id)) {
+            return res.status(404).json({ success: false, message: "Address not found or not authorized." });
+        }
+    } catch (err) {
+        console.error("[Addresses DELETE] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to delete address right now." });
+    }
 
     MOCK_ADDRESSES = MOCK_ADDRESSES.filter(a => a.id !== id);
     saveAddresses(MOCK_ADDRESSES);

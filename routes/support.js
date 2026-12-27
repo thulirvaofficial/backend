@@ -24,11 +24,13 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
+const ALLOWED_SUPPORT_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".pdf"]);
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadDir),
     filename: (req, file, cb) => {
-        const ext = path.extname(file.originalname) || ".jpg";
-        cb(null, `support_${Date.now()}_${Math.floor(Math.random() * 1000)}${ext}`);
+        const rawExt = path.extname(file.originalname || "").toLowerCase();
+        const safeExt = ALLOWED_SUPPORT_EXTS.has(rawExt) ? rawExt : ".jpg";
+        cb(null, `support_${Date.now()}_${Math.floor(Math.random() * 1000)}${safeExt}`);
     }
 });
 
@@ -36,10 +38,12 @@ const upload = multer({
     storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
     fileFilter: (req, file, cb) => {
-        if (file.mimetype.startsWith("image/") || file.mimetype === "application/pdf") {
+        const rawExt = path.extname(file.originalname || "").toLowerCase();
+        const allowedMime = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"]);
+        if (allowedMime.has(file.mimetype) && (!rawExt || ALLOWED_SUPPORT_EXTS.has(rawExt))) {
             cb(null, true);
         } else {
-            cb(new Error("Only images (PNG, JPG, WebP) and PDF documents are allowed."));
+            cb(new Error("Only JPG, PNG, WebP images and PDF documents are allowed."));
         }
     }
 });
@@ -55,19 +59,23 @@ const upload = multer({
  */
 router.post("/tickets", authenticateToken, upload.single("attachment"), async (req, res) => {
     try {
-        const { category, subject, description, order_id, orderId, priority } = req.body;
-        if (!category || !subject || !description) {
+        const { category, issue_category, subject, description, order_id, orderId, service_type, serviceType } = req.body;
+        const finalCategory = category || issue_category;
+        if (!finalCategory || !subject || !description) {
             return res.status(400).json({
                 success: false,
                 message: "Category, subject, and description are required to raise a ticket."
             });
         }
 
+        const { normalizeServiceType } = require("../utils/serviceIsolation");
+        const resolvedSvc = normalizeServiceType(service_type || serviceType, "daily_essentials", false);
         const userId = req.user.partner_id || req.user.id;
-        const userName = req.user.name || "Thulirva User";
+        const userName = req.user.name || (resolvedSvc === "meat_seafood" ? "Kari & Catch User" : "Thulirva User");
         const userPhone = req.user.phone || "";
         const userEmail = req.user.email || "";
         const userType = req.user.role === "delivery_partner" ? "delivery_partner" : "customer";
+        const isAdmin = req.user.role === "admin" || req.user.role === "super_admin";
 
         const attachmentUrl = req.file ? `/uploads/support/${req.file.filename}` : null;
 
@@ -77,11 +85,12 @@ router.post("/tickets", authenticateToken, upload.single("attachment"), async (r
             userPhone,
             userEmail,
             userType,
-            category,
+            category: finalCategory,
             subject,
             description,
             orderId: order_id || orderId || null,
-            priority: priority || "NORMAL",
+            serviceType: resolvedSvc,
+            priority: isAdmin ? (req.body.priority || "NORMAL") : "NORMAL",
             attachmentUrl
         });
 
@@ -107,10 +116,22 @@ router.get("/tickets", authenticateToken, async (req, res) => {
     try {
         const userId = req.user.partner_id || req.user.id;
         const userType = req.user.role === "delivery_partner" ? "delivery_partner" : "customer";
+        const rawSvc = req.query.service_type || req.query.serviceType;
+        const { normalizeServiceType } = require("../utils/serviceIsolation");
+        const filterSvc = rawSvc && String(rawSvc).toLowerCase() !== "all"
+            ? normalizeServiceType(rawSvc, null, true)
+            : null;
 
-        const tickets = await getUserTickets(userId, userType);
+        let tickets = await getUserTickets(userId, userType);
+        if (filterSvc) {
+            tickets = tickets.filter(t => {
+                const tSvc = normalizeServiceType(t.service_type, "daily_essentials", false);
+                return tSvc === filterSvc;
+            });
+        }
         return res.json({
             success: true,
+            service_type: filterSvc || "all",
             count: tickets.length,
             tickets
         });
@@ -137,8 +158,10 @@ router.get("/tickets/:ticketId", authenticateToken, async (req, res) => {
             return res.status(404).json({ success: false, message: "Ticket not found." });
         }
 
-        // Strict authorization: Non-admins can only view their own tickets
-        if (!isAdmin && String(details.ticket.user_id) !== String(userId)) {
+        // Strict authorization: Non-admins can only view their own tickets (matching both user_id and user_type)
+        const callerType = req.user.role === "delivery_partner" ? "delivery_partner" : "customer";
+        const ticketType = String(details.ticket.user_type || "customer").toLowerCase();
+        if (!isAdmin && (String(details.ticket.user_id) !== String(userId) || ticketType !== callerType)) {
             return res.status(403).json({
                 success: false,
                 message: "Access Denied: You do not have permission to view this ticket."

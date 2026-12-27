@@ -118,7 +118,8 @@ router.post("/", async (req, res) => {
         const order_type = req.body.order_type || (req.body.is_pickup ? "pickup" : "delivery");
         const delivery_zone = req.body.delivery_zone || req.body.deliveryZone || "";
         const coupon_code = req.body.coupon_code || req.body.couponCode || null;
-        const discount_amount = Number(req.body.discount_amount || req.body.discount || 0) || 0;
+        // Security: Never trust client-supplied discount_amount; recompute server-side from coupons table
+        let discount_amount = 0;
         const tip_amount = Math.max(0, Math.min(500, Number(req.body.tip_amount || req.body.tipAmount || 0) || 0));
         let service_type = (req.body.service_type || req.body.serviceType || "").toLowerCase().trim();
         const scheduled_delivery_date = req.body.scheduled_delivery_date || req.body.delivery_date || null;
@@ -575,6 +576,41 @@ router.post("/", async (req, res) => {
             }
         }
 
+        // 1b. Authoritative server-side coupon validation (never trust client discount)
+        if (coupon_code && String(coupon_code).trim().length > 0 && subtotal > 0) {
+            const cleanCode = String(coupon_code).trim().toUpperCase();
+            try {
+                const cRes = await pool.query(
+                    "SELECT * FROM coupons WHERE UPPER(code) = $1 AND status = 'active' LIMIT 1",
+                    [cleanCode]
+                );
+                const cRow = cRes.rows?.[0];
+                if (cRow) {
+                    const cSvc = cRow.service_type && cRow.service_type !== "all"
+                        ? normalizeServiceType(cRow.service_type, null, true)
+                        : "all";
+                    const notExpired = !cRow.expiry_date || new Date(cRow.expiry_date) >= new Date(new Date().setHours(0, 0, 0, 0));
+                    const withinLimit = !cRow.usage_limit || Number(cRow.usage_count || 0) < Number(cRow.usage_limit);
+                    const meetsMin = !cRow.min_order || subtotal >= Number(cRow.min_order);
+                    const svcOk = cSvc === "all" || cSvc === service_type;
+                    if (notExpired && withinLimit && meetsMin && svcOk) {
+                        let d = 0;
+                        if (cRow.discount_type === "percent") {
+                            d = Math.round((subtotal * Number(cRow.discount_value || 0)) / 100);
+                            if (Number(cRow.max_discount || 0) > 0 && d > Number(cRow.max_discount)) {
+                                d = Number(cRow.max_discount);
+                            }
+                        } else {
+                            d = Number(cRow.discount_value || 0);
+                        }
+                        discount_amount = Math.max(0, Math.min(subtotal, d));
+                    }
+                }
+            } catch (_) {
+                discount_amount = 0;
+            }
+        }
+
         // 2. Authoritative Dynamic Delivery Fee Calculation
         const chargeCalc = await calculateDeliveryCharge({
             subtotal,
@@ -585,9 +621,9 @@ router.post("/", async (req, res) => {
         const delivery = chargeCalc.delivery_fee;
         let total = Math.max(0, subtotal + delivery - discount_amount + tip_amount);
 
-        // Server-side Loyalty Points & Wallet Validation (Never trust frontend amounts)
+        // Server-side Loyalty Points & Wallet Validation (Never trust frontend amounts or unauth user_id)
         const rewardsService = require("../services/rewardsService");
-        const rewardActorId = user_id || null;
+        const rewardActorId = authenticatedUserId || null;
         let loyalty_points_redeemed = 0;
         let loyalty_discount = 0;
         let wallet_used = 0;
@@ -1113,7 +1149,10 @@ async function getOrdersWithItems(whereClause = "", params = []) {
                 price: Number(it.price),
                 total: Number(it.total),
                 weight: it.weight || "",
-                image: it.image || ""
+                image: it.image || "",
+                cut_type: it.cut_type || "",
+                cleaning_option: it.cleaning_option || "",
+                special_instructions: it.special_instructions || ""
             });
         }
 
@@ -1569,16 +1608,19 @@ router.get("/user/:identifier", authenticateToken, async (req, res) => {
     }
 });
 
-/* GET SINGLE ORDER BY ID OR ORDER NUMBER (with optional service_type isolation guard) */
-router.get("/:id", async (req, res) => {
+/* GET SINGLE ORDER BY ID OR ORDER NUMBER (authenticated + ownership + service_type isolation guard) */
+router.get("/:id", authenticateToken, async (req, res) => {
     const idParam = req.params.id;
     const requestedSvc = req.query.service_type
         ? normalizeServiceType(req.query.service_type, null, false)
         : null;
-    const checkSvcMatch = (ord) => {
+    const checkAccess = (ord) => {
+        if (!isAdminUser(req.user) && !userMatchesOrder(req.user, ord)) {
+            return { ok: false, status: 403, code: "FORBIDDEN", message: "You do not have permission to view this order." };
+        }
         const actual = resolveOrderSvc(ord);
         if (requestedSvc && actual !== requestedSvc) {
-            return { ok: false, actual };
+            return { ok: false, status: 403, code: "CROSS_SERVICE_ACCESS_DENIED", message: "This order does not belong to the requested service." };
         }
         return { ok: true, actual };
     };
@@ -1592,12 +1634,12 @@ router.get("/:id", async (req, res) => {
             orders = await getOrdersWithItems("WHERE order_number = $1", [idParam]);
         }
         if (orders.length > 0) {
-            const svcCheck = checkSvcMatch(orders[0]);
-            if (!svcCheck.ok) {
-                return res.status(403).json({
+            const access = checkAccess(orders[0]);
+            if (!access.ok) {
+                return res.status(access.status).json({
                     success: false,
-                    code: "CROSS_SERVICE_ACCESS_DENIED",
-                    message: "This order does not belong to the requested service."
+                    code: access.code,
+                    message: access.message
                 });
             }
             // Synchronize with disk store if disk has newer live dispatch state
@@ -1613,22 +1655,22 @@ router.get("/:id", async (req, res) => {
                 "SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at ASC",
                 [orders[0].id]
             ).catch(() => ({ rows: [] }));
-            const enriched = await enrichOrderWithPartner({ ...orders[0], service_type: svcCheck.actual });
+            const enriched = await enrichOrderWithPartner({ ...orders[0], service_type: access.actual });
             return res.json({ success: true, order: enriched, history: histRes.rows });
         }
     } catch { }
 
     const mem = getMockOrders().find(o => o.id == idParam || o.order_number == idParam);
     if (mem) {
-        const svcCheck = checkSvcMatch(mem);
-        if (!svcCheck.ok) {
-            return res.status(403).json({
+        const access = checkAccess(mem);
+        if (!access.ok) {
+            return res.status(access.status).json({
                 success: false,
-                code: "CROSS_SERVICE_ACCESS_DENIED",
-                message: "This order does not belong to the requested service."
+                code: access.code,
+                message: access.message
             });
         }
-        const enriched = await enrichOrderWithPartner({ ...mem, service_type: svcCheck.actual });
+        const enriched = await enrichOrderWithPartner({ ...mem, service_type: access.actual });
         return res.json({ success: true, order: enriched, history: [] });
     }
     res.status(404).json({ success: false, message: "Order not found" });

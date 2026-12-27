@@ -1009,10 +1009,16 @@ router.put("/profile", async (req, res) => {
 
         saveUsersToDisk(IN_MEMORY_USERS);
 
+        const sanitizeUser = (u) => {
+            if (!u) return null;
+            const { password, password_hash, reset_token, ...safe } = u;
+            return safe;
+        };
+
         res.json({
             success: true,
             message: "Profile updated successfully",
-            user: updatedUser
+            user: sanitizeUser(updatedUser)
         });
     } catch (err) {
         console.error("[AUTH PROFILE UPDATE ERROR]", err);
@@ -1051,9 +1057,14 @@ router.post("/profile/photo", uploadUserProfilePhoto, async (req, res) => {
             }
 
             let ext = "jpg";
-            const matches = rawData.match(/^data:image\/([A-Za-z-+\/]+);base64,(.+)$/);
+            const ALLOWED_IMG_EXT = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp" };
+            const matches = rawData.match(/^data:image\/([A-Za-z0-9.+-]+);base64,(.+)$/);
             if (matches) {
-                ext = matches[1].toLowerCase() === "jpeg" ? "jpg" : matches[1].toLowerCase();
+                const rawSubtype = matches[1].toLowerCase();
+                if (!ALLOWED_IMG_EXT[rawSubtype]) {
+                    return res.status(400).json({ success: false, message: "Only JPG, PNG, and WebP images are allowed." });
+                }
+                ext = ALLOWED_IMG_EXT[rawSubtype];
                 fileBuffer = Buffer.from(matches[2], "base64");
             } else {
                 fileBuffer = Buffer.from(rawData, "base64");
@@ -1112,6 +1123,7 @@ router.post("/profile/photo", uploadUserProfilePhoto, async (req, res) => {
         }
         saveUsersToDisk(IN_MEMORY_USERS);
 
+        const { password: _pw, password_hash: _pwh, ...safePhotoUser } = userObj || {};
         res.json({
             success: true,
             message: "Profile photo uploaded successfully",
@@ -1119,7 +1131,7 @@ router.post("/profile/photo", uploadUserProfilePhoto, async (req, res) => {
             photoUrl: versionedUrl,
             url: versionedUrl,
             full_url: versionedUrl,
-            user: userObj
+            user: safePhotoUser
         });
     } catch (err) {
         console.error("[PHOTO UPLOAD ERROR]", err);

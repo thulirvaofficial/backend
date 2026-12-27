@@ -155,6 +155,7 @@ async function createTicket({
     subject,
     description,
     orderId = null,
+    serviceType = "daily_essentials",
     priority = "NORMAL",
     attachmentUrl = null
 }) {
@@ -164,7 +165,7 @@ async function createTicket({
     const ticket = {
         ticket_number: ticketNumber,
         user_id: String(userId),
-        user_name: userName || "Thulirva User",
+        user_name: userName || (serviceType === "meat_seafood" ? "Kari & Catch User" : "Thulirva User"),
         user_phone: userPhone || "",
         user_email: userEmail || "",
         user_type: userType || "customer",
@@ -172,6 +173,7 @@ async function createTicket({
         subject,
         description,
         order_id: orderId ? String(orderId) : null,
+        service_type: serviceType || "daily_essentials",
         priority: priority.toUpperCase(),
         status: "OPEN",
         assigned_admin_id: null,
@@ -187,12 +189,13 @@ async function createTicket({
     // 1. Try PostgreSQL
     try {
         if (pool && typeof isDbOnline === "function" && isDbOnline()) {
+            await pool.query("ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS service_type VARCHAR(40) DEFAULT 'daily_essentials';").catch(() => {});
             const res = await pool.query(`
                 INSERT INTO support_tickets (
                     ticket_number, user_id, user_name, user_phone, user_email,
-                    user_type, category, subject, description, order_id,
+                    user_type, category, subject, description, order_id, service_type,
                     priority, status, created_at, updated_at
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'OPEN', NOW(), NOW())
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'OPEN', NOW(), NOW())
                 RETURNING id, ticket_number, created_at
             `, [
                 ticket.ticket_number,
@@ -205,6 +208,7 @@ async function createTicket({
                 ticket.subject,
                 ticket.description,
                 ticket.order_id,
+                ticket.service_type,
                 ticket.priority
             ]);
             if (res.rows && res.rows[0]) {
@@ -349,13 +353,24 @@ async function addTicketMessage({
         const payload = { ticketId: String(ticketId), message: msg };
         emitToAdmin("support:message:new", payload);
         if (senderRole === "admin") {
-            emitToUser(senderId, "support:message:new", payload);
-            emitToPartner(senderId, "support:message:new", payload);
+            let t = null;
+            try {
+                const tickets = readJson(TICKETS_FILE);
+                t = tickets.find(x => String(x.ticket_number) === String(ticketId) || String(x.id) === String(ticketId));
+                if (!t && pool && typeof isDbOnline === "function" && isDbOnline()) {
+                    const dbT = await pool.query("SELECT * FROM support_tickets WHERE ticket_number = $1 OR id::text = $1 LIMIT 1", [String(ticketId)]);
+                    if (dbT.rows?.[0]) t = dbT.rows[0];
+                }
+            } catch (_) {}
+
+            if (t && t.user_id) {
+                const isPartner = String(t.user_type || "").toLowerCase().includes("partner");
+                if (isPartner) emitToPartner(t.user_id, "support:message:new", payload);
+                else emitToUser(t.user_id, "support:message:new", payload);
+            }
 
             // Send Email Notification to Customer / Partner on Support Reply
             try {
-                const tickets = readJson(TICKETS_FILE);
-                const t = tickets.find(x => String(x.ticket_number) === String(ticketId) || String(x.id) === String(ticketId));
                 if (t && t.user_email && t.user_email.includes("@")) {
                     emailService.sendTicketUpdateEmail({
                         to: t.user_email,

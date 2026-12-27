@@ -214,7 +214,14 @@ router.post("/validate", async (req, res) => {
     }
 
     // 3. Minimum Order Check
-    const numericTotal = Number(total !== undefined ? total : (order_amount !== undefined ? order_amount : (amount !== undefined ? amount : 0))) || 0;
+    const numericTotal = Number(total !== undefined ? total : (order_amount !== undefined ? order_amount : (amount !== undefined ? amount : 0)));
+    if (!Number.isFinite(numericTotal) || numericTotal <= 0) {
+        return res.status(400).json({
+            success: false,
+            valid: false,
+            message: "Order total must be greater than zero to apply a coupon."
+        });
+    }
     const minOrd = Number(coupon.min_order || 0);
     if (minOrd > 0 && numericTotal < minOrd) {
         return res.status(400).json({
