@@ -1525,10 +1525,11 @@ router.get("/user/:identifier", authenticateToken, async (req, res) => {
         const userNumericId = matchedUser ? matchedUser.id : (effectiveNumericId || null);
         const userEmail = matchedUser?.email ? matchedUser.email.toLowerCase().trim() : (isEmail ? ident : null);
         const userPhone = matchedUser?.phone ? matchedUser.phone.replace(/\D/g, "") : (isPhone ? cleanDigits : null);
-        const serviceTypeFilter = req.query.service_type
-            ? (String(req.query.service_type).toLowerCase().trim() === "all"
+        const rawSvcQuery = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const serviceTypeFilter = rawSvcQuery
+            ? (String(rawSvcQuery).toLowerCase().trim() === "all"
                 ? "all"
-                : normalizeServiceType(req.query.service_type, DAILY_SERVICE, false))
+                : normalizeServiceType(rawSvcQuery, DAILY_SERVICE, false))
             : null;
 
         const allUserOrders = await queryOrdersForIdentity({

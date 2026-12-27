@@ -1,6 +1,7 @@
 const express = require("express");
 const { pool } = require("../config/database");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { normalizeServiceType } = require("../utils/serviceIsolation");
 const { IN_APP_NOTIFICATIONS, sendNotification, NOTIFICATION_DISPATCH_LOGS } = require("../services/notificationService");
 const { DEVICE_TOKENS, addDeviceToken, getDeviceTokens, normalizeRoleAndAppType } = require("../services/tokenStore");
 
@@ -33,46 +34,84 @@ let IN_MEMORY_ANNOUNCEMENTS = [
 
 const SENT_EXPIRY_REMINDERS = new Set();
 
-/* GET USER NOTIFICATIONS (REAL BACKEND NOTIFICATIONS ONLY) */
+/* GET USER NOTIFICATIONS (REAL BACKEND NOTIFICATIONS ONLY, service_type aware) */
 router.get("/user/:identifier", async (req, res) => {
     const ident = req.params.identifier.trim().toLowerCase();
+    const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+    const svc = rawSvc && String(rawSvc).toLowerCase().trim() !== "all"
+        ? normalizeServiceType(rawSvc, null, true)
+        : null;
     try {
-        const result = await pool.query(
-            "SELECT * FROM notifications WHERE LOWER(COALESCE(user_id::text, ''))=$1 OR $1='all' ORDER BY created_at DESC",
-            [ident]
-        );
+        const result = svc
+            ? await pool.query(
+                `SELECT * FROM notifications
+                 WHERE (LOWER(COALESCE(user_id::text, ''))=$1 OR $1='all')
+                   AND (service_type = $2 OR ($2 = 'daily_essentials' AND (service_type IS NULL OR service_type = '')))
+                 ORDER BY created_at DESC`,
+                [ident, svc]
+            )
+            : await pool.query(
+                "SELECT * FROM notifications WHERE LOWER(COALESCE(user_id::text, ''))=$1 OR $1='all' ORDER BY created_at DESC",
+                [ident]
+            );
         if (result.rows && result.rows.length) {
-            return res.json({ success: true, notifications: result.rows });
+            return res.json({ success: true, service_type: svc || "all", notifications: result.rows });
         }
     } catch {}
 
     const source = (IN_APP_NOTIFICATIONS && IN_APP_NOTIFICATIONS.length) ? IN_APP_NOTIFICATIONS : REAL_NOTIFICATIONS;
     const userNotifs = source.filter(n => {
-        if (ident === "all") return true;
-        const nUid = (n.user_id || "").toString().toLowerCase().trim();
-        return nUid === ident;
+        if (ident !== "all") {
+            const nUid = (n.user_id || "").toString().toLowerCase().trim();
+            if (nUid !== ident) return false;
+        }
+        if (svc) {
+            const nSvc = normalizeServiceType(n.service_type, "daily_essentials", false);
+            if (nSvc !== svc) return false;
+        }
+        return true;
     });
 
     res.json({
         success: true,
+        service_type: svc || "all",
         notifications: userNotifs
     });
 });
 
-/* GET ANNOUNCEMENTS (PUBLIC / APP HOMESCREEN / NEWS) */
+/* GET ANNOUNCEMENTS (PUBLIC / APP HOMESCREEN / NEWS, service_type aware) */
 router.get("/announcements", async (req, res) => {
+    const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+    const svc = rawSvc && String(rawSvc).toLowerCase().trim() !== "all"
+        ? normalizeServiceType(rawSvc, "daily_essentials", true)
+        : null;
     try {
-        const result = await pool.query(
-            "SELECT * FROM announcements WHERE is_published = true ORDER BY created_at DESC"
-        );
+        const result = svc
+            ? await pool.query(
+                `SELECT * FROM announcements
+                 WHERE is_published = true
+                   AND (COALESCE(service_type, 'daily_essentials') = 'all' OR COALESCE(service_type, 'daily_essentials') = $1)
+                 ORDER BY created_at DESC`,
+                [svc]
+            )
+            : await pool.query(
+                "SELECT * FROM announcements WHERE is_published = true ORDER BY created_at DESC"
+            );
         if (result.rows.length) {
-            return res.json({ success: true, announcements: result.rows });
+            return res.json({ success: true, service_type: svc || "all", announcements: result.rows });
         }
     } catch {}
 
+    const filtered = IN_MEMORY_ANNOUNCEMENTS.filter(a => {
+        if (!a.is_published) return false;
+        if (!svc) return true;
+        const aSvc = String(a.service_type || "daily_essentials").toLowerCase();
+        return aSvc === "all" || normalizeServiceType(aSvc, "daily_essentials", false) === svc;
+    });
     res.json({
         success: true,
-        announcements: IN_MEMORY_ANNOUNCEMENTS.filter(a => a.is_published)
+        service_type: svc || "all",
+        announcements: filtered
     });
 });
 

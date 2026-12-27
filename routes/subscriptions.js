@@ -1174,6 +1174,28 @@ async function createSubscriptionInternal(inputData) {
         return existingRecent;
     }
 
+    // Strict service isolation: Subscriptions are disabled for Kari & Catch (meat_seafood)
+    const { normalizeServiceType, isMeatSeafoodProduct } = require("../utils/serviceIsolation");
+    const reqSvc = normalizeServiceType(inputData.service_type !== undefined ? inputData.service_type : inputData.serviceType, "daily_essentials", false);
+    if (reqSvc === "meat_seafood") {
+        const err = new Error("Subscriptions are only available for Thulirva Dairy & Agro products.");
+        err.statusCode = 400;
+        throw err;
+    }
+    if (inputData.product_id) {
+        const pr = await pool.query("SELECT id, name, service_type, sku, category FROM products WHERE id = $1 LIMIT 1", [parseInt(inputData.product_id)]).catch(() => ({ rows: [] }));
+        if (pr.rows[0] && isMeatSeafoodProduct(pr.rows[0])) {
+            const err = new Error("Kari & Catch (Meat & Seafood) products cannot be ordered as recurring subscriptions.");
+            err.statusCode = 400;
+            throw err;
+        }
+    }
+    if (isMeatSeafoodProduct({ name: inputData.product_name || "" })) {
+        const err = new Error("Subscriptions are not available for meat or seafood items.");
+        err.statusCode = 400;
+        throw err;
+    }
+
     // Fetch and validate against target plan
     let plan = null;
     if (inputData.plan_id) {

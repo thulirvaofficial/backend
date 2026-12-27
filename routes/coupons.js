@@ -99,8 +99,11 @@ router.get("/", async (req, res) => {
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
     try {
-        const svc = req.query.service_type && req.query.service_type !== "all" ? String(req.query.service_type).toLowerCase().trim() : null;
-        const result = svc
+        const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+        const svc = rawSvc !== undefined && String(rawSvc).toLowerCase().trim() === "all"
+            ? "all"
+            : normalizeServiceType(rawSvc, "daily_essentials", true);
+        const result = svc && svc !== "all"
             ? await pool.query(
                 "SELECT * FROM coupons WHERE status = 'active' AND (COALESCE(service_type, 'all') = 'all' OR service_type = $1) ORDER BY id ASC",
                 [svc]

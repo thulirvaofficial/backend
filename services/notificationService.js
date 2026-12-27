@@ -123,6 +123,7 @@ async function sendNotification({
         for_admin: forAdmin,
         recipient_role: resolvedRole,
         app_type: resolvedAppType,
+        service_type: serviceType || "daily_essentials",
         created_at: new Date().toISOString()
     };
 

@@ -201,6 +201,7 @@ router.get(["/", "/all", "/list"], async (req, res) => {
                            SELECT COUNT(*)::int
                            FROM products p
                            WHERE COALESCE(p.status, 'active') = 'active'
+                             AND p.deleted_at IS NULL
                              AND p.is_active IS NOT FALSE
                              AND (
                                  p.category_id = c.id

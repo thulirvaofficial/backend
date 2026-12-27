@@ -72,11 +72,12 @@ router.get("/", async (req, res) => {
 /* ADMIN: CREATE BANNER */
 router.post("/", authenticateToken, adminOnly, async (req, res) => {
     try {
-        const { title, description, image, button_label, destination, is_active, sort_order, service_type } = req.body;
+        const { title, description, image, button_label, destination, is_active, sort_order, service_type, serviceType } = req.body;
+        const normSvc = normalizeServiceType(service_type !== undefined ? service_type : serviceType, DAILY_SERVICE, false);
         const result = await pool.query(
             `INSERT INTO banners (title, description, image, button_label, destination, is_active, sort_order, service_type)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-            [title, description, image || '/assets/images/home_clean_bg.png', button_label || 'Shop Now', destination || '/shop', is_active !== false, sort_order || 1, service_type || 'daily_essentials']
+            [title, description, image || (normSvc === "meat_seafood" ? "/assets/images/kari_and_catch_logo.png" : "/assets/images/home_clean_bg.png"), button_label || "Shop Now", destination || (normSvc === "meat_seafood" ? "/kc/shop.html" : "/shop"), is_active !== false, sort_order || 1, normSvc]
         );
         res.json({ success: true, banner: result.rows[0] });
     } catch (err) {
@@ -88,7 +89,9 @@ router.post("/", authenticateToken, adminOnly, async (req, res) => {
 router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id);
-        const { title, description, image, button_label, destination, is_active, sort_order } = req.body;
+        const { title, description, image, button_label, destination, is_active, sort_order, service_type, serviceType } = req.body;
+        const rawSvc = service_type !== undefined ? service_type : serviceType;
+        const normSvc = rawSvc !== undefined ? normalizeServiceType(rawSvc, null, false) : null;
         const result = await pool.query(
             `UPDATE banners SET
                 title = COALESCE($1, title),
@@ -97,9 +100,10 @@ router.put("/:id", authenticateToken, adminOnly, async (req, res) => {
                 button_label = COALESCE($4, button_label),
                 destination = COALESCE($5, destination),
                 is_active = COALESCE($6, is_active),
-                sort_order = COALESCE($7, sort_order)
-             WHERE id = $8 RETURNING *`,
-            [title, description, image, button_label, destination, is_active, sort_order, id]
+                sort_order = COALESCE($7, sort_order),
+                service_type = COALESCE($8, service_type)
+             WHERE id = $9 RETURNING *`,
+            [title, description, image, button_label, destination, is_active, sort_order, normSvc, id]
         );
         res.json({ success: true, banner: result.rows[0] });
     } catch (err) {
