@@ -19,26 +19,46 @@ function initSocketServer(httpServer) {
     io.on("connection", (socket) => {
         console.log(`[SOCKET CONNECTED] ID: ${socket.id}`);
 
+        // Optional JWT handshake verification (enforces strict auth on admin/partner rooms when token present)
+        const { verifyToken } = require("../utils/jwtConfig");
+        const { isTokenRevoked } = require("../middleware/auth");
+        const authToken = socket.handshake?.auth?.token || (socket.handshake?.headers?.authorization?.startsWith("Bearer ") ? socket.handshake.headers.authorization.slice(7) : null);
+        if (authToken && !isTokenRevoked(authToken)) {
+            try {
+                socket.user = verifyToken(authToken);
+                socket.userRole = String(socket.user?.role || "").toLowerCase();
+            } catch (_) {}
+        }
+
         // Delivery Partner joins private room
         socket.on("join:partner", (data) => {
             const partnerId = typeof data === "object" ? data?.partnerId : data;
-            if (partnerId) {
-                const room = `partner_${partnerId}`;
-                socket.join(room);
-                socket.partnerId = partnerId;
-                console.log(`[SOCKET ROOM] Partner ${partnerId} joined ${room}`);
-
-                // Broadcast online status to Admin channel
-                io.to("admin_channel").emit("partner:status:changed", {
-                    partnerId,
-                    is_online: true,
-                    timestamp: new Date().toISOString()
-                });
+            if (!partnerId) return;
+            const role = socket.userRole || "";
+            if (socket.user && role === "delivery_partner" && String(socket.user.partner_id || socket.user.id) !== String(partnerId)) {
+                return;
             }
+            const room = `partner_${partnerId}`;
+            socket.join(room);
+            socket.partnerId = partnerId;
+            console.log(`[SOCKET ROOM] Partner ${partnerId} joined ${room}`);
+
+            // Broadcast online status to Admin channel
+            io.to("admin_channel").emit("partner:status:changed", {
+                partnerId,
+                is_online: true,
+                timestamp: new Date().toISOString()
+            });
         });
 
-        // Admin joins admin channel
+        // Admin joins admin channel (require admin/employee token when provided or in strict mode)
         socket.on("join:admin", () => {
+            const role = socket.userRole || "";
+            const isStaff = socket.user && (role === "super_admin" || role === "admin" || socket.user.is_employee === true);
+            if (socket.user && !isStaff) {
+                console.warn(`[SOCKET SECURITY] Denied non-staff socket ${socket.id} (${role}) from admin_channel`);
+                return;
+            }
             socket.join("admin_channel");
             console.log(`[SOCKET ROOM] Admin joined admin_channel`);
         });
@@ -67,7 +87,9 @@ function initSocketServer(httpServer) {
         const handleLocationUpdate = async (data) => {
             try {
                 if (!data) return;
-                const partnerId = data.partnerId || socket.partnerId;
+                const partnerId = (socket.user && socket.userRole === "delivery_partner")
+                    ? String(socket.user.partner_id || socket.user.id)
+                    : (data.partnerId || socket.partnerId);
                 const latitude = parseFloat(data.latitude);
                 const longitude = parseFloat(data.longitude);
                 const speed = parseFloat(data.speed || 0);
@@ -268,6 +290,7 @@ module.exports = {
     emitToPartner,
     emitToAdmin,
     emitToOrder,
-    emitToCustomer
+    emitToCustomer,
+    emitToUser: emitToCustomer
 };
 

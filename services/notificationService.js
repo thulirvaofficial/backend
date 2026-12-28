@@ -144,13 +144,18 @@ async function sendNotification({
 
     // Dispatch Web Push (iOS 16.4+ PWA & desktop browsers) non-blocking for customer notifications
     if (resolvedRole === "customer" && userId) {
+        const effSvc = serviceType || "daily_essentials";
+        const isMeatNotif = effSvc === "meat_seafood";
+        const pushUrl = isMeatNotif
+            ? (targetId ? `/kc/orders.html?order=${targetId}` : "/kc/account.html")
+            : (targetId ? `/pages/account.html?order=${targetId}` : "/pages/account.html");
         sendWebPushToUser({
             userId,
             role: "customer",
             title,
             message,
-            url: targetId ? `/pages/account.html?order=${targetId}` : "/pages/account.html",
-            serviceType: serviceType || "daily_essentials",
+            url: pushUrl,
+            serviceType: effSvc,
             orderId: targetId
         }).catch(() => {});
     }

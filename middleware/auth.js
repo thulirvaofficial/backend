@@ -133,6 +133,50 @@ async function authenticateToken(req, res, next) {
         });
     }
 
+    // Delivery Partner special case (JWT may contain partner_id without id)
+    if (decoded.partner_id || decoded.role === "delivery_partner") {
+        const pid = String(decoded.partner_id || decoded.id || "").trim();
+        if (!pid) {
+            return res.status(401).json({
+                success: false,
+                message: "Malformed delivery partner token payload."
+            });
+        }
+        try {
+            const pRes = await pool.query(
+                "SELECT partner_id, name, phone, is_blocked, is_suspended, registration_status, service_types FROM delivery_partners WHERE partner_id = $1 LIMIT 1",
+                [pid]
+            );
+            if (pRes.rows[0]) {
+                const p = pRes.rows[0];
+                if (p.is_blocked || p.is_suspended || String(p.registration_status || "").toLowerCase() === "blocked") {
+                    return res.status(403).json({
+                        success: false,
+                        message: "Delivery partner account is suspended or blocked."
+                    });
+                }
+                req.user = {
+                    id: pid,
+                    partner_id: pid,
+                    name: p.name || decoded.name || "Delivery Partner",
+                    phone: p.phone || decoded.phone || "",
+                    role: "delivery_partner",
+                    service_types: p.service_types || ["daily_essentials"]
+                };
+                return next();
+            }
+        } catch (_) {}
+        req.user = {
+            id: pid,
+            partner_id: pid,
+            name: decoded.name || "Delivery Partner",
+            phone: decoded.phone || "",
+            role: "delivery_partner",
+            service_types: Array.isArray(decoded.service_types) ? decoded.service_types : ["daily_essentials"]
+        };
+        return next();
+    }
+
     if (!decoded || !decoded.id) {
         return res.status(401).json({
             success: false,
@@ -269,10 +313,25 @@ const superAdminOnly = requireRole("super_admin");
 const customerOnly = requireRole("customer");
 const partnerOnly = requireRole("delivery_partner");
 
+function adminOrEmployee(req, res, next) {
+    if (!req.user) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+    const role = String(req.user.role || "").toLowerCase().trim();
+    if (role === "super_admin" || role === "admin" || req.user.is_employee === true) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        message: "Access Denied: Administrative or employee account required."
+    });
+}
+
 module.exports = {
     authenticateToken,
     requireRole,
     adminOnly,
+    adminOrEmployee,
     superAdminOnly,
     customerOnly,
     partnerOnly,

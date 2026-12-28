@@ -510,6 +510,51 @@ router.post("/login", async (req, res) => {
             }
         }
 
+        // 3. Unified Employee RBAC fallback (detects PRODUCT_MANAGER, ORDER_MANAGER, DELIVERY_MANAGER, EMPLOYEE, etc. without separate login tabs)
+        try {
+            const employeeService = require("../services/employeeService");
+            const empResult = await employeeService.loginEmployee(identifier, password, clientIp, req.headers["user-agent"] || null);
+            if (empResult && empResult.success) {
+                clearLoginAttempts(cleanIdentifier, clientIp);
+                const emp = empResult.employee || {};
+                const empRole = String(emp.role_key || emp.role || "employee").toLowerCase().trim();
+                const empUserPayload = {
+                    id: emp.id,
+                    employee_id: emp.id,
+                    employee_code: emp.employee_code,
+                    is_employee: true,
+                    name: emp.full_name || emp.name || "Staff Member",
+                    admin_name: emp.full_name || emp.name || "Staff Member",
+                    email: emp.email || emp.login_id,
+                    phone: emp.phone || "",
+                    role: empRole,
+                    raw_role: empRole,
+                    service_access: emp.service_access || "both",
+                    permissions: emp.permissions || {},
+                    must_change_password: Boolean(empResult.must_change_password)
+                };
+                return res.json({
+                    success: true,
+                    token: empResult.token,
+                    is_employee: true,
+                    must_change_password: Boolean(empResult.must_change_password),
+                    user: empUserPayload,
+                    admin: empUserPayload,
+                    employee: emp,
+                    data: {
+                        token: empResult.token,
+                        user: empUserPayload,
+                        employee: emp
+                    }
+                });
+            }
+            if (empResult && empResult.status === 403) {
+                return res.status(403).json({ success: false, message: empResult.message });
+            }
+        } catch (empErr) {
+            console.warn("[AUTH] Employee unified login check warn:", empErr.message);
+        }
+
         recordFailedLogin(cleanIdentifier, clientIp);
         return res.status(401).json({
             success: false,

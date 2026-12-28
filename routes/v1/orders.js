@@ -117,13 +117,23 @@ const { validateTransition, normalizeStatus, recordStatusHistory, broadcastStatu
 const updateOrderStatusHandler = async (req, res) => {
     try {
         const id = req.params.id;
-        const { status, partner_id, notes } = req.body;
+        const { status, notes } = req.body;
         const orders = loadOrders();
         const order = orders.find(o => o.id?.toString() === id.toString() || o.order_number === id);
 
         if (!order) return res.status(404).json({ success: false, message: "Order not found." });
 
-        const actorPartnerId = partner_id || req.user?.partner_id || req.partner?.partner_id;
+        // Strictly derive actor identity from verified JWT (never trust client partner_id or x-admin-key!)
+        const role = String(req.user?.role || "").toLowerCase();
+        const isAdmin = role === "super_admin" || role === "admin" || req.user?.is_employee === true;
+        const actorPartnerId = role === "delivery_partner" ? String(req.user?.partner_id || req.user?.id || "") : null;
+
+        if (!isAdmin && !actorPartnerId) {
+            return res.status(403).json({ success: false, message: "Unauthorized order status update." });
+        }
+        if (actorPartnerId && order.partner_id && String(order.partner_id) !== actorPartnerId) {
+            return res.status(403).json({ success: false, message: "Cannot modify an order assigned to another partner." });
+        }
 
         // Enforce mandatory delivery state machine
         if (status) {
@@ -131,7 +141,7 @@ const updateOrderStatusHandler = async (req, res) => {
                 partnerId: actorPartnerId,
                 orderPartnerId: order.partner_id,
                 hasProof: Boolean(order.delivery_proof || req.body?.imageBase64 || req.body?.image),
-                isAdmin: Boolean(req.user?.role === "admin" || req.headers["x-admin-key"])
+                isAdmin
             });
 
             if (!check.valid) {
@@ -221,7 +231,7 @@ const updateOrderStatusHandler = async (req, res) => {
     }
 };
 
-router.put("/:id/status", updateOrderStatusHandler);
-router.post("/:id/status", updateOrderStatusHandler);
+router.put("/:id/status", authenticateToken, updateOrderStatusHandler);
+router.post("/:id/status", authenticateToken, updateOrderStatusHandler);
 
 module.exports = router;

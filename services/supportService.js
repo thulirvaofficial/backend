@@ -668,7 +668,7 @@ async function getAdminTickets({ status, priority, category, userType, search, p
 
     // Calculate comprehensive metrics across all tickets in database/store
     const all = readJson(TICKETS_FILE);
-    const pendingStatuses = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "WAITING_FOR_PARTNER"];
+    const pendingStatuses = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "WAITING_FOR_PARTNER", "ESCALATED"];
     const customerPending = all.filter(t => {
         const uType = (t.user_type || "").toLowerCase();
         return pendingStatuses.includes(t.status) && !uType.includes("partner") && !uType.includes("delivery");
@@ -717,7 +717,7 @@ async function getAdminTickets({ status, priority, category, userType, search, p
  * Update ticket status (Admin action)
  */
 async function updateTicketStatus(ticketId, newStatus, adminId, adminName) {
-    const validStatuses = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "WAITING_FOR_PARTNER", "RESOLVED", "CLOSED"];
+    const validStatuses = ["OPEN", "IN_PROGRESS", "WAITING_FOR_CUSTOMER", "WAITING_FOR_PARTNER", "ESCALATED", "RESOLVED", "CLOSED"];
     if (!validStatuses.includes(newStatus)) {
         throw new Error(`Invalid ticket status: ${newStatus}`);
     }

@@ -1606,7 +1606,9 @@ async function initializeDatabase() {
             "004_dual_service_ecosystem.sql",
             "005_ecosystem_transformation.sql",
             "006_ecosystem_repair.sql",
-            "007_master_dual_service_repair.sql"
+            "007_master_dual_service_repair.sql",
+            "008_master_system_upgrade.sql",
+            "009_fix_branding_and_kc_product_images.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1886,7 +1888,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "eggs",
                 emoji: "🥚",
                 description: "Fresh country eggs and white eggs packed hygienically for everyday family nutrition.",
-                image: "/assets/images/products/prod_daily_essentials_eggs.png",
+                image: "/assets/images/products/country_eggs.jpg",
                 service_type: "daily_essentials",
                 display_order: 8
             },
@@ -1896,7 +1898,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "fresh_chicken",
                 emoji: "🍗",
                 description: "Antibiotic-free fresh chicken cut and cleaned to order for curries, biryani, and grills.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_fresh_chicken.jpg",
                 service_type: "meat_seafood",
                 display_order: 1
             },
@@ -1906,7 +1908,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "country_chicken",
                 emoji: "🐓",
                 description: "Traditional free-range country chicken (Nattu Kozhi), rich in authentic flavour.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_country_chicken.jpg",
                 service_type: "meat_seafood",
                 display_order: 2
             },
@@ -1916,7 +1918,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "mutton",
                 emoji: "🥩",
                 description: "Tender, pasture-raised goat mutton with custom curry, biryani, and boneless cuts.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_mutton.jpg",
                 service_type: "meat_seafood",
                 display_order: 3
             },
@@ -1926,7 +1928,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "fish",
                 emoji: "🐟",
                 description: "Daily coastal catch fresh fish, descaled, gutted, and cut into steaks or fillets.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_seer_fish.jpg",
                 service_type: "meat_seafood",
                 display_order: 4
             },
@@ -1936,7 +1938,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "prawns",
                 emoji: "🦐",
                 description: "Sweet, juicy sea & tiger prawns cleaned and deveined fresh before dispatch.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_prawns.jpg",
                 service_type: "meat_seafood",
                 display_order: 5
             },
@@ -1946,7 +1948,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "seafood",
                 emoji: "🦀",
                 description: "Fresh crabs, squid, and coastal seafood delicacies prepared to order.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_blue_crab.jpg",
                 service_type: "meat_seafood",
                 display_order: 6
             },
@@ -1956,7 +1958,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "kc_eggs",
                 emoji: "🥚",
                 description: "Fresh country eggs (Nattu Kozhi Mutta) and white eggs packed hygienically for KC orders.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/country_eggs.jpg",
                 service_type: "meat_seafood",
                 display_order: 7
             },
@@ -1966,7 +1968,7 @@ async function seedDualServiceDefaults(customPool = pool) {
                 slug: "ready_to_cook",
                 emoji: "🍳",
                 description: "Marinated cuts, biryani packs, and coastal fry packs ready to cook in minutes.",
-                image: "/assets/images/meat_seafood_logo.png",
+                image: "/assets/images/products/kc_malabar_chicken_fry.jpg",
                 service_type: "meat_seafood",
                 display_order: 8
             }
@@ -2015,7 +2017,7 @@ async function seedDualServiceDefaults(customPool = pool) {
             if ((eggsProdCheck.rows?.[0]?.cnt || 0) === 0) {
                 const countryEggRes = await customPool.query(
                     `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
-                     VALUES ('Country Eggs (Nattu Kozhi Mutta)', 'Rich protein country eggs from free-foraging hens.', 'Naturally nutritious brown-shelled country eggs, hygienically cleaned and packed.', $1, 90, 105, 'THU-EGG-CTY-6', 120, '6 Eggs', '/assets/images/products/prod_daily_essentials_eggs.png', 'Fresh Daily', 'active', 'daily_essentials')
+                     VALUES ('Country Eggs (Nattu Kozhi Mutta)', 'Rich protein country eggs from free-foraging hens.', 'Naturally nutritious brown-shelled country eggs, hygienically cleaned and packed.', $1, 90, 105, 'THU-EGG-CTY-6', 120, '6 Eggs', '/assets/images/products/country_eggs.jpg', 'Fresh Daily', 'active', 'daily_essentials')
                      RETURNING id`,
                     [eggsCatId]
                 ).catch(() => ({ rows: [] }));
@@ -2032,7 +2034,7 @@ async function seedDualServiceDefaults(customPool = pool) {
 
                 const whiteEggRes = await customPool.query(
                     `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
-                     VALUES ('Fresh White Eggs', 'Clean, protein-rich white eggs packed fresh every morning.', 'Grade-A fresh white eggs ideal for daily breakfast, baking, and high-protein meals.', $1, 48, 56, 'THU-EGG-WHT-6', 200, '6 Eggs', '/assets/images/products/prod_daily_essentials_eggs.png', 'Daily Essential', 'active', 'daily_essentials')
+                     VALUES ('Fresh White Eggs', 'Clean, protein-rich white eggs packed fresh every morning.', 'Grade-A fresh white eggs ideal for daily breakfast, baking, and high-protein meals.', $1, 48, 56, 'THU-EGG-WHT-6', 200, '6 Eggs', '/assets/images/products/white_eggs.jpg', 'Daily Essential', 'active', 'daily_essentials')
                      RETURNING id`,
                     [eggsCatId]
                 ).catch(() => {});
@@ -2171,7 +2173,18 @@ async function seedDualServiceDefaults(customPool = pool) {
                     console.warn(`[SEED MEAT SKIP] No category for slug=${mp.slug}`);
                     continue;
                 }
-                const imgUrl = mp.slug === "kc_eggs" ? "/assets/images/products/prod_daily_essentials_eggs.png" : "/assets/images/kari_and_catch_logo.png";
+                const imgBySlug = {
+                    fresh_chicken: "/assets/images/products/kc_fresh_chicken.jpg",
+                    country_chicken: "/assets/images/products/kc_country_chicken.jpg",
+                    mutton: "/assets/images/products/kc_mutton.jpg",
+                    fish: "/assets/images/products/kc_seer_fish.jpg",
+                    prawns: "/assets/images/products/kc_prawns.jpg",
+                    seafood: "/assets/images/products/kc_blue_crab.jpg",
+                    ready_to_cook: "/assets/images/products/kc_malabar_chicken_fry.jpg"
+                };
+                const imgUrl = mp.slug === "kc_eggs"
+                    ? (mp.name.toLowerCase().includes("white") ? "/assets/images/products/white_eggs.jpg" : "/assets/images/products/country_eggs.jpg")
+                    : (imgBySlug[mp.slug] || "/assets/images/products/kc_fresh_chicken.jpg");
                 const pRes = await customPool.query(
                     `INSERT INTO products (
                         name, short_description, description, category_id, price, compare_price, mrp, sku, stock, weight, unit,

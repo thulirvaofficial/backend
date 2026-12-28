@@ -73,7 +73,13 @@ router.get("/me/ledger", authenticateToken, async (req, res) => {
  */
 router.get("/partner/:partnerId", authenticateToken, async (req, res) => {
     try {
-        const partnerId = req.params.partnerId;
+        const partnerId = String(req.params.partnerId || "").trim();
+        const role = String(req.user?.role || "").toLowerCase();
+        const isStaff = role === "super_admin" || role === "admin" || req.user?.is_employee === true;
+        const callerPid = String(req.user?.partner_id || req.user?.id || "");
+        if (!isStaff && callerPid !== partnerId) {
+            return res.status(403).json({ success: false, message: "Access denied to another partner's earnings ledger." });
+        }
         const wallet = await getPartnerWalletBalance(partnerId);
         if (!wallet) {
             return res.status(404).json({ success: false, message: "Partner wallet not found." });

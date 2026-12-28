@@ -714,7 +714,8 @@ router.post("/maintenance/reset-production-data", superAdminOnly, async (req, re
                         compare_price: 75,
                         weight: "6 Eggs",
                         stock: 90,
-                        image: "/assets/images/products/prod_daily_essentials_eggs.png",
+                        image: "/assets/images/products/country_eggs.jpg",
+                        service_type: "meat_seafood",
                         badge: "Free Range",
                         status: "active"
                     },
@@ -737,8 +738,8 @@ router.post("/maintenance/reset-production-data", superAdminOnly, async (req, re
                     const catId = catMap[(p.category || "").toLowerCase()] || 1;
                     try {
                         await pool.query(`
-                            INSERT INTO products (id, name, description, category_id, price, compare_price, weight, stock, image, badge, status)
-                            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                            INSERT INTO products (id, name, description, category_id, price, compare_price, weight, stock, image, badge, status, service_type)
+                            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                             ON CONFLICT (id) DO UPDATE SET
                                 name = EXCLUDED.name,
                                 description = EXCLUDED.description,
@@ -749,8 +750,9 @@ router.post("/maintenance/reset-production-data", superAdminOnly, async (req, re
                                 stock = EXCLUDED.stock,
                                 image = EXCLUDED.image,
                                 badge = EXCLUDED.badge,
-                                status = EXCLUDED.status;
-                        `, [p.id, p.name, p.description, catId, p.price, p.compare_price, p.weight, p.stock, p.image, p.badge, p.status]);
+                                status = EXCLUDED.status,
+                                service_type = EXCLUDED.service_type;
+                        `, [p.id, p.name, p.description, catId, p.price, p.compare_price, p.weight, p.stock, p.image, p.badge, p.status, p.service_type || "daily_essentials"]);
                     } catch (pErr) {
                         console.warn(`[PRODUCT SEED ERROR #${p.id}]:`, pErr.message);
                         dbErrors.push(`product #${p.id}: ${pErr.message}`);

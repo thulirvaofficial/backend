@@ -141,13 +141,17 @@ async function sendWebPushToUser({ userId = null, role = "customer", title, mess
 
     if (!subs.length) return { sent: 0, failed: 0 };
 
+    const isMeat = serviceType === "meat_seafood";
+    const defaultIcon = isMeat ? "/thulirva-meat-favicon-192.png" : "/thulirva-favicon-192.png";
     const payload = JSON.stringify({
-        title: title || "THULIRVA Update",
+        title: title || (isMeat ? "Kari & Catch Update" : "THULIRVA Update"),
         body: message || "",
-        icon: serviceType === "meat_seafood" ? "/thulirva-meat-favicon-192.png" : "/thulirva-favicon-192.png",
-        badge: "/thulirva-favicon-192.png",
+        icon: defaultIcon,
+        badge: defaultIcon,
         data: {
-            url: url || (orderId ? `/pages/account.html?order=${orderId}` : "/"),
+            url: url || (isMeat
+                ? (orderId ? `/kc/orders.html?order=${orderId}` : "/kc/account.html")
+                : (orderId ? `/pages/account.html?order=${orderId}` : "/")),
             service_type: serviceType,
             order_id: orderId
         }

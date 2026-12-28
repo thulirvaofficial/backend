@@ -242,3 +242,4 @@ BEGIN
         ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_photo TEXT;
     END IF;
 END $$;
+

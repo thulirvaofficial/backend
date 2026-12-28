@@ -469,7 +469,7 @@
     "compare_price": 75,
     "weight": "6 Eggs",
     "stock": 90,
-    "image": "/assets/images/products/prod_daily_essentials_eggs.png",
+    "image": "/assets/images/products/country_eggs.jpg",
     "badge": "Free Range",
     "status": "archived",
     "is_active": false,

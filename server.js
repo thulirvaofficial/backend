@@ -187,9 +187,10 @@ app.use(
    API ROUTES & STRICT RBAC AUTHORIZATION GATES
 ============================================================ */
 
-const { authenticateToken, adminOnly } = require("./middleware/auth");
+const { authenticateToken, adminOnly, adminOrEmployee } = require("./middleware/auth");
+const adminPendingActionsRouter = require("./routes/adminPendingActions");
 
-// Dedicated Employee RBAC & Scoped Modules (mounted BEFORE generic adminOnly gate)
+// Dedicated Employee RBAC & Scoped Modules (mounted BEFORE generic admin gate)
 app.use("/api/admin/auth", employeeAuthRouter);
 app.use("/api/admin/employees", employeeAdminRouter);
 app.use("/api/admin/inventory", inventoryRoutes);
@@ -209,16 +210,18 @@ const PUBLIC_ADMIN_AUTH_PATHS = new Set([
     "/auth/2fa/status"
 ]);
 
-// Strict Global RBAC Authorization Gate for All /api/admin Routes
+// Global RBAC Authorization Gate for All /api/admin Routes (allows Super Admin, Admin, and authenticated Employees — module routes enforce requirePermission)
 app.use("/api/admin", (req, res, next) => {
     const p = req.path.toLowerCase().replace(/\/+$/, "") || "/";
     if (PUBLIC_ADMIN_AUTH_PATHS.has(p)) {
         return next();
     }
     return authenticateToken(req, res, () => {
-        return adminOnly(req, res, next);
+        return adminOrEmployee(req, res, next);
     });
 });
+
+app.use("/api/admin/pending-actions", adminPendingActionsRouter);
 
 // Strict Global RBAC Gate for /api/v1/admin
 app.use("/api/v1/admin", (req, res, next) => {
@@ -227,7 +230,7 @@ app.use("/api/v1/admin", (req, res, next) => {
         return next();
     }
     return authenticateToken(req, res, () => {
-        return adminOnly(req, res, next);
+        return adminOrEmployee(req, res, next);
     });
 });
 
@@ -815,7 +818,8 @@ app.use((req, res) => {
 
 function startServer() {
     const server = http.createServer(app);
-    initSocketServer(server);
+    const io = initSocketServer(server);
+    app.set("io", io);
 
     server.listen(
         PORT,

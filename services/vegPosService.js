@@ -1209,7 +1209,21 @@ async function deleteProduct(id, userId = "system") {
  * Generate collision-safe sequential Bill Number:
  * Format: VEG-YYYYMMDD-[DEVICE_PREFIX]-XXXX
  */
-function generateBillNumber(deviceId = "MAIN") {
+function normalizeVegPosService(raw, billNumber = "") {
+    const s = String(raw || "").toLowerCase().trim();
+    if (s === "meat_seafood" || s === "kc" || s === "kari_and_catch" || s === "kari_catch") {
+        return "meat_seafood";
+    }
+    if (s === "thulirva" || s === "daily_essentials" || s === "dairy_agro" || s === "dairy" || s === "veg") {
+        return "thulirva";
+    }
+    if (String(billNumber || "").toUpperCase().startsWith("KC-")) {
+        return "meat_seafood";
+    }
+    return "thulirva";
+}
+
+function generateBillNumber(deviceId = "MAIN", serviceType = "thulirva") {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, "0");
@@ -1218,12 +1232,12 @@ function generateBillNumber(deviceId = "MAIN") {
 
     // Clean device prefix to 3 chars
     const devClean = (deviceId || "POS").replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase();
-    const randSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+    const prefix = normalizeVegPosService(serviceType) === "meat_seafood" ? "KC" : "THU";
     const bills = readJsonFile("bills.json", []);
-    const countToday = bills.filter(b => b.bill_date === `${yyyy}-${mm}-${dd}`).length + 1;
+    const countToday = bills.filter(b => b.bill_date === `${yyyy}-${mm}-${dd}` && normalizeVegPosService(b.service_type, b.bill_number) === normalizeVegPosService(serviceType)).length + 1;
     const seq = String(countToday).padStart(4, "0");
 
-    return `VEG-${dateStr}-${devClean}-${seq}`;
+    return `${prefix}-${dateStr}-${devClean}-${seq}`;
 }
 
 /**
@@ -1253,8 +1267,19 @@ async function createBill(billData, userOrDevice = {}) {
         }
     }
 
+    const billService = normalizeVegPosService(billData.service_type, billData.bill_number);
+    // Reject mixed-service carts if items carry explicit conflicting service_type
+    for (const it of items) {
+        if (it.service_type) {
+            const itSvc = normalizeVegPosService(it.service_type);
+            if (itSvc !== billService) {
+                throw new Error("Cross-service billing blocked: cannot mix Thulirva and Kari & Catch products in one invoice.");
+            }
+        }
+    }
+
     const billId = billData.id || `bill_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
-    const billNumber = billData.bill_number || generateBillNumber(deviceId);
+    const billNumber = billData.bill_number || generateBillNumber(deviceId, billService);
 
     // Snapshot items & calculate totals decimal-safely
     let subtotal = 0.0;
@@ -1351,6 +1376,7 @@ async function createBill(billData, userOrDevice = {}) {
         id: billId,
         offline_id: billData.offline_id || billId,
         bill_number: billNumber,
+        service_type: billService,
         device_id: deviceId,
         user_id: userId,
         cashier_name: cashierName,
@@ -1480,7 +1506,7 @@ async function adjustStockInternal(productId, changeQty, movementType, refId, us
 }
 
 async function getBills(options = {}) {
-    const { date_from, date_to, search, payment_method, status = "all", limit = 50, offset = 0 } = options;
+    const { date_from, date_to, search, payment_method, status = "all", service_type = "all", limit = 50, offset = 0 } = options;
 
     let bills = [];
     try {
@@ -1532,6 +1558,10 @@ async function getBills(options = {}) {
 
     if (status && status !== "all") {
         bills = bills.filter(b => b.status === status);
+    }
+    if (service_type && service_type !== "all") {
+        const wantedSvc = normalizeVegPosService(service_type);
+        bills = bills.filter(b => normalizeVegPosService(b.service_type, b.bill_number) === wantedSvc);
     }
     if (payment_method && payment_method !== "all") {
         bills = bills.filter(b => (b.payment_method || "").toLowerCase() === payment_method.toLowerCase());

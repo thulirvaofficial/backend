@@ -181,13 +181,14 @@ router.post("/bills", async (req, res) => {
 // 5. Get Completed Bills
 router.get("/bills", async (req, res) => {
     try {
-        const { date_from, date_to, search, payment_method, status, limit, offset } = req.query;
+        const { date_from, date_to, search, payment_method, status, service_type, limit, offset } = req.query;
         const result = await vegPosService.getBills({
             date_from,
             date_to,
             search,
             payment_method,
             status,
+            service_type: service_type || "all",
             limit: parseInt(limit, 10) || 50,
             offset: parseInt(offset, 10) || 0
         });

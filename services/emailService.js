@@ -189,15 +189,22 @@ class EmailService {
         const isMeat = serviceType === "meat_seafood";
         const logoUrl = isMeat
             ? "https://thulirva.com/assets/images/kari_and_catch_logo.png"
-            : "https://thulirva.com/thulirva-logo-transparent.png";
-        const headerBg = isMeat ? "#171717" : "#174B36";
-        const borderAccent = isMeat ? "#D4A63D" : "#EADBBE";
-        const pageBg = isMeat ? "#FFFDF7" : "#F8F7EE";
+            : "https://thulirva.com/assets/images/thulirva_emblem.png";
+        const logoBg = isMeat ? "#F8F5EC" : "#FFFFFF";
+        const headerBg = isMeat ? "#111111" : "#174B36";
+        const borderAccent = isMeat ? "#D6A85F" : "#EADBBE";
+        const pageBg = isMeat ? "#F8F5EC" : "#F8F7EE";
+        const footerBg = isMeat ? "#191919" : "#FAF7EE";
+        const footerHeading = isMeat ? "#D6A85F" : "#123F2B";
+        const footerText = isMeat ? "#BDB8AC" : "#64748B";
+        const footerSub = isMeat ? "#8E897E" : "#A0AEC0";
         const brandTitle = isMeat ? "Kari &amp; Catch" : "THULIRVA Daily Essentials";
+        const brandLegal = isMeat ? "Kari &amp; Catch — Fresh Meat &amp; Seafood" : "Thulirva Agro &amp; Dairy Products";
+        const brandCare = isMeat ? "Kari &amp; Catch Customer Care &amp; Support" : "Thulirva Customer Care &amp; Support";
         const brandSubtitle = isMeat
             ? "Fresh Cuts &bull; Hygienically Cleaned &bull; Scheduled Pre-Order"
             : "Rooted in Nature &bull; Pure Goodness";
-        const replyTo = this.config.replyTo;
+        const replyTo = isMeat ? "support@kariandcatch.com" : this.config.replyTo;
 
         return `<!DOCTYPE html>
 <html lang="en">
@@ -221,11 +228,13 @@ class EmailService {
                     <!-- Service-Specific Brand Header -->
                     <tr>
                         <td align="center" style="background-color: ${headerBg}; padding: 26px 20px; border-bottom: 3px solid ${borderAccent};">
-                            <img src="${logoUrl}" alt="${brandTitle}" style="max-height: 56px; width: auto; display: block; border: 2px solid ${borderAccent}; border-radius: 50%;" />
-                            <div style="color: #FFFFFF; font-size: 16px; font-weight: 700; margin-top: 10px; letter-spacing: 0.3px;">
+                            <div style="display:inline-block;background-color:${logoBg};border:2px solid ${borderAccent};border-radius:14px;padding:6px 10px;">
+                                <img src="${logoUrl}" alt="${brandTitle}" style="max-height: 58px; width: auto; display: block; object-fit: contain;" />
+                            </div>
+                            <div style="color: ${isMeat ? '#F8F4E9' : '#FFFFFF'}; font-size: 16px; font-weight: 700; margin-top: 10px; letter-spacing: 0.3px;">
                                 ${brandTitle}
                             </div>
-                            <div style="color: #F5F5EF; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; opacity: 0.9;">
+                            <div style="color: ${isMeat ? '#D6A85F' : '#F5F5EF'}; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; opacity: 0.92;">
                                 ${brandSubtitle}
                             </div>
                         </td>
@@ -240,18 +249,18 @@ class EmailService {
 
                     <!-- Brand Footer -->
                     <tr>
-                        <td style="background-color: #FAF7EE; padding: 22px 28px; border-top: 1px solid #EADBBE; text-align: center;">
-                            <p style="color: #123F2B; font-size: 13.5px; font-weight: 700; margin: 0 0 4px;">
-                                Thulirva Customer Care &amp; Support
+                        <td style="background-color: ${footerBg}; padding: 22px 28px; border-top: 1px solid ${borderAccent}; text-align: center;">
+                            <p style="color: ${footerHeading}; font-size: 13.5px; font-weight: 700; margin: 0 0 4px;">
+                                ${brandCare}
                             </p>
-                            <p style="color: #64748B; font-size: 12px; margin: 0 0 10px;">
+                            <p style="color: ${footerText}; font-size: 12px; margin: 0 0 10px;">
                                 Padur Delivery Hub • Chennai &amp; Kanchipuram
                             </p>
-                            <p style="color: #94A3B8; font-size: 11.5px; margin: 0;">
-                                Questions? Reach out to us at <a href="mailto:${replyTo}" style="color: #123F2B; font-weight: 600; text-decoration: underline;">${replyTo}</a>
+                            <p style="color: ${footerText}; font-size: 11.5px; margin: 0;">
+                                Questions? Reach out to us at <a href="mailto:${replyTo}" style="color: ${footerHeading}; font-weight: 600; text-decoration: underline;">${replyTo}</a>
                             </p>
-                            <p style="color: #A0AEC0; font-size: 10.5px; margin: 10px 0 0;">
-                                © 2026 Thulirva Agro &amp; Dairy Products. All rights reserved.
+                            <p style="color: ${footerSub}; font-size: 10.5px; margin: 10px 0 0;">
+                                © 2026 ${brandLegal}. All rights reserved.
                             </p>
                         </td>
                     </tr>
@@ -687,7 +696,7 @@ class EmailService {
                 badge: "Delivery Rescheduled",
                 heading: `Delivery Attempt Update for ${orderRef}`,
                 intro: `We could not complete delivery${extra.reason ? ` (${extra.reason})` : ""}. Our team will reschedule your delivery promptly.`,
-                subject: `[${orderRef}] Delivery Rescheduled — THULIRVA`
+                subject: `[${orderRef}] Delivery Rescheduled — ${isMeat ? "Kari & Catch" : "THULIRVA"}`
             }
         };
 

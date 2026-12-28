@@ -66,7 +66,7 @@ function savePartners(partners) {
 }
 
 /**
- * Middleware: Verify Delivery Partner JWT Token
+ * Middleware: Verify Delivery Partner / Admin / Employee JWT Token
  */
 function authenticatePartner(req, res, next) {
     const authHeader = req.headers["authorization"];
@@ -77,11 +77,20 @@ function authenticatePartner(req, res, next) {
     }
 
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        if (decoded.role !== "delivery_partner" && decoded.role !== "admin") {
-            return res.status(403).json({ success: false, message: "Access restricted to Delivery Partners." });
+        const { verifyToken } = require("../utils/jwtConfig");
+        const { isTokenRevoked } = require("../middleware/auth");
+        if (isTokenRevoked(token)) {
+            return res.status(401).json({ success: false, message: "Session has been invalidated. Please log in again." });
         }
-        req.partner = decoded;
+        const decoded = verifyToken(token);
+        const role = String(decoded.role || "").toLowerCase().trim();
+        const isAllowed = role === "delivery_partner" || role === "admin" || role === "super_admin" || decoded.is_employee === true;
+        if (!isAllowed) {
+            return res.status(403).json({ success: false, message: "Access restricted to Delivery Partners or authorized Staff." });
+        }
+        const pid = decoded.partner_id || (role === "delivery_partner" ? decoded.id : null);
+        req.partner = { ...decoded, id: decoded.id || pid, partner_id: pid };
+        req.user = req.partner;
         next();
     } catch {
         return res.status(401).json({ success: false, message: "Session expired or invalid token. Please log in again." });
@@ -408,13 +417,26 @@ router.post("/auth/kyc/upload", uploadPartnerKycHandler);
 
 /**
  * GET /api/delivery/partners/:id/kyc/:type
- * Document serving endpoint for delivery partner route
+ * Protected document serving endpoint (owner partner or authorized admin/employee only)
  */
-router.get("/partners/:id/kyc/:type", (req, res) => {
+router.get("/partners/:id/kyc/:type", authenticatePartner, (req, res) => {
     try {
-        const { id: partnerId, type } = req.params;
-        const cleanType = type === "back" ? "back" : "front";
-        const kycDir = path.join(DATA_DIR, "kyc_documents", partnerId);
+        const rawId = String(req.params.id || "").trim();
+        const partnerId = path.basename(rawId).replace(/[^a-zA-Z0-9_-]/g, "");
+        if (!partnerId || partnerId !== rawId) {
+            return res.status(400).json({ success: false, message: "Invalid partner ID." });
+        }
+        const role = String(req.partner?.role || "").toLowerCase();
+        const isStaff = role === "admin" || role === "super_admin" || req.partner?.is_employee === true;
+        if (!isStaff && String(req.partner?.partner_id || req.partner?.id) !== partnerId) {
+            return res.status(403).json({ success: false, message: "You are not authorized to access this KYC document." });
+        }
+        const cleanType = req.params.type === "back" ? "back" : "front";
+        const kycRoot = path.resolve(DATA_DIR, "kyc_documents");
+        const kycDir = path.resolve(kycRoot, partnerId);
+        if (!kycDir.startsWith(kycRoot + path.sep)) {
+            return res.status(403).json({ success: false, message: "Invalid path." });
+        }
 
         const possibleFiles = [
             path.join(kycDir, `aadhaar_${cleanType}.jpg`),
@@ -503,13 +525,15 @@ const loginPartnerHandler = async (req, res) => {
             return res.status(401).json({ success: false, message: "Incorrect password." });
         }
 
-        // Create JWT token
+        // Create JWT token (includes both id and partner_id so authenticateToken accepts it seamlessly)
         const token = jwt.sign(
             {
+                id: partner.partner_id,
                 partner_id: partner.partner_id,
                 name: partner.name,
                 phone: partner.phone,
-                role: "delivery_partner"
+                role: "delivery_partner",
+                service_types: Array.isArray(partner.service_types) ? partner.service_types : ["daily_essentials"]
             },
             JWT_SECRET,
             { expiresIn: "30d" }
@@ -1679,12 +1703,25 @@ router.post("/accept/:orderId", authenticatePartner, async (req, res) => {
             ).catch(() => {});
         } else {
             const ordRes = await pool.query(
-                "SELECT id, order_status, partner_id FROM orders WHERE id::text = $1 OR order_number = $1 LIMIT 1",
+                "SELECT id, order_status, partner_id, service_type FROM orders WHERE id::text = $1 OR order_number = $1 LIMIT 1",
                 [cleanId]
             );
             const ord = ordRes.rows[0];
             if (!ord) {
                 return res.status(404).json({ success: false, message: "Order not found" });
+            }
+            if (ord.partner_id && String(ord.partner_id) !== String(partnerId)) {
+                return res.status(403).json({ success: false, message: "This order is already assigned to another delivery partner." });
+            }
+            // Enforce partner service eligibility
+            const { normalizeServiceType } = require("../utils/serviceIsolation");
+            const ordSvc = normalizeServiceType(ord.service_type, "daily_essentials", false);
+            const partnerObj = await getPartnerById(partnerId);
+            const allowedServices = Array.isArray(partnerObj?.service_types) && partnerObj.service_types.length
+                ? partnerObj.service_types.map(s => normalizeServiceType(s, "daily_essentials", false))
+                : ["daily_essentials", "meat_seafood"];
+            if (!allowedServices.includes(ordSvc)) {
+                return res.status(403).json({ success: false, message: `You are not authorized for ${ordSvc} deliveries.` });
             }
             const chk = validateTransition(ord.order_status, "accepted", {
                 partnerId,
@@ -1777,7 +1814,7 @@ router.post("/status/:orderId", authenticatePartner, async (req, res) => {
  * GET /api/delivery/orders/:id/chat
  * POST /api/delivery/orders/:id/chat
  */
-router.get("/orders/:id/chat", async (req, res) => {
+router.get("/orders/:id/chat", authenticatePartner, async (req, res) => {
     try {
         const { getChatMessages } = require("../services/chatService");
         const messages = await getChatMessages(req.params.id);
@@ -1787,7 +1824,7 @@ router.get("/orders/:id/chat", async (req, res) => {
     }
 });
 
-router.post("/orders/:id/chat", async (req, res) => {
+router.post("/orders/:id/chat", authenticatePartner, async (req, res) => {
     try {
         const { sender, sender_name, text, message } = req.body || {};
         const msgText = text || message;
@@ -1807,7 +1844,7 @@ router.post("/orders/:id/chat", async (req, res) => {
     }
 });
 
-router.post("/orders/:id/chat/read", async (req, res) => {
+router.post("/orders/:id/chat/read", authenticatePartner, async (req, res) => {
     try {
         const { markChatAsRead } = require("../services/chatService");
         const result = await markChatAsRead(req.params.id, "partner");
@@ -2273,6 +2310,35 @@ const updatePartnerOrderStatusHandler = async (req, res) => {
 
         if (!order) {
             return res.status(404).json({ success: false, message: "Order not found" });
+        }
+
+        // Strict ownership & service eligibility guard (prevent hijacking unassigned or another partner's order)
+        if (!order.partner_id) {
+            return res.status(403).json({
+                success: false,
+                error_code: "ORDER_NOT_ASSIGNED",
+                message: "Cannot update an unassigned order. Please accept the dispatch offer first."
+            });
+        }
+        if (String(order.partner_id) !== String(partnerId)) {
+            return res.status(403).json({
+                success: false,
+                error_code: "ORDER_OWNERSHIP_DENIED",
+                message: "Cannot modify an order assigned to another delivery partner."
+            });
+        }
+        const { normalizeServiceType } = require("../utils/serviceIsolation");
+        const ordSvc = normalizeServiceType(order.service_type, "daily_essentials", false);
+        const partnerObj = await getPartnerById(partnerId);
+        const allowedServices = Array.isArray(partnerObj?.service_types) && partnerObj.service_types.length
+            ? partnerObj.service_types.map(s => normalizeServiceType(s, "daily_essentials", false))
+            : ["daily_essentials", "meat_seafood"];
+        if (!allowedServices.includes(ordSvc)) {
+            return res.status(403).json({
+                success: false,
+                error_code: "SERVICE_NOT_AUTHORIZED",
+                message: `Your account is not authorized for ${ordSvc} deliveries.`
+            });
         }
 
         // Enforce mandatory delivery state machine

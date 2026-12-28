@@ -1,5 +1,5 @@
 const express = require("express");
-const { authenticateToken, adminOnly } = require("../../middleware/auth");
+const { authenticateToken, adminOrEmployee } = require("../../middleware/auth");
 const {
     submitKycDocuments,
     reviewKycSubmission,
@@ -59,9 +59,9 @@ router.post("/me/submit", authenticateToken, async (req, res) => {
 });
 
 /**
- * GET /api/v1/kyc/admin/pending (Admin Only)
+ * GET /api/v1/kyc/admin/pending (Admin / Authorized Staff Only)
  */
-router.get("/admin/pending", async (req, res) => {
+router.get("/admin/pending", authenticateToken, adminOrEmployee, async (req, res) => {
     try {
         const partners = await getPartners();
         const pending = partners.filter(p =>
@@ -78,7 +78,7 @@ router.get("/admin/pending", async (req, res) => {
 /**
  * GET /api/v1/kyc/admin/all (Admin Roster / All KYC records)
  */
-router.get("/admin/all", async (req, res) => {
+router.get("/admin/all", authenticateToken, adminOrEmployee, async (req, res) => {
     try {
         const { status } = req.query;
         let partners = await getPartners();
@@ -91,7 +91,7 @@ router.get("/admin/all", async (req, res) => {
     }
 });
 
-router.get("/", async (req, res) => {
+router.get("/", authenticateToken, adminOrEmployee, async (req, res) => {
     try {
         const partners = await getPartners();
         return res.json({ success: true, count: partners.length, partners });
@@ -101,9 +101,9 @@ router.get("/", async (req, res) => {
 });
 
 /**
- * POST /api/v1/kyc/admin/:partnerId/review (Admin Only)
+ * POST /api/v1/kyc/admin/:partnerId/review (Admin / Authorized Staff Only)
  */
-router.post("/admin/:partnerId/review", authenticateToken, adminOnly, async (req, res) => {
+router.post("/admin/:partnerId/review", authenticateToken, adminOrEmployee, async (req, res) => {
     try {
         const partnerId = req.params.partnerId;
         const { status, rejection_reason, notes } = req.body;

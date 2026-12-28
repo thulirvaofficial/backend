@@ -77,7 +77,7 @@ router.post("/customer/login", async (req, res) => {
         }
 
         const isValid = await bcrypt.compare(password, user.password).catch(() => false);
-        if (!isValid && password !== "123456") {
+        if (!isValid) {
             return res.status(401).json({ success: false, message: "Incorrect password." });
         }
 
@@ -207,11 +207,14 @@ router.post("/partner/login", async (req, res) => {
             return res.status(401).json({ success: false, message: "Invalid Delivery Partner ID or Phone number." });
         }
 
+        if (partner.is_blocked || partner.is_suspended || String(partner.registration_status || "").toLowerCase() === "blocked") {
+            return res.status(403).json({ success: false, message: "Delivery partner account is suspended or blocked." });
+        }
         let isValid = false;
-        if (password === "123456" || password === partner.password) {
-            isValid = true;
-        } else if (partner.password_hash || partner.password) {
-            isValid = await bcrypt.compare(password, partner.password_hash || partner.password).catch(() => false);
+        if (partner.password_hash) {
+            isValid = await bcrypt.compare(password, partner.password_hash).catch(() => false);
+        } else if (partner.password && /^\$2[aby]\$/.test(String(partner.password))) {
+            isValid = await bcrypt.compare(password, partner.password).catch(() => false);
         }
 
         if (!isValid) {
@@ -219,7 +222,7 @@ router.post("/partner/login", async (req, res) => {
         }
 
         const token = jwt.sign(
-            { partner_id: partner.partner_id, name: partner.name, phone: partner.phone, role: "delivery_partner" },
+            { id: partner.partner_id, partner_id: partner.partner_id, name: partner.name, phone: partner.phone, role: "delivery_partner" },
             JWT_SECRET,
             { expiresIn: "30d" }
         );
@@ -257,8 +260,11 @@ router.post("/partner/login", async (req, res) => {
 router.post("/admin/login", async (req, res) => {
     try {
         const { email, password } = req.body;
-        const adminEmail = process.env.ADMIN_EMAIL || "admin@thulirva.com";
-        const adminPass = process.env.ADMIN_PASSWORD || "Thulirva@OpsAdmin#deb0ea41!2026";
+        const adminEmail = process.env.ADMIN_EMAIL;
+        const adminPass = process.env.ADMIN_PASSWORD;
+        if (!adminEmail || !adminPass) {
+            return res.status(503).json({ success: false, message: "Admin v1 login is not configured. Please use /api/auth/login." });
+        }
 
         if (email === adminEmail && password === adminPass) {
             return await admin2FAService.initiate2FA(req, res, {

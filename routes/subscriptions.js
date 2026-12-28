@@ -537,10 +537,43 @@ router.post("/plans", authenticateToken, adminOnly, async (req, res) => {
     }
 });
 
-/* UPDATE PLAN (Admin) */
+const { isPriceAdmin, detectProtectedChanges, recordPriceAudit, PROTECTED_PLAN_PRICE_FIELDS } = require("../utils/priceProtection");
+
+/* UPDATE PLAN (Admin / RBAC with Price Protection) */
 router.put("/plans/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id);
+        let existingPlan = null;
+        try {
+            const ep = await pool.query("SELECT * FROM subscription_plans WHERE id = $1 LIMIT 1", [id]);
+            existingPlan = ep.rows[0] || null;
+        } catch (_) {}
+        const planChanges = detectProtectedChanges(existingPlan, req.body, PROTECTED_PLAN_PRICE_FIELDS);
+        if (!isPriceAdmin(req.user) && planChanges.length > 0) {
+            for (const ch of planChanges) {
+                await recordPriceAudit({
+                    planId: id, serviceType: "daily_essentials",
+                    fieldChanged: `plan.${ch.field}`, previousValue: ch.previousValue, newValue: ch.newValue,
+                    user: req.user, reason: "Blocked unauthorized subscription plan price edit",
+                    status: "blocked_unauthorized", req
+                });
+            }
+            return res.status(403).json({
+                success: false,
+                error: "PRICE_PROTECTED",
+                message: "Only Admin and Super Admin can modify subscription pricing."
+            });
+        }
+        if (isPriceAdmin(req.user) && planChanges.length > 0) {
+            for (const ch of planChanges) {
+                await recordPriceAudit({
+                    planId: id, serviceType: "daily_essentials",
+                    fieldChanged: `plan.${ch.field}`, previousValue: ch.previousValue, newValue: ch.newValue,
+                    user: req.user, reason: req.body?.price_change_reason || "Admin subscription price update",
+                    status: "approved", req
+                });
+            }
+        }
         const {
             product_id,
             product_name,

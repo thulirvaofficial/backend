@@ -503,9 +503,25 @@ router.get("/:id/variants", async (req, res) => {
     res.json({ success: true, variants });
 });
 
-router.post("/:id/variants", authenticateToken, adminOnly, async (req, res) => {
+const {
+    PROTECTED_PRODUCT_PRICE_FIELDS,
+    isPriceAdmin,
+    detectProtectedChanges,
+    recordPriceAudit,
+    getProductPriceHistory,
+    validatePriceBounds
+} = require("../utils/priceProtection");
+
+router.post("/:id/variants", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     const productId = parseInt(req.params.id);
     const { name, weight_value, unit, price, compare_price, stock, is_default, is_active } = req.body;
+    if (!isPriceAdmin(req.user) && (price !== undefined || compare_price !== undefined)) {
+        await recordPriceAudit({
+            productId, fieldChanged: "variant_price", newValue: price ?? compare_price,
+            user: req.user, reason: "Blocked non-admin variant creation with price", status: "blocked_unauthorized", req
+        });
+        return res.status(403).json({ success: false, error: "PRICE_PROTECTED", message: "Only Admin and Super Admin can set or modify pricing." });
+    }
 
     if (!name || price === undefined) {
         return res.status(400).json({ success: false, message: "Variant name and price are required" });
@@ -538,9 +554,27 @@ router.post("/:id/variants", authenticateToken, adminOnly, async (req, res) => {
     }
 });
 
-router.put("/variants/:variantId", authenticateToken, adminOnly, async (req, res) => {
+router.put("/variants/:variantId", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     const variantId = parseInt(req.params.variantId);
     const { name, weight_value, unit, price, compare_price, stock, is_default, is_active } = req.body;
+    let existingVariant = null;
+    try {
+        const ev = await pool.query("SELECT * FROM product_variants WHERE id = $1 LIMIT 1", [variantId]);
+        existingVariant = ev.rows[0] || null;
+    } catch (_) {}
+    const vChanges = detectProtectedChanges(existingVariant, req.body, ["price", "compare_price", "mrp", "tax_rate"]);
+    if (!isPriceAdmin(req.user) && vChanges.length > 0) {
+        for (const ch of vChanges) {
+            await recordPriceAudit({
+                productId: existingVariant?.product_id || null, variantId,
+                fieldChanged: `variant.${ch.field}`, previousValue: ch.previousValue, newValue: ch.newValue,
+                user: req.user, reason: req.body?.price_change_reason || "Blocked unauthorized variant price edit", status: "blocked_unauthorized", req
+            });
+        }
+        return res.status(403).json({ success: false, error: "PRICE_PROTECTED", message: "Only Admin and Super Admin can modify variant prices or MRP." });
+    }
+    const vBoundErr = validatePriceBounds({ price, compare_price });
+    if (vBoundErr) return res.status(400).json({ success: false, message: vBoundErr });
 
     try {
         const result = await pool.query(`
@@ -626,10 +660,30 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
     try {
         const {
             name, description, short_description, category, category_id,
-            price, compare_price, sku, stock, weight, image, badge, status,
+            price, compare_price, mrp, tax_rate, hsn_code, sku, stock, weight, image, badge, status,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description, service_type
+            seo_title, seo_description, service_type, price_change_reason
         } = req.body;
+
+        const createPriceChanges = detectProtectedChanges(null, req.body, PROTECTED_PRODUCT_PRICE_FIELDS);
+        if (!isPriceAdmin(req.user) && createPriceChanges.length > 0) {
+            for (const ch of createPriceChanges) {
+                await recordPriceAudit({
+                    serviceType: service_type || "daily_essentials",
+                    fieldChanged: ch.field, previousValue: null, newValue: ch.newValue,
+                    user: req.user, reason: price_change_reason || "Blocked non-admin price field on create", status: "blocked_unauthorized", req
+                });
+            }
+            return res.status(403).json({
+                success: false,
+                error: "PRICE_PROTECTED",
+                message: "Product Managers cannot set or modify Selling Price, MRP, GST, Discounts, or Subscription Prices. Only Admin and Super Admin are authorized."
+            });
+        }
+        const boundErr = validatePriceBounds({ price, mrp, compare_price, tax_rate });
+        if (boundErr) {
+            return res.status(400).json({ success: false, message: boundErr });
+        }
 
         const trimmedName = (name || "").toString().trim();
         if (!trimmedName) {
@@ -664,12 +718,12 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
         try {
             const result = await pool.query(`
                 INSERT INTO products (
-                    name, description, short_description, category_id, price, compare_price,
+                    name, description, short_description, category_id, price, compare_price, mrp, tax_rate, hsn_code,
                     sku, stock, weight, image, badge, status,
                     feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
                     seo_title, seo_description, service_type
                 )
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
                 RETURNING *
             `, [
                 trimmedName,
@@ -677,7 +731,10 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
                 short_description || "",
                 resolvedCatId,
                 Number(price) || 0,
-                compare_price ? Number(compare_price) : null,
+                compare_price ? Number(compare_price) : (mrp ? Number(mrp) : null),
+                mrp ? Number(mrp) : (compare_price ? Number(compare_price) : null),
+                tax_rate !== undefined && tax_rate !== "" ? Number(tax_rate) : 0,
+                hsn_code || null,
                 sku || null,
                 stock !== undefined ? Number(stock) : 0,
                 weight || null,
@@ -699,6 +756,15 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
                     category: resolvedCatName,
                     category_name: resolvedCatName
                 };
+                if (isPriceAdmin(req.user) && createPriceChanges.length > 0) {
+                    for (const ch of createPriceChanges) {
+                        await recordPriceAudit({
+                            productId: newProd.id, serviceType: resolvedServiceType,
+                            fieldChanged: ch.field, previousValue: null, newValue: ch.newValue,
+                            user: req.user, reason: price_change_reason || "Initial product pricing", status: "approved", req
+                        });
+                    }
+                }
             }
         } catch (dbErr) {
             console.warn("[CREATE PRODUCT DB WARN]:", dbErr.message);
@@ -719,7 +785,7 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
                 compare_price: compare_price ? Number(compare_price) : null,
                 weight: weight || "1 Unit",
                 stock: stock !== undefined ? Number(stock) : 50,
-                image: savedImage || "/assets/images/products/fresh_cow_milk.jpg",
+                image: savedImage || (resolvedServiceType === "meat_seafood" ? "/assets/images/products/kc_fresh_chicken.jpg" : "/assets/images/products/fresh_cow_milk.jpg"),
                 badge: badge || null,
                 status: status || "active",
                 service_type: resolvedServiceType,
@@ -772,16 +838,64 @@ router.post("/", authenticateToken, requirePermission("products", "create"), asy
     }
 });
 
+/* GET IMMUTABLE PRODUCT PRICE AUDIT HISTORY */
+router.get("/:id/price-history", authenticateToken, requirePermission("products", "view"), async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const history = await getProductPriceHistory(id, req.query.limit || 100);
+        return res.json({ success: true, product_id: id, count: history.length, history });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 /* UPDATE PRODUCT */
 router.put("/:id", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     try {
         const id = parseInt(req.params.id);
         const {
             name, description, short_description, category, category_id,
-            price, compare_price, sku, stock, weight, image, status, badge,
+            price, compare_price, mrp, sku, stock, weight, image, status, badge,
             feature_badges, highlights, ingredients, storage_instructions, usage_instructions,
-            seo_title, seo_description, service_type
+            seo_title, seo_description, service_type, price_change_reason
         } = req.body;
+
+        let existingProd = null;
+        try {
+            const epRes = await pool.query("SELECT * FROM products WHERE id = $1 LIMIT 1", [id]);
+            existingProd = epRes.rows[0] || null;
+        } catch (_) {}
+        if (!existingProd) {
+            existingProd = loadLocalProducts().find(p => p.id === id) || null;
+        }
+        const protectedChanges = detectProtectedChanges(existingProd, req.body, PROTECTED_PRODUCT_PRICE_FIELDS);
+        if (!isPriceAdmin(req.user) && protectedChanges.length > 0) {
+            for (const ch of protectedChanges) {
+                await recordPriceAudit({
+                    productId: id,
+                    serviceType: existingProd?.service_type || service_type || "daily_essentials",
+                    fieldChanged: ch.field, previousValue: ch.previousValue, newValue: ch.newValue,
+                    user: req.user, reason: price_change_reason || "Blocked unauthorized price modification attempt",
+                    status: "blocked_unauthorized", req
+                });
+            }
+            return res.status(403).json({
+                success: false,
+                error: "PRICE_PROTECTED",
+                message: "Access Denied: Only Admin and Super Admin can modify Selling Price, MRP, GST, Discounts, or Promotional/Subscription Prices. This attempt has been logged.",
+                blocked_fields: protectedChanges.map(c => c.field)
+            });
+        }
+        const effectiveTax = req.body.tax_rate !== undefined ? req.body.tax_rate : req.body.gst;
+        const updBoundErr = validatePriceBounds({
+            price: price !== undefined ? price : existingProd?.price,
+            mrp: mrp !== undefined ? mrp : undefined,
+            compare_price: compare_price !== undefined ? compare_price : undefined,
+            tax_rate: effectiveTax
+        });
+        if (updBoundErr) {
+            return res.status(400).json({ success: false, message: updBoundErr });
+        }
         const normalizedSvcUpdate = service_type !== undefined ? normalizeServiceType(service_type, null, false) : null;
         const savedImage = saveBase64Image(image);
         let updatedProd = null;
@@ -811,6 +925,7 @@ router.put("/:id", authenticateToken, requirePermission("products", "edit"), asy
                     category=COALESCE($22, category),
                     price=COALESCE($5, price),
                     compare_price=COALESCE($6, compare_price),
+                    mrp=COALESCE($28, mrp),
                     sku=COALESCE($7, sku),
                     stock=COALESCE($8, stock),
                     weight=COALESCE($9, weight),
@@ -847,11 +962,12 @@ router.put("/:id", authenticateToken, requirePermission("products", "edit"), asy
                 normalizedSvcUpdate,
                 id,
                 resolvedCatName || null,
-                req.body.tax_rate !== undefined ? Number(req.body.tax_rate) : null,
+                req.body.tax_rate !== undefined ? Number(req.body.tax_rate) : (req.body.gst !== undefined ? Number(req.body.gst) : null),
                 req.body.hsn_code !== undefined ? req.body.hsn_code : null,
                 req.body.is_featured !== undefined ? Boolean(req.body.is_featured) : null,
                 req.body.is_subscription_eligible !== undefined ? Boolean(req.body.is_subscription_eligible) : null,
-                Array.isArray(req.body.images) ? JSON.stringify(req.body.images) : null
+                Array.isArray(req.body.images) ? JSON.stringify(req.body.images) : null,
+                mrp !== undefined ? Number(mrp) : (compare_price !== undefined ? Number(compare_price) : null)
             ]);
             if (result.rows.length > 0) {
                 updatedProd = {
@@ -859,6 +975,17 @@ router.put("/:id", authenticateToken, requirePermission("products", "edit"), asy
                     category: resolvedCatName || result.rows[0].category,
                     category_name: resolvedCatName || result.rows[0].category_name
                 };
+                if (isPriceAdmin(req.user) && protectedChanges.length > 0) {
+                    for (const ch of protectedChanges) {
+                        await recordPriceAudit({
+                            productId: id,
+                            serviceType: updatedProd.service_type || existingProd?.service_type || "daily_essentials",
+                            fieldChanged: ch.field, previousValue: ch.previousValue, newValue: ch.newValue,
+                            user: req.user, reason: price_change_reason || "Admin price update",
+                            status: "approved", req
+                        });
+                    }
+                }
             }
         } catch (dbErr) {
             console.warn("[UPDATE PRODUCT DB WARN]:", dbErr.message);
@@ -935,9 +1062,9 @@ router.put("/:id", authenticateToken, requirePermission("products", "edit"), asy
     }
 });
 
-/* MULTI-IMAGE GALLERY UPLOAD */
+/* MULTI-IMAGE GALLERY UPLOAD (Allowed for Product Managers with products.edit) */
 const { uploadProductImages } = require("../middleware/uploadMiddleware");
-router.post("/:id/images", authenticateToken, adminOnly, uploadProductImages, async (req, res) => {
+router.post("/:id/images", authenticateToken, requirePermission("products", "edit"), uploadProductImages, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         const curRes = await pool.query("SELECT id, image, images, service_type FROM products WHERE id = $1", [id]);
@@ -1050,7 +1177,32 @@ router.post("/admin/bulk-update", authenticateToken, requirePermission("products
             await pool.query("UPDATE products SET status = $1, is_active = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($3::int[])", [status, active, intIds]);
         }
         if (Number.isFinite(Number(price_multiplier)) && Number(price_multiplier) > 0) {
-            await pool.query("UPDATE products SET price = ROUND((price * $1)::numeric, 2), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::int[])", [Number(price_multiplier), intIds]);
+            if (!isPriceAdmin(req.user)) {
+                await recordPriceAudit({
+                    fieldChanged: "bulk_price_multiplier", previousValue: "1", newValue: String(price_multiplier),
+                    user: req.user, reason: `Blocked bulk price update on IDs: ${intIds.join(",")}`,
+                    status: "blocked_unauthorized", req
+                });
+                return res.status(403).json({
+                    success: false,
+                    error: "PRICE_PROTECTED",
+                    message: "Only Admin and Super Admin can perform bulk price updates."
+                });
+            }
+            const mult = Number(price_multiplier);
+            if (mult < 0.1 || mult > 5.0) {
+                return res.status(400).json({ success: false, message: "price_multiplier must be between 0.1 and 5.0." });
+            }
+            const prevRows = await pool.query("SELECT id, price, service_type FROM products WHERE id = ANY($1::int[])", [intIds]).catch(() => ({ rows: [] }));
+            await pool.query("UPDATE products SET price = ROUND((price * $1)::numeric, 2), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::int[])", [mult, intIds]);
+            for (const r of prevRows.rows || []) {
+                const newP = Math.round(Number(r.price || 0) * mult * 100) / 100;
+                await recordPriceAudit({
+                    productId: r.id, serviceType: r.service_type || "daily_essentials",
+                    fieldChanged: "price", previousValue: r.price, newValue: newP,
+                    user: req.user, reason: req.body?.reason || `Bulk multiplier x${mult}`, status: "approved", req
+                });
+            }
         }
         if (stock !== undefined && Number.isFinite(Number(stock))) {
             await pool.query("UPDATE products SET stock = GREATEST(0, $1), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = ANY($2::int[])", [Math.round(Number(stock)), intIds]);

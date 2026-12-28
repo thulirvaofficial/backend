@@ -348,19 +348,57 @@ adminRouter.post("/tickets/:ticketId/reply", upload.single("attachment"), async 
 });
 
 /**
+ * POST /api/admin/support/tickets/:ticketId/escalate
+ * Escalate a support ticket with reason & emit pending-actions update
+ */
+adminRouter.post("/tickets/:ticketId/escalate", async (req, res) => {
+    try {
+        const { ticketId } = req.params;
+        const { reason } = req.body || {};
+        const adminName = req.user.name || req.user.email || "Admin";
+        const { emitPendingActionsUpdate } = require("../utils/priceProtection");
+        const { pool } = require("../config/database");
+        try {
+            await pool.query(
+                `UPDATE support_tickets
+                 SET status = 'ESCALATED', priority = 'URGENT', escalated_at = NOW(),
+                     escalated_by = $1, escalation_reason = $2, updated_at = NOW()
+                 WHERE ticket_number = $3 OR id::text = $3`,
+                [adminName, reason ? String(reason).slice(0, 500) : "Escalated by admin", String(ticketId)]
+            );
+        } catch (_) {}
+        const result = await updateTicketStatus(ticketId, "ESCALATED", req.user.id, adminName);
+        await updateTicketPriority(ticketId, "URGENT", req.user.id, adminName).catch(() => {});
+        emitPendingActionsUpdate({ domain: "support", action: "escalated", ticket_id: ticketId });
+        return res.json({ success: true, message: "Ticket escalated to urgent attention.", ...result });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/**
  * PATCH /api/admin/support/tickets/:ticketId/status
  * Update ticket lifecycle status
  */
 adminRouter.patch("/tickets/:ticketId/status", async (req, res) => {
     try {
         const { ticketId } = req.params;
-        const { status } = req.body;
+        const { status, resolution_summary } = req.body;
         if (!status) {
             return res.status(400).json({ success: false, message: "Status is required." });
+        }
+        const { emitPendingActionsUpdate } = require("../utils/priceProtection");
+        const { pool } = require("../config/database");
+        if (resolution_summary && ["RESOLVED", "CLOSED"].includes(String(status).toUpperCase())) {
+            await pool.query(
+                "UPDATE support_tickets SET resolution_summary = $1 WHERE ticket_number = $2 OR id::text = $2",
+                [String(resolution_summary).slice(0, 1000), String(ticketId)]
+            ).catch(() => {});
         }
 
         const adminName = req.user.name || "Super Admin";
         const result = await updateTicketStatus(ticketId, status, req.user.id, adminName);
+        emitPendingActionsUpdate({ domain: "support", action: "status_changed", ticket_id: ticketId });
         return res.json({ success: true, message: "Ticket status updated.", ...result });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });

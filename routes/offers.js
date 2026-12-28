@@ -13,7 +13,7 @@ const DEFAULT_OFFER = {
     code: "THULIRVA10",
     discount_percent: 10,
     discount_amount: 0,
-    banner_image: "/assets/images/home_clean_bg.png",
+    banner_image: "/assets/images/home_hero_banner.jpg",
     is_active: true,
     is_published: true,
     created_at: new Date().toISOString()

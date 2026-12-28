@@ -253,19 +253,21 @@ router.get("/admin/all", authenticateToken, adminOnly, async (req, res) => {
 
 /* PUBLISH NEW ANNOUNCEMENT / BROADCAST PUSH NOTIFICATION */
 router.post("/admin/broadcast", authenticateToken, adminOnly, async (req, res) => {
-    const { title, message, badge, target_role, send_push } = req.body;
+    const { title, message, badge, target_role, send_push, service_type, serviceType } = req.body;
     if (!title || !message) {
         return res.status(400).json({ success: false, message: "Title and message are required" });
     }
+    const { normalizeServiceType } = require("../utils/serviceIsolation");
+    const normSvc = normalizeServiceType(service_type !== undefined ? service_type : serviceType, "all", true);
 
     let createdAnnouncement = null;
 
     try {
         const result = await pool.query(
-            `INSERT INTO announcements (title, message, badge, target_role, is_published, created_by)
-             VALUES ($1, $2, $3, $4, true, 'Admin')
+            `INSERT INTO announcements (title, message, badge, target_role, service_type, is_published, created_by)
+             VALUES ($1, $2, $3, $4, $5, true, $6)
              RETURNING *`,
-            [title, message, badge || 'Announcement', target_role || 'all']
+            [title, message, badge || 'Announcement', target_role || 'all', normSvc, req.user?.name || 'Admin']
         );
         createdAnnouncement = result.rows[0];
     } catch (err) {
@@ -275,8 +277,9 @@ router.post("/admin/broadcast", authenticateToken, adminOnly, async (req, res) =
             message,
             badge: badge || 'Announcement',
             target_role: target_role || 'all',
+            service_type: normSvc,
             is_published: true,
-            created_by: 'Admin',
+            created_by: req.user?.name || 'Admin',
             created_at: new Date().toISOString()
         };
         IN_MEMORY_ANNOUNCEMENTS.unshift(newAnn);
@@ -293,6 +296,7 @@ router.post("/admin/broadcast", authenticateToken, adminOnly, async (req, res) =
             message,
             type: "announcement",
             targetId: createdAnnouncement.id,
+            serviceType: normSvc,
             forAdmin: false
         }).catch(() => {});
     }
@@ -305,6 +309,7 @@ router.post("/admin/broadcast", authenticateToken, adminOnly, async (req, res) =
             message,
             type: "announcement",
             targetId: createdAnnouncement.id,
+            serviceType: normSvc,
             forAdmin: true
         }).catch(() => {});
     }
