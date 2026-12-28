@@ -873,7 +873,7 @@ async function initializeDatabase() {
                 VALUES (
                     'Pure Goodness from Our Pastures',
                     'Fresh cow milk, hand-churned ghee and natural dairy directly to your doorstep.',
-                    '/assets/images/home_clean_bg.png',
+                    '/assets/images/home_hero_banner.jpg',
                     'Shop Now',
                     '/shop',
                     true,
@@ -1657,6 +1657,14 @@ async function initializeDatabase() {
             const p007 = pathFallback.resolve(__dirname, "..", "migrations", "007_master_dual_service_repair.sql");
             if (fsFallback.existsSync(p007)) {
                 await runMigrationStatements(pool, "007_master_dual_service_repair.sql", fsFallback.readFileSync(p007, "utf-8"));
+            }
+            const p008 = pathFallback.resolve(__dirname, "..", "migrations", "008_master_system_upgrade.sql");
+            if (fsFallback.existsSync(p008)) {
+                await runMigrationStatements(pool, "008_master_system_upgrade.sql", fsFallback.readFileSync(p008, "utf-8"));
+            }
+            const p009 = pathFallback.resolve(__dirname, "..", "migrations", "009_fix_branding_and_kc_product_images.sql");
+            if (fsFallback.existsSync(p009)) {
+                await runMigrationStatements(pool, "009_fix_branding_and_kc_product_images.sql", fsFallback.readFileSync(p009, "utf-8"));
             }
             await seedDualServiceDefaults(pool);
         } catch (fErr) {

@@ -153,6 +153,10 @@ function normalizeCategory(r) {
     const isActive = r.is_active !== undefined ? Boolean(r.is_active) : (r.status !== 'inactive');
     const displayOrder = Number(r.display_order ?? r.id ?? 1);
     const updatedAt = r.updated_at || new Date().toISOString();
+    const imgVer = Date.parse(updatedAt) || Number(r.version || 1) || 1;
+    const versionedImg = imgPath && !imgPath.startsWith("data:")
+        ? `${imgPath.split("?")[0]}?v=${encodeURIComponent(String(imgVer))}`
+        : imgPath;
     const itemCount = Number(r.itemCount || r.item_count || 0);
 
     return {
@@ -166,11 +170,13 @@ function normalizeCategory(r) {
         slug: catKey,
         description: desc,
         category_description: desc,
-        image: imgPath,
-        category_image: imgPath,
-        website_image: imgPath,
-        mobile_image: imgPath,
-        appImage: imgPath,
+        image: versionedImg,
+        category_image: versionedImg,
+        website_image: versionedImg,
+        mobile_image: versionedImg,
+        appImage: versionedImg,
+        raw_image: imgPath ? imgPath.split("?")[0] : null,
+        image_version: String(imgVer),
         emoji: catIcon,
         category_icon: catIcon,
         service_type: classifyCategoryService(r),
@@ -616,6 +622,34 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
             message: "Category updated successfully",
             category: updatedNormalized
         });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// DELETE CATEGORY IMAGE ONLY (Keeps category record intact)
+router.delete("/:id/image", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid category ID." });
+        const cur = await pool.query(
+            "SELECT id, image, category_image, service_type FROM categories WHERE id = $1 LIMIT 1",
+            [id]
+        );
+        if (!cur.rows[0]) return res.status(404).json({ success: false, message: "Category not found." });
+        const row = cur.rows[0];
+        const oldImg = row.category_image || row.image || null;
+        await pool.query(
+            `UPDATE categories
+             SET image = NULL, category_image = NULL, website_image = NULL, mobile_image = NULL, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1`,
+            [id]
+        );
+        if (oldImg && oldImg.includes("/uploads/categories/")) {
+            deleteOldImageIfOrphaned(oldImg, null, id);
+        }
+        try { require("../services/catalogSyncService").bumpCatalogVersion(row.service_type || "daily_essentials", "category", "image_removed", id, { image: null }); } catch (_) {}
+        return res.json({ success: true, message: "Category image removed.", id });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }

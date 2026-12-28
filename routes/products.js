@@ -302,7 +302,7 @@ router.get("/", async (req, res) => {
         }
 
         const productsWithVariants = await attachVariantsToProducts(list);
-        const enriched = attachContentToProducts(productsWithVariants);
+        const enriched = attachContentToProducts(productsWithVariants).map(withVersionedProductImages);
         return res.json({ success: true, products: enriched });
     } catch (err) {
         const rawFallback = [...loadLocalProducts(), ...KC_STARTER_PRODUCTS]
@@ -310,10 +310,43 @@ router.get("/", async (req, res) => {
             .map(p => ({ ...p, service_type: classifyProductService(p) }));
         const targetSvc = normalizeServiceType(req.query.service_type || req.query.serviceType, DAILY_SERVICE, true);
         const scoped = targetSvc === "all" ? rawFallback : rawFallback.filter(p => p.service_type === targetSvc);
-        const enriched = attachContentToProducts(scoped);
+        const enriched = attachContentToProducts(scoped).map(withVersionedProductImages);
         return res.json({ success: true, products: enriched });
     }
 });
+
+function stripImgVersion(url) {
+    if (!url || typeof url !== "string") return "";
+    if (url.startsWith("data:")) return url;
+    return url.split("?")[0].trim();
+}
+
+function appendImgVersion(url, ver) {
+    if (!url || typeof url !== "string") return url;
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.startsWith("data:")) return trimmed;
+    const clean = trimmed.split("?")[0];
+    return `${clean}?v=${encodeURIComponent(String(ver))}`;
+}
+
+function withVersionedProductImages(p) {
+    if (!p || typeof p !== "object") return p;
+    const rawVer = p.version || (p.updated_at ? Date.parse(p.updated_at) : 1) || 1;
+    const ver = Number.isFinite(Number(rawVer)) && Number(rawVer) > 0 ? String(rawVer) : String(Date.now());
+    const versionedImg = p.image ? appendImgVersion(p.image, ver) : p.image;
+    const versionedImgs = Array.isArray(p.images)
+        ? p.images.map((item) => {
+            if (item && typeof item === "object" && item.url) {
+                return { ...item, url: appendImgVersion(item.url, ver), raw_url: stripImgVersion(item.url) };
+            }
+            if (typeof item === "string" && item.trim()) {
+                return appendImgVersion(item, ver);
+            }
+            return item;
+        })
+        : p.images;
+    return { ...p, image: versionedImg, images: versionedImgs, image_version: ver };
+}
 
 /* GET SINGLE PRODUCT WITH VARIANTS & RICH CONTENT */
 router.get("/:id", async (req, res) => {
@@ -369,13 +402,13 @@ router.get("/:id", async (req, res) => {
             }
         }
         const withVariants = await attachVariantsToProducts([product]);
-        const enriched = attachContentToProducts(withVariants);
+        const enriched = attachContentToProducts(withVariants).map(withVersionedProductImages);
         res.json({ success: true, product: enriched[0] });
     } catch (err) {
         const all = loadLocalProducts();
         const p = all.find(x => x.id === id);
         if (p) {
-            const enriched = attachContentToProducts([p]);
+            const enriched = attachContentToProducts([p]).map(withVersionedProductImages);
             return res.json({ success: true, product: enriched[0] });
         }
         res.status(500).json({ success: false, message: "Failed to fetch product" });
@@ -1079,41 +1112,60 @@ router.post("/:id/images", authenticateToken, requirePermission("products", "edi
             gallery.push({ url: `/uploads/products/${f.filename}`, is_primary: gallery.length === 0, sort_order: gallery.length });
         }
         if (!gallery.some(g => g.is_primary) && gallery.length) gallery[0].is_primary = true;
-        const primaryUrl = (gallery.find(g => g.is_primary) || gallery[0] || {}).url || cur.image;
-        await pool.query(
-            "UPDATE products SET images = $1::jsonb, image = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
-            [JSON.stringify(gallery), primaryUrl, id]
+        const primaryUrl = stripImgVersion((gallery.find(g => g.is_primary) || gallery[0] || {}).url || cur.image);
+        const cleanGallery = gallery.map((g, i) => ({
+            url: stripImgVersion(g.url),
+            is_primary: Boolean(g.is_primary),
+            sort_order: i
+        }));
+        const upd = await pool.query(
+            "UPDATE products SET images = $1::jsonb, image = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3 RETURNING version",
+            [JSON.stringify(cleanGallery), primaryUrl || null, id]
         );
-        await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl, id]).catch(() => {});
-        try { require("../services/catalogSyncService").bumpCatalogVersion(cur.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl }); } catch (_) {}
-        return res.json({ success: true, images: gallery, primary_image: primaryUrl });
+        const newVer = upd.rows[0]?.version || 1;
+        await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl || null, id]).catch(() => {});
+        try { require("../services/catalogSyncService").bumpCatalogVersion(cur.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl ? appendImgVersion(primaryUrl, newVer) : null }); } catch (_) {}
+        return res.json({
+            success: true,
+            images: cleanGallery.map(g => ({ ...g, url: appendImgVersion(g.url, newVer), raw_url: g.url })),
+            primary_image: primaryUrl ? appendImgVersion(primaryUrl, newVer) : null,
+            version: newVer
+        });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
 });
 
 /* REORDER / SET PRIMARY / DELETE GALLERY IMAGES */
-router.put("/:id/images", authenticateToken, adminOnly, async (req, res) => {
+router.put("/:id/images", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         const images = Array.isArray(req.body?.images) ? req.body.images : null;
         if (!images) return res.status(400).json({ success: false, message: "images array is required." });
-        const cleaned = images.filter(g => g && g.url).map((g, i) => ({
-            url: String(g.url).trim(),
-            is_primary: Boolean(g.is_primary),
-            sort_order: i
-        }));
+        const cleaned = images
+            .filter(g => g && (g.raw_url || g.url))
+            .map((g, i) => ({
+                url: stripImgVersion(String(g.raw_url || g.url).trim()),
+                is_primary: Boolean(g.is_primary),
+                sort_order: i
+            }))
+            .filter(g => g.url.length > 0);
         if (cleaned.length && !cleaned.some(g => g.is_primary)) cleaned[0].is_primary = true;
-        const primaryUrl = (cleaned.find(g => g.is_primary) || cleaned[0] || {}).url || null;
+        const primaryUrl = cleaned.length ? ((cleaned.find(g => g.is_primary) || cleaned[0]).url || null) : null;
         const upd = await pool.query(
-            "UPDATE products SET images = $1::jsonb, image = COALESCE($2, image), version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3 RETURNING service_type",
+            "UPDATE products SET images = $1::jsonb, image = $2, version = COALESCE(version,1)+1, updated_at = CURRENT_TIMESTAMP WHERE id = $3 RETURNING service_type, version",
             [JSON.stringify(cleaned), primaryUrl, id]
         );
-        if (primaryUrl) {
-            await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl, id]).catch(() => {});
-        }
-        try { require("../services/catalogSyncService").bumpCatalogVersion(upd.rows[0]?.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl }); } catch (_) {}
-        return res.json({ success: true, images: cleaned, primary_image: primaryUrl });
+        if (!upd.rows[0]) return res.status(404).json({ success: false, message: "Product not found." });
+        const newVer = upd.rows[0].version || 1;
+        await pool.query("UPDATE subscription_plans SET product_image = $1, updated_at = CURRENT_TIMESTAMP WHERE product_id = $2", [primaryUrl, id]).catch(() => {});
+        try { require("../services/catalogSyncService").bumpCatalogVersion(upd.rows[0]?.service_type || "daily_essentials", "product", "image_updated", id, { image: primaryUrl ? appendImgVersion(primaryUrl, newVer) : null }); } catch (_) {}
+        return res.json({
+            success: true,
+            images: cleaned.map(g => ({ ...g, url: appendImgVersion(g.url, newVer), raw_url: g.url })),
+            primary_image: primaryUrl ? appendImgVersion(primaryUrl, newVer) : null,
+            version: newVer
+        });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }

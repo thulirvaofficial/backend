@@ -3,19 +3,19 @@
 
 -- 1. Fix KC Products currently using company logo or blue Thulirva Daily Essentials placeholder
 UPDATE products
-SET image = '/assets/images/products/kc_country_chicken.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_country_chicken.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%country chicken%' OR LOWER(name) LIKE '%nattu kozhi%');
 
 UPDATE products
-SET image = '/assets/images/products/kc_malabar_chicken_fry.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_malabar_chicken_fry.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%malabar%' OR LOWER(name) LIKE '%marinat%' OR LOWER(name) LIKE '%fry pack%');
 
 UPDATE products
-SET image = '/assets/images/products/kc_fresh_chicken.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_fresh_chicken.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND LOWER(name) LIKE '%chicken%'
@@ -23,37 +23,37 @@ WHERE service_type = 'meat_seafood'
   AND LOWER(name) NOT LIKE '%malabar%';
 
 UPDATE products
-SET image = '/assets/images/products/kc_mutton.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_mutton.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%mutton%' OR LOWER(name) LIKE '%goat%');
 
 UPDATE products
-SET image = '/assets/images/products/kc_seer_fish.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_seer_fish.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%seer%' OR LOWER(name) LIKE '%vanjaram%' OR LOWER(name) LIKE '%fish%');
 
 UPDATE products
-SET image = '/assets/images/products/kc_prawns.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_prawns.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND LOWER(name) LIKE '%prawn%';
 
 UPDATE products
-SET image = '/assets/images/products/kc_blue_crab.jpg', updated_at = NOW()
+SET image = '/assets/images/products/kc_blue_crab.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE service_type = 'meat_seafood'
   AND (image IS NULL OR image = '' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%crab%' OR LOWER(name) LIKE '%nandu%' OR LOWER(name) LIKE '%seafood%');
 
 -- 2. Replace blue Thulirva placeholder graphic on BOTH KC & Thulirva Eggs products
 UPDATE products
-SET image = '/assets/images/products/country_eggs.jpg', updated_at = NOW()
+SET image = '/assets/images/products/country_eggs.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE (image IS NULL OR image = '' OR image ILIKE '%prod_daily_essentials_eggs%' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND (LOWER(name) LIKE '%country egg%' OR LOWER(name) LIKE '%nattu kozhi mutta%' OR LOWER(name) LIKE '%free-range pasture farm eggs%');
 
 UPDATE products
-SET image = '/assets/images/products/white_eggs.jpg', updated_at = NOW()
+SET image = '/assets/images/products/white_eggs.jpg', version = COALESCE(version, 1) + 1, updated_at = NOW()
 WHERE (image IS NULL OR image = '' OR image ILIKE '%prod_daily_essentials_eggs%' OR image ILIKE '%kari_and_catch_logo%' OR image ILIKE '%meat_seafood_logo%')
   AND LOWER(name) LIKE '%white egg%';
 
