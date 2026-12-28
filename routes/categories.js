@@ -57,13 +57,33 @@ function saveLocalCategories(cats) {
     }
 }
 
+function sanitizeCategoryKey(raw) {
+    return String(raw || "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+}
+
+function sanitizeCategorySlug(raw) {
+    return String(raw || "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+}
+
+function serviceLabel(svc) {
+    return svc === MEAT_SERVICE ? "Kari & Catch" : "THULIRVA";
+}
+
 function saveBase64Image(image, prefix = "cat") {
     if (!image || typeof image !== "string") return image;
     if (image.startsWith("data:image/")) {
         try {
             const matches = image.match(/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/);
             if (matches) {
-                const ext = matches[1].includes("jpeg") ? "jpg" : (matches[1].includes("png") ? "png" : "jpg");
+                const ext = matches[1].includes("jpeg") ? "jpg" : (matches[1].includes("png") ? "png" : (matches[1].includes("webp") ? "webp" : "jpg"));
                 const buffer = Buffer.from(matches[2], "base64");
                 const uploadsDir = path.resolve(__dirname, "..", "public", "uploads", "categories");
                 if (!fs.existsSync(uploadsDir)) {
@@ -92,17 +112,14 @@ function broadcastCategoryUpdate(req, eventData) {
 
 function cleanupOldCategoryImage(oldPath, newPath = null, excludeCatId = null) {
     if (!oldPath || typeof oldPath !== "string") return;
-    if (newPath && oldPath === newPath) return; // Same image, do not delete
-    // Only cleanup files within /uploads/categories/
+    if (newPath && oldPath === newPath) return;
     if (!oldPath.includes("/uploads/categories/")) return;
 
     try {
         const rawFile = oldPath.split("?")[0];
         const filename = path.basename(rawFile);
-        // Prevent directory traversal or deleting non-category files
         if (!filename || filename.includes("..") || filename.includes("/") || filename.includes("\\")) return;
 
-        // Check if any other category in local database still references this filename
         const local = loadLocalCategories();
         const isInUseByOther = local.some(c => {
             if (excludeCatId && (Number(c.id) === Number(excludeCatId) || Number(c.category_id) === Number(excludeCatId))) {
@@ -128,9 +145,9 @@ function normalizeCategory(r) {
     const catId = Number(r.category_id || r.id);
     const catName = (r.category_name || r.name || r.displayName || r.display_name || "").trim();
     const dispName = (r.display_name || r.displayName || catName).trim();
-    const catKey = (r.category_key || r.slug || catName.toLowerCase().replace(/[^a-z0-9]/g, "_")).trim();
-    
-    // Description must be exactly what is stored, or null if empty/deleted
+    const catKey = sanitizeCategoryKey(r.category_key || r.slug || catName) || `cat_${catId}`;
+    const catSlug = sanitizeCategorySlug(r.slug || r.category_key || catName) || catKey.replace(/_/g, "-");
+
     let desc = r.category_description !== undefined ? r.category_description : r.description;
     if (desc !== null && desc !== undefined) {
         desc = desc.toString().trim();
@@ -139,25 +156,25 @@ function normalizeCategory(r) {
         desc = null;
     }
 
-    // Determine normalized image path:
-    // If an image was set, return its exact path.
-    // If explicitly null or empty string, return null.
-    let rawImg = r.category_image !== undefined ? r.category_image : (r.image !== undefined ? r.image : (r.website_image !== undefined ? r.website_image : r.mobile_image));
+    const rawImg = r.category_image !== undefined
+        ? r.category_image
+        : (r.image !== undefined ? r.image : (r.website_image !== undefined ? r.website_image : r.mobile_image));
     let imgPath = null;
     if (rawImg !== null && rawImg !== undefined) {
         imgPath = rawImg.toString().trim();
         if (imgPath.length === 0) imgPath = null;
     }
 
-    const catIcon = r.category_icon || r.emoji || "🥛";
-    const isActive = r.is_active !== undefined ? Boolean(r.is_active) : (r.status !== 'inactive');
+    const svc = classifyCategoryService(r);
+    const catIcon = r.category_icon || r.emoji || (svc === MEAT_SERVICE ? "🥩" : "🥛");
+    const isActive = r.is_active !== undefined ? Boolean(r.is_active) : (r.status !== "inactive");
     const displayOrder = Number(r.display_order ?? r.id ?? 1);
     const updatedAt = r.updated_at || new Date().toISOString();
     const imgVer = Date.parse(updatedAt) || Number(r.version || 1) || 1;
     const versionedImg = imgPath && !imgPath.startsWith("data:")
         ? `${imgPath.split("?")[0]}?v=${encodeURIComponent(String(imgVer))}`
         : imgPath;
-    const itemCount = Number(r.itemCount || r.item_count || 0);
+    const itemCount = Number(r.itemCount ?? r.item_count ?? r.product_count ?? r.products_count ?? 0);
 
     return {
         id: catId,
@@ -167,7 +184,7 @@ function normalizeCategory(r) {
         category_name: catName,
         displayName: dispName,
         display_name: dispName,
-        slug: catKey,
+        slug: catSlug,
         description: desc,
         category_description: desc,
         image: versionedImg,
@@ -179,79 +196,193 @@ function normalizeCategory(r) {
         image_version: String(imgVer),
         emoji: catIcon,
         category_icon: catIcon,
-        service_type: classifyCategoryService(r),
+        service_type: svc,
+        service_label: serviceLabel(svc),
         is_active: isActive,
         display_order: displayOrder,
+        parent_id: r.parent_id ? Number(r.parent_id) : null,
         updated_at: updatedAt,
-        itemCount: itemCount
+        itemCount,
+        item_count: itemCount,
+        product_count: itemCount
     };
 }
 
-/* =========================================================================
-   PUBLIC / CUSTOMER CATEGORIES APIs
-========================================================================= */
+function buildStats(allCategories) {
+    const thulirva = allCategories.filter(c => c.service_type === DAILY_SERVICE);
+    const kc = allCategories.filter(c => c.service_type === MEAT_SERVICE);
+    return {
+        total: allCategories.length,
+        total_thulirva: thulirva.length,
+        total_kc: kc.length,
+        active: allCategories.filter(c => c.is_active !== false).length,
+        inactive: allCategories.filter(c => c.is_active === false).length,
+        thulirva_active: thulirva.filter(c => c.is_active !== false).length,
+        thulirva_inactive: thulirva.filter(c => c.is_active === false).length,
+        kc_active: kc.filter(c => c.is_active !== false).length,
+        kc_inactive: kc.filter(c => c.is_active === false).length
+    };
+}
 
-// GET ALL CATEGORIES
-router.get(["/", "/all", "/list"], async (req, res) => {
+async function fetchAllCategoriesWithCounts() {
+    let categories = [];
+    let usedDb = false;
+    try {
+        const dbResult = await pool.query(`
+            SELECT c.*,
+                   COALESCE((
+                       SELECT COUNT(*)::int
+                       FROM products p
+                       WHERE COALESCE(p.status, 'active') <> 'deleted'
+                         AND p.deleted_at IS NULL
+                         AND (
+                             p.category_id = c.id
+                             OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.name, '')), '_', ' '))
+                             OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.display_name, '')), '_', ' '))
+                         )
+                         AND COALESCE(NULLIF(LOWER(p.service_type), ''), 'daily_essentials') = COALESCE(NULLIF(LOWER(c.service_type), ''), 'daily_essentials')
+                   ), 0) AS item_count
+            FROM categories c
+            ORDER BY COALESCE(c.display_order, c.id) ASC, c.id ASC
+        `);
+        if (dbResult.rows) {
+            usedDb = true;
+            categories = dbResult.rows.map(normalizeCategory);
+        }
+    } catch (_) {}
+
+    if (!usedDb || !categories.length) {
+        const localProds = [...loadLocalProducts()];
+        const localCats = [...loadLocalCategories()];
+        if (!localCats.some(c => String(c.service_type || "").toLowerCase() === MEAT_SERVICE)) {
+            localCats.push(...KC_STARTER_CATEGORIES);
+            if (!localProds.some(p => String(p.service_type || "").toLowerCase() === MEAT_SERVICE)) {
+                localProds.push(...KC_STARTER_PRODUCTS);
+            }
+        }
+        categories = localCats.map(c => {
+            const norm = normalizeCategory(c);
+            const count = localProds.filter(p =>
+                p.status !== "deleted" && !p.deleted_at &&
+                classifyProductService(p) === norm.service_type && (
+                    (p.category_id !== undefined && Number(p.category_id) === Number(norm.id)) ||
+                    String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.name.toLowerCase().replace(/_/g, " ").trim() ||
+                    String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.displayName.toLowerCase().replace(/_/g, " ").trim()
+                )
+            ).length;
+            norm.itemCount = count;
+            norm.item_count = count;
+            norm.product_count = count;
+            return norm;
+        });
+    }
+    return { categories, usedDb };
+}
+
+async function findDuplicateCategory({ serviceType, key, slug, name, excludeId = null }) {
+    const k = sanitizeCategoryKey(key);
+    const s = sanitizeCategorySlug(slug);
+    const n = String(name || "").trim().toLowerCase();
+
+    try {
+        const res = await pool.query(
+            `SELECT id, name, display_name, category_key, slug, service_type
+             FROM categories
+             WHERE COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = $1
+               AND ($5::int IS NULL OR id <> $5)
+               AND (
+                   ($2 <> '' AND LOWER(COALESCE(category_key, '')) = $2)
+                   OR ($3 <> '' AND LOWER(COALESCE(slug, '')) = $3)
+                   OR ($4 <> '' AND LOWER(TRIM(COALESCE(name, ''))) = $4)
+               )
+             LIMIT 1`,
+            [serviceType, k, s, n, excludeId]
+        );
+        if (res.rows && res.rows.length > 0) return res.rows[0];
+    } catch (_) {}
+
+    const local = loadLocalCategories();
+    return local.find(c => {
+        if (excludeId && (Number(c.id) === Number(excludeId) || Number(c.category_id) === Number(excludeId))) return false;
+        if (classifyCategoryService(c) !== serviceType) return false;
+        const ck = sanitizeCategoryKey(c.category_key || c.slug || c.name);
+        const cs = sanitizeCategorySlug(c.slug || c.category_key || c.name);
+        const cn = String(c.name || "").trim().toLowerCase();
+        return (k && ck === k) || (s && cs === s) || (n && cn === n);
+    }) || null;
+}
+
+async function countLinkedProducts(catId, catName, svc) {
+    const cleanName = String(catName || "").trim();
+    try {
+        const r = await pool.query(
+            `SELECT COUNT(*)::int AS cnt
+             FROM products p
+             WHERE COALESCE(p.status, 'active') <> 'deleted'
+               AND p.deleted_at IS NULL
+               AND COALESCE(NULLIF(LOWER(p.service_type), ''), 'daily_essentials') = $3
+               AND (
+                   p.category_id = $1
+                   OR ($2 <> '' AND LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM($2), '_', ' ')))
+               )`,
+            [catId, cleanName, svc]
+        );
+        return Number(r.rows[0]?.cnt || 0);
+    } catch (_) {
+        const prods = loadLocalProducts();
+        return prods.filter(p =>
+            p.status !== "deleted" && !p.deleted_at &&
+            classifyProductService(p) === svc && (
+                Number(p.category_id) === Number(catId) ||
+                (cleanName && String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === cleanName.toLowerCase().replace(/_/g, " ").trim())
+            )
+        ).length;
+    }
+}
+
+function setNoCache(res) {
     res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
     res.set("Pragma", "no-cache");
     res.set("Expires", "0");
     res.set("Surrogate-Control", "no-store");
+}
 
+function sortCategories(list, sortKey) {
+    const copy = [...list];
+    switch (String(sortKey || "order").toLowerCase()) {
+        case "name":
+        case "name_asc":
+            copy.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id - b.id);
+            break;
+        case "name_desc":
+            copy.sort((a, b) => b.displayName.localeCompare(a.displayName) || a.id - b.id);
+            break;
+        case "products":
+        case "products_desc":
+            copy.sort((a, b) => b.product_count - a.product_count || a.display_order - b.display_order);
+            break;
+        case "newest":
+            copy.sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0) || b.id - a.id);
+            break;
+        case "order":
+        default:
+            copy.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
+            break;
+    }
+    return copy;
+}
+
+/* =========================================================================
+   PUBLIC & ADMIN CATEGORY LIST / STATS APIs
+========================================================================= */
+
+async function handleListCategories(req, res, isAdminEndpoint) {
+    setNoCache(res);
     try {
-        let categories = [];
-        try {
-            const dbResult = await pool.query(`
-                SELECT c.*,
-                       COALESCE((
-                           SELECT COUNT(*)::int
-                           FROM products p
-                           WHERE COALESCE(p.status, 'active') = 'active'
-                             AND p.deleted_at IS NULL
-                             AND p.is_active IS NOT FALSE
-                             AND (
-                                 p.category_id = c.id
-                                 OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.name, '')), '_', ' '))
-                                 OR LOWER(REPLACE(TRIM(COALESCE(p.category, '')), '_', ' ')) = LOWER(REPLACE(TRIM(COALESCE(c.display_name, '')), '_', ' '))
-                             )
-                             AND COALESCE(NULLIF(LOWER(p.service_type), ''), 'daily_essentials') = COALESCE(NULLIF(LOWER(c.service_type), ''), 'daily_essentials')
-                       ), 0) AS item_count
-                FROM categories c
-                ORDER BY COALESCE(c.display_order, c.id) ASC, c.id ASC
-            `);
-            if (dbResult.rows && dbResult.rows.length > 0) {
-                categories = dbResult.rows.map(normalizeCategory);
-            }
-        } catch (_) {}
+        const { categories } = await fetchAllCategoriesWithCounts();
+        const stats = buildStats(categories);
 
-        if (!categories.length) {
-            const localProds = [...loadLocalProducts()];
-            const localCats = [...loadLocalCategories()];
-            if (!localCats.some(c => String(c.service_type || "").toLowerCase() === "meat_seafood")) {
-                localCats.push(...KC_STARTER_CATEGORIES);
-                if (!localProds.some(p => String(p.service_type || "").toLowerCase() === "meat_seafood")) {
-                    localProds.push(...KC_STARTER_PRODUCTS);
-                }
-            }
-            categories = localCats.map(c => {
-                const norm = normalizeCategory(c);
-                const count = localProds.filter(p =>
-                    (p.status === "active" || !p.status) && p.is_active !== false &&
-                    classifyProductService(p) === norm.service_type && (
-                        (p.category_id !== undefined && Number(p.category_id) === Number(norm.id)) ||
-                        String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.name.toLowerCase().replace(/_/g, " ").trim() ||
-                        String(p.category || "").toLowerCase().replace(/_/g, " ").trim() === norm.displayName.toLowerCase().replace(/_/g, " ").trim()
-                    )
-                ).length;
-                norm.itemCount = count;
-                return norm;
-            });
-        }
-
-        // Public filter: only return active categories unless explicitly requested with ?all=true
-        const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
-        const includeInactive = isAdminEndpoint || req.query.all === "true" || req.query.include_inactive === "true";
-
+        const includeInactive = isAdminEndpoint && req.query.include_inactive !== "false";
         let filtered = includeInactive
             ? categories
             : categories.filter(c => c.is_active !== false);
@@ -264,35 +395,76 @@ router.get(["/", "/all", "/list"], async (req, res) => {
             filtered = filtered.filter(c => c.service_type === targetSvc);
         }
 
-        // Ensure sorted by display_order ASC
-        filtered.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
+        const statusFilter = String(req.query.status || "all").toLowerCase();
+        if (statusFilter === "active") filtered = filtered.filter(c => c.is_active !== false);
+        else if (statusFilter === "inactive" || statusFilter === "hidden") filtered = filtered.filter(c => c.is_active === false);
 
-        return res.json({
+        const search = String(req.query.search || req.query.q || "").trim().toLowerCase();
+        if (search) {
+            filtered = filtered.filter(c =>
+                c.name.toLowerCase().includes(search) ||
+                c.displayName.toLowerCase().includes(search) ||
+                c.category_key.toLowerCase().includes(search) ||
+                c.slug.toLowerCase().includes(search) ||
+                String(c.description || "").toLowerCase().includes(search)
+            );
+        }
+
+        filtered = sortCategories(filtered, req.query.sort);
+
+        const response = {
             success: true,
             total: filtered.length,
+            service_type: targetSvc,
             categories: filtered
-        });
+        };
+        if (isAdminEndpoint) {
+            response.stats = stats;
+        }
+        return res.json(response);
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+}
+
+router.get("/admin/stats", authenticateToken, adminOnly, async (req, res) => {
+    setNoCache(res);
+    try {
+        const { categories } = await fetchAllCategoriesWithCounts();
+        return res.json({ success: true, stats: buildStats(categories) });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
 });
 
+router.get(["/", "/all", "/list"], async (req, res) => {
+    const isAdminEndpoint = String(req.originalUrl || "").includes("/admin/");
+    if (isAdminEndpoint) {
+        return authenticateToken(req, res, () => adminOnly(req, res, () => handleListCategories(req, res, true)));
+    }
+    // Public endpoint: strictly active categories only (ignore ?all=true unless valid admin endpoint)
+    return handleListCategories(req, res, false);
+});
+
 // GET SINGLE CATEGORY
 router.get("/:id", async (req, res) => {
-    res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0");
-    res.set("Pragma", "no-cache");
-    res.set("Expires", "0");
-    res.set("Surrogate-Control", "no-store");
+    setNoCache(res);
     const id = parseInt(req.params.id, 10);
     const key = req.params.id.toString().trim();
+    const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+    const targetSvc = rawSvc !== undefined ? normalizeServiceType(rawSvc, null, false) : null;
 
     try {
         let category = null;
         try {
-            const result = await pool.query(
-                "SELECT * FROM categories WHERE id=$1 OR slug=$2 OR name ILIKE $2 LIMIT 1",
-                [isNaN(id) ? -1 : id, key]
-            );
+            const params = [isNaN(id) ? -1 : id, key];
+            let sql = "SELECT * FROM categories WHERE (id=$1 OR slug=$2 OR category_key=$2 OR name ILIKE $2)";
+            if (targetSvc) {
+                params.push(targetSvc);
+                sql += ` AND COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = $3`;
+            }
+            sql += " LIMIT 1";
+            const result = await pool.query(sql, params);
             if (result.rows.length > 0) {
                 category = normalizeCategory(result.rows[0]);
             }
@@ -300,7 +472,11 @@ router.get("/:id", async (req, res) => {
 
         if (!category) {
             const local = loadLocalCategories();
-            const found = local.find(c => c.id === id || c.category_id === id || c.category_key === key || c.name === key);
+            const found = local.find(c => {
+                const match = c.id === id || c.category_id === id || c.category_key === key || c.slug === key || String(c.name || "").toLowerCase() === key.toLowerCase();
+                if (!match) return false;
+                return !targetSvc || classifyCategoryService(c) === targetSvc;
+            });
             if (found) category = normalizeCategory(found);
         }
 
@@ -349,18 +525,55 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
         const body = req.body || {};
         const name = (body.name || body.category_name || body.displayName || body.display_name || "").trim();
         if (!name) {
-            return res.status(400).json({ success: false, message: "Category name is required" });
+            return res.status(400).json({ success: false, error: "NAME_REQUIRED", message: "Category name is required." });
+        }
+
+        const rawSvc = body.service_type !== undefined ? body.service_type : body.serviceType;
+        if (rawSvc === undefined || rawSvc === null || String(rawSvc).trim() === "") {
+            return res.status(400).json({
+                success: false,
+                error: "SERVICE_TYPE_REQUIRED",
+                message: "service_type is required (thulirva / daily_essentials or meat_seafood)."
+            });
+        }
+        const catServiceType = normalizeServiceType(rawSvc, null, false);
+        if (!catServiceType) {
+            return res.status(400).json({
+                success: false,
+                error: "INVALID_SERVICE_TYPE",
+                message: `Invalid service_type '${rawSvc}'. Use 'daily_essentials' (thulirva) or 'meat_seafood' (kc).`
+            });
         }
 
         const displayName = (body.displayName || body.display_name || name).trim();
-        const categoryKey = (body.category_key || body.slug || name.toLowerCase().replace(/[^a-z0-9]/g, "_")).trim();
+        const categoryKey = sanitizeCategoryKey(body.category_key || body.slug || name);
+        const catSlug = sanitizeCategorySlug(body.slug || body.category_key || name);
+        if (!categoryKey) {
+            return res.status(400).json({ success: false, error: "INVALID_KEY", message: "A valid alphanumeric category key is required." });
+        }
+
+        // Duplicate prevention within the same service
+        const dup = await findDuplicateCategory({
+            serviceType: catServiceType,
+            key: categoryKey,
+            slug: catSlug,
+            name
+        });
+        if (dup) {
+            return res.status(409).json({
+                success: false,
+                error: "DUPLICATE_CATEGORY_KEY",
+                message: `A ${serviceLabel(catServiceType)} category with the same name or key ('${dup.category_key || dup.name}') already exists.`
+            });
+        }
+
         const description = (body.category_description !== undefined ? body.category_description : body.description)?.toString().trim() || null;
-        const icon = body.category_icon || body.emoji || "🏷️";
-        const orderNum = parseInt(body.display_order, 10) || 1;
+        const icon = body.category_icon || body.emoji || (catServiceType === MEAT_SERVICE ? "🥩" : "🏷️");
+        const orderNum = Math.max(0, parseInt(body.display_order, 10) || 1);
         const active = body.is_active !== undefined ? Boolean(body.is_active) : true;
         const now = new Date().toISOString();
 
-        let incomingImg = undefined;
+        let incomingImg;
         if (body.category_image !== undefined) incomingImg = body.category_image;
         else if (body.image_web !== undefined) incomingImg = body.image_web;
         else if (body.image_url !== undefined) incomingImg = body.image_url;
@@ -372,43 +585,38 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
         if (incomingImg !== undefined && incomingImg !== null && incomingImg.toString().trim().length > 0) {
             savedImg = saveBase64Image(incomingImg.toString().trim(), "cat");
         }
-        const savedWebImg = savedImg;
-        const savedMobImg = savedImg;
 
         let createdCategory = null;
+        const catBanner = body.banner_image || null;
+        const catThumb = body.thumbnail_image || savedImg || null;
+        const catParentId = body.parent_id ? Number(body.parent_id) : null;
 
-        // 1. Try DB insertion (persisting service_type + extended metadata!)
-        const catServiceType = normalizeServiceType(req.body.service_type || req.body.serviceType || "daily_essentials", "daily_essentials", false);
-        const catSlug = String(req.body.slug || categoryKey || name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        const catBanner = req.body.banner_image || null;
-        const catThumb = req.body.thumbnail_image || savedMobImg || null;
-        const catParentId = req.body.parent_id ? Number(req.body.parent_id) : null;
         try {
             const dbRes = await pool.query(
                 `INSERT INTO categories (name, display_name, description, slug, category_key, image, website_image, mobile_image, category_image, emoji, category_icon, display_order, is_active, service_type, banner_image, thumbnail_image, icon, parent_id, version, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $7, $8, $8, $9, $10, $11, $12, $13, $8, $14, 1, NOW())
+                 VALUES ($1, $2, $3, $4, $5, $6, $6, $6, $6, $7, $7, $8, $9, $10, $11, $12, $7, $13, 1, NOW())
                  RETURNING *`,
-                [name, displayName, description, catSlug, categoryKey, savedWebImg, savedMobImg, icon, orderNum, active, catServiceType, catBanner, catThumb, catParentId]
+                [name, displayName, description, catSlug, categoryKey, savedImg, icon, orderNum, active, catServiceType, catBanner, catThumb, catParentId]
             );
             if (dbRes.rows && dbRes.rows.length > 0) {
-                createdCategory = normalizeCategory(dbRes.rows[0]);
+                createdCategory = normalizeCategory({ ...dbRes.rows[0], item_count: 0 });
             }
-        } catch (dbErr) {
+        } catch (_) {
             try {
                 const dbRes = await pool.query(
                     `INSERT INTO categories (name, display_name, description, image, website_image, mobile_image, emoji, display_order, is_active, service_type)
-                     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9)
+                     VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8)
                      RETURNING *`,
-                    [name, displayName, description, savedWebImg, savedMobImg, icon, orderNum, active, catServiceType]
+                    [name, displayName, description, savedImg, icon, orderNum, active, catServiceType]
                 );
                 if (dbRes.rows && dbRes.rows.length > 0) {
-                    createdCategory = normalizeCategory(dbRes.rows[0]);
+                    createdCategory = normalizeCategory({ ...dbRes.rows[0], category_key: categoryKey, slug: catSlug, item_count: 0 });
                 }
-            } catch (_) {}
+            } catch (err2) {
+                console.warn("[CREATE CATEGORY DB FALLBACK]", err2.message);
+            }
         }
-        try { require("../services/catalogSyncService").bumpCatalogVersion(catServiceType, "category", "created", createdCategory?.id || null); } catch (_) {}
 
-        // 2. Persist to disk categories.json
         const local = loadLocalCategories();
         const nextId = createdCategory ? createdCategory.id : (local.length ? Math.max(...local.map(c => Number(c.id || 0))) + 1 : 1);
 
@@ -421,32 +629,36 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
                 category_name: name,
                 displayName,
                 display_name: displayName,
-                slug: categoryKey,
+                slug: catSlug,
                 description,
                 category_description: description,
-                image: savedWebImg,
-                category_image: savedMobImg,
-                website_image: savedWebImg,
-                mobile_image: savedMobImg,
-                appImage: savedMobImg,
+                image: savedImg,
+                category_image: savedImg,
+                website_image: savedImg,
+                mobile_image: savedImg,
+                appImage: savedImg,
                 emoji: icon,
                 category_icon: icon,
+                service_type: catServiceType,
                 display_order: orderNum,
                 is_active: active,
                 updated_at: now,
-                itemCount: 0
+                item_count: 0
             });
         }
 
-        local.push(createdCategory);
+        const existingLocalIdx = local.findIndex(c => Number(c.id) === Number(createdCategory.id));
+        if (existingLocalIdx !== -1) local[existingLocalIdx] = createdCategory;
+        else local.push(createdCategory);
         local.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
         saveLocalCategories(local);
 
-        broadcastCategoryUpdate(req, { action: "create", category: createdCategory });
+        try { require("../services/catalogSyncService").bumpCatalogVersion(catServiceType, "category", "created", createdCategory.id); } catch (_) {}
+        broadcastCategoryUpdate(req, { action: "create", service_type: catServiceType, category: createdCategory });
 
-        return res.json({
+        return res.status(201).json({
             success: true,
-            message: "Category created successfully",
+            message: `${serviceLabel(catServiceType)} category created successfully.`,
             category: createdCategory
         });
     } catch (err) {
@@ -454,31 +666,54 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
     }
 });
 
-// UPDATE CATEGORY (Admin Only)
+// UPDATE CATEGORY (Admin Only — service_type is immutable!)
 router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
+        if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid category ID." });
         const body = req.body || {};
         const now = new Date().toISOString();
 
-        const local = loadLocalCategories();
-        let idx = local.findIndex(c => Number(c.id) === id || Number(c.category_id) === id);
-        let existing = idx !== -1 ? local[idx] : null;
+        // Lookup DB FIRST (single source of truth)
+        let existing = null;
+        try {
+            const dbLookup = await pool.query("SELECT * FROM categories WHERE id = $1 LIMIT 1", [id]);
+            if (dbLookup.rows && dbLookup.rows.length > 0) {
+                existing = normalizeCategory(dbLookup.rows[0]);
+            }
+        } catch (_) {}
 
-        if (!existing) {
-            try {
-                const dbLookup = await pool.query("SELECT * FROM categories WHERE id = $1 LIMIT 1", [id]);
-                if (dbLookup.rows && dbLookup.rows.length > 0) {
-                    existing = normalizeCategory(dbLookup.rows[0]);
-                }
-            } catch (_) {}
+        const local = loadLocalCategories();
+        const idx = local.findIndex(c => Number(c.id) === id || Number(c.category_id) === id);
+        if (!existing && idx !== -1) {
+            existing = normalizeCategory(local[idx]);
         }
 
         if (!existing) {
             return res.status(404).json({ success: false, message: `Category #${id} not found.` });
         }
 
-        // Process fields explicitly so empty string ("") properly clears the description
+        // Prevent changing service_type on edit
+        const rawIncomingSvc = body.service_type !== undefined ? body.service_type : body.serviceType;
+        if (rawIncomingSvc !== undefined && rawIncomingSvc !== null && String(rawIncomingSvc).trim() !== "") {
+            const requestedSvc = normalizeServiceType(rawIncomingSvc, null, false);
+            if (!requestedSvc) {
+                return res.status(400).json({
+                    success: false,
+                    error: "INVALID_SERVICE_TYPE",
+                    message: `Invalid service_type '${rawIncomingSvc}'.`
+                });
+            }
+            if (requestedSvc !== existing.service_type) {
+                return res.status(403).json({
+                    success: false,
+                    error: "SERVICE_CHANGE_FORBIDDEN",
+                    message: `Cannot move a ${serviceLabel(existing.service_type)} category to ${serviceLabel(requestedSvc)}.`
+                });
+            }
+        }
+        const lockedSvc = existing.service_type;
+
         let updatedDescription = existing.description;
         if (body.category_description !== undefined) {
             const raw = body.category_description;
@@ -490,16 +725,32 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
 
         const updatedName = (body.name || body.category_name || existing.name).trim();
         const updatedDisplayName = (body.displayName || body.display_name || body.name || existing.displayName || existing.name).trim();
-        const updatedKey = (body.category_key || body.slug || existing.category_key || existing.slug || updatedName.toLowerCase().replace(/[^a-z0-9]/g, "_")).trim();
-        const updatedOrder = body.display_order !== undefined ? parseInt(body.display_order, 10) : existing.display_order;
+        const updatedKey = sanitizeCategoryKey(body.category_key || body.slug || existing.category_key || existing.slug || updatedName);
+        const updatedSlug = sanitizeCategorySlug(body.slug || body.category_key || existing.slug || updatedKey || updatedName);
+        const updatedOrder = body.display_order !== undefined ? Math.max(0, parseInt(body.display_order, 10) || 0) : existing.display_order;
         const updatedActive = body.is_active !== undefined ? Boolean(body.is_active) : existing.is_active;
-        const updatedIcon = body.category_icon || body.emoji || existing.category_icon || existing.emoji || "🥛";
+        const updatedIcon = body.category_icon || body.emoji || existing.category_icon || existing.emoji || (lockedSvc === MEAT_SERVICE ? "🥩" : "🥛");
 
-        const prevWebImg = existing.website_image || existing.image;
-        const prevMobImg = existing.mobile_image || existing.appImage || existing.category_image;
+        // Duplicate prevention within the same service (excluding self)
+        const dup = await findDuplicateCategory({
+            serviceType: lockedSvc,
+            key: updatedKey,
+            slug: updatedSlug,
+            name: updatedName,
+            excludeId: id
+        });
+        if (dup) {
+            return res.status(409).json({
+                success: false,
+                error: "DUPLICATE_CATEGORY_KEY",
+                message: `Another ${serviceLabel(lockedSvc)} category already uses the name or key '${dup.category_key || dup.name}'.`
+            });
+        }
 
-        // Image Handling: prioritize explicit image fields, honor clearing
-        let incomingImg = undefined;
+        const prevWebImg = existing.raw_image || existing.website_image || existing.image;
+        const prevMobImg = existing.raw_image || existing.mobile_image || existing.category_image;
+
+        let incomingImg;
         if (body.category_image !== undefined) incomingImg = body.category_image;
         else if (body.image_web !== undefined) incomingImg = body.image_web;
         else if (body.image_url !== undefined) incomingImg = body.image_url;
@@ -507,25 +758,20 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
         else if (body.mobile_image !== undefined) incomingImg = body.mobile_image;
         else if (body.website_image !== undefined) incomingImg = body.website_image;
 
-        let finalImage = existing.category_image || existing.website_image || existing.image || null;
-
+        let finalImage = existing.raw_image || null;
         if (incomingImg !== undefined) {
             if (incomingImg === null || (typeof incomingImg === "string" && incomingImg.trim().length === 0)) {
-                finalImage = null; // Image explicitly removed
+                finalImage = null;
             } else {
-                finalImage = saveBase64Image(incomingImg.toString().trim(), "cat");
+                const cleaned = saveBase64Image(incomingImg.toString().trim(), "cat");
+                finalImage = cleaned ? cleaned.split("?")[0] : null;
             }
         }
 
-        const savedWebImg = finalImage;
-        const savedMobImg = finalImage;
+        const updatedBanner = body.banner_image !== undefined ? (body.banner_image || null) : (existing.banner_image || null);
+        const updatedThumb = body.thumbnail_image !== undefined ? (body.thumbnail_image || null) : (finalImage || null);
+        const updatedParentId = body.parent_id !== undefined ? (body.parent_id ? Number(body.parent_id) : null) : (existing.parent_id || null);
 
-        // 1. Try DB update (persisting service_type + extended metadata + monotonic version!)
-        const updatedSvc = normalizeServiceType(req.body.service_type || req.body.serviceType || existing.service_type || "daily_essentials", "daily_essentials", false);
-        const updatedSlug = String(req.body.slug || existing.slug || updatedKey || updatedName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        const updatedBanner = req.body.banner_image !== undefined ? (req.body.banner_image || null) : (existing.banner_image || null);
-        const updatedThumb = req.body.thumbnail_image !== undefined ? (req.body.thumbnail_image || null) : (existing.thumbnail_image || savedMobImg || null);
-        const updatedParentId = req.body.parent_id !== undefined ? (req.body.parent_id ? Number(req.body.parent_id) : null) : (existing.parent_id || null);
         try {
             await pool.query(
                 `UPDATE categories
@@ -536,23 +782,22 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
                      category_key = $5,
                      image = $6,
                      website_image = $6,
-                     mobile_image = $7,
-                     category_image = $7,
-                     emoji = $8,
-                     category_icon = $8,
-                     display_order = $9,
-                     is_active = $10,
-                     service_type = $11,
-                     banner_image = $12,
-                     thumbnail_image = $13,
-                     icon = $8,
-                     parent_id = $14,
+                     mobile_image = $6,
+                     category_image = $6,
+                     emoji = $7,
+                     category_icon = $7,
+                     display_order = $8,
+                     is_active = $9,
+                     banner_image = $10,
+                     thumbnail_image = $11,
+                     icon = $7,
+                     parent_id = $12,
                      version = COALESCE(version, 1) + 1,
                      updated_at = NOW()
-                 WHERE id = $15`,
-                [updatedName, updatedDisplayName, updatedDescription, updatedSlug, updatedKey, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, updatedSvc, updatedBanner, updatedThumb, updatedParentId, id]
+                 WHERE id = $13`,
+                [updatedName, updatedDisplayName, updatedDescription, updatedSlug, updatedKey, finalImage, updatedIcon, updatedOrder, updatedActive, updatedBanner, updatedThumb, updatedParentId, id]
             );
-        } catch (dbErr) {
+        } catch (_) {
             try {
                 await pool.query(
                     `UPDATE categories
@@ -561,19 +806,19 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
                          description = $3,
                          image = $4,
                          website_image = $4,
-                         mobile_image = $5,
-                         emoji = $6,
-                         display_order = $7,
-                         is_active = $8,
-                         service_type = $9
-                     WHERE id = $10`,
-                    [updatedName, updatedDisplayName, updatedDescription, savedWebImg, savedMobImg, updatedIcon, updatedOrder, updatedActive, updatedSvc, id]
+                         mobile_image = $4,
+                         emoji = $5,
+                         display_order = $6,
+                         is_active = $7
+                     WHERE id = $8`,
+                    [updatedName, updatedDisplayName, updatedDescription, finalImage, updatedIcon, updatedOrder, updatedActive, id]
                 );
-            } catch (_) {}
+            } catch (err2) {
+                console.warn("[UPDATE CATEGORY DB WARN]", err2.message);
+            }
         }
-        try { require("../services/catalogSyncService").bumpCatalogVersion(updatedSvc, "category", "updated", id); } catch (_) {}
 
-        // 2. Persist to disk
+        const itemCount = await countLinkedProducts(id, updatedName, lockedSvc);
         const updatedNormalized = normalizeCategory({
             ...existing,
             id,
@@ -583,43 +828,38 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
             displayName: updatedDisplayName,
             display_name: updatedDisplayName,
             category_key: updatedKey,
-            slug: updatedKey,
+            slug: updatedSlug,
             description: updatedDescription,
             category_description: updatedDescription,
-            image: savedWebImg,
-            category_image: savedMobImg,
-            website_image: savedWebImg,
-            mobile_image: savedMobImg,
-            appImage: savedMobImg,
+            image: finalImage,
+            category_image: finalImage,
+            website_image: finalImage,
+            mobile_image: finalImage,
+            appImage: finalImage,
             emoji: updatedIcon,
             category_icon: updatedIcon,
+            service_type: lockedSvc,
             display_order: updatedOrder,
             is_active: updatedActive,
-            updated_at: now
+            parent_id: updatedParentId,
+            updated_at: now,
+            item_count: itemCount
         });
 
-        if (idx !== -1) {
-            local[idx] = updatedNormalized;
-        } else {
-            local.push(updatedNormalized);
-        }
-
+        if (idx !== -1) local[idx] = updatedNormalized;
+        else local.push(updatedNormalized);
         local.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
         saveLocalCategories(local);
 
-        // Cleanup orphaned category image files if replaced or removed
-        if (prevWebImg && prevWebImg !== savedWebImg && prevWebImg !== savedMobImg) {
-            cleanupOldCategoryImage(prevWebImg, savedWebImg);
-        }
-        if (prevMobImg && prevMobImg !== savedMobImg && prevMobImg !== savedWebImg && prevMobImg !== prevWebImg) {
-            cleanupOldCategoryImage(prevMobImg, savedMobImg);
-        }
+        if (prevWebImg && prevWebImg !== finalImage) cleanupOldCategoryImage(prevWebImg, finalImage, id);
+        if (prevMobImg && prevMobImg !== finalImage && prevMobImg !== prevWebImg) cleanupOldCategoryImage(prevMobImg, finalImage, id);
 
-        broadcastCategoryUpdate(req, { action: "update", category: updatedNormalized });
+        try { require("../services/catalogSyncService").bumpCatalogVersion(lockedSvc, "category", "updated", id); } catch (_) {}
+        broadcastCategoryUpdate(req, { action: "update", service_type: lockedSvc, category: updatedNormalized });
 
         return res.json({
             success: true,
-            message: "Category updated successfully",
+            message: "Category updated successfully.",
             category: updatedNormalized
         });
     } catch (err) {
@@ -641,97 +881,119 @@ router.delete("/:id/image", authenticateToken, adminOnly, async (req, res) => {
         const oldImg = row.category_image || row.image || null;
         await pool.query(
             `UPDATE categories
-             SET image = NULL, category_image = NULL, website_image = NULL, mobile_image = NULL, updated_at = CURRENT_TIMESTAMP
+             SET image = NULL, category_image = NULL, website_image = NULL, mobile_image = NULL, version = COALESCE(version, 1) + 1, updated_at = CURRENT_TIMESTAMP
              WHERE id = $1`,
             [id]
         );
-        if (oldImg && oldImg.includes("/uploads/categories/")) {
-            deleteOldImageIfOrphaned(oldImg, null, id);
+        const local = loadLocalCategories();
+        const lIdx = local.findIndex(c => Number(c.id) === id || Number(c.category_id) === id);
+        if (lIdx !== -1) {
+            local[lIdx] = { ...local[lIdx], image: null, category_image: null, website_image: null, mobile_image: null, appImage: null, raw_image: null, updated_at: new Date().toISOString() };
+            saveLocalCategories(local);
         }
-        try { require("../services/catalogSyncService").bumpCatalogVersion(row.service_type || "daily_essentials", "category", "image_removed", id, { image: null }); } catch (_) {}
+        if (oldImg && oldImg.includes("/uploads/categories/")) {
+            cleanupOldCategoryImage(oldImg, null, id);
+        }
+        const svc = classifyCategoryService(row);
+        try { require("../services/catalogSyncService").bumpCatalogVersion(svc, "category", "image_removed", id, { image: null }); } catch (_) {}
+        broadcastCategoryUpdate(req, { action: "update", service_type: svc, id, image: null });
         return res.json({ success: true, message: "Category image removed.", id });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
 });
 
-// DELETE CATEGORY (Admin Only — cascade-deletes all products under that category)
+// DELETE CATEGORY (Admin Only — NEVER silently deletes associated products!)
 router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
-        const local = loadLocalCategories();
-        const toDelete = local.find(c => Number(c.id) === id || Number(c.category_id) === id) || null;
-        let catName = toDelete ? (toDelete.name || toDelete.display_name || "") : "";
+        if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid category ID." });
 
+        const detachRequested = req.query.detach === "true" || req.body?.detach === true;
+        let existing = null;
         try {
-            if (!catName) {
-                const cRes = await pool.query("SELECT name FROM categories WHERE id = $1 LIMIT 1", [id]);
-                if (cRes.rows[0]) catName = cRes.rows[0].name || "";
-            }
-
-            // Find all products under this category in DB
-            const pRows = await pool.query(
-                "SELECT id FROM products WHERE category_id = $1 OR ($2 <> '' AND LOWER(COALESCE(category, '')) = LOWER($2))",
-                [id, catName]
-            ).catch(() => ({ rows: [] }));
-
-            for (const pr of (pRows.rows || [])) {
-                try {
-                    await pool.query("DELETE FROM product_variants WHERE product_id = $1", [pr.id]).catch(() => {});
-                    await pool.query("DELETE FROM products WHERE id = $1", [pr.id]);
-                } catch (_) {
-                    // If product is referenced by historical order_items/subscriptions, detach & soft-delete it so category can still be deleted
-                    await pool.query(
-                        "UPDATE products SET category_id = NULL, category = NULL, status = 'deleted', is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
-                        [pr.id]
-                    ).catch(() => {});
-                }
-            }
-
-            // Delete category itself (by id or name)
-            await pool.query("UPDATE products SET category_id = NULL WHERE category_id = $1", [id]).catch(() => {});
-            await pool.query(
-                "DELETE FROM categories WHERE id = $1 OR ($2 <> '' AND LOWER(name) = LOWER($2))",
-                [id, catName]
-            );
-        } catch (dbErr) {
-            console.warn("[DELETE CATEGORY DB WARN]", dbErr.message);
-        }
-
-        // Also delete matching products from local products.json
-        let deletedProductsCount = 0;
-        try {
-            const prodsFile = path.resolve(__dirname, "..", "data", "products.json");
-            if (fs.existsSync(prodsFile)) {
-                const prods = JSON.parse(fs.readFileSync(prodsFile, "utf-8"));
-                const nextProds = prods.filter(p => {
-                    const matchId = Number(p.category_id) === id;
-                    const matchName = catName && String(p.category || p.category_name || "").toLowerCase().trim() === catName.toLowerCase().trim();
-                    return !(matchId || matchName);
-                });
-                deletedProductsCount = prods.length - nextProds.length;
-                if (deletedProductsCount > 0) {
-                    fs.writeFileSync(prodsFile, JSON.stringify(nextProds, null, 2), "utf-8");
-                }
-            }
+            const cRes = await pool.query("SELECT * FROM categories WHERE id = $1 LIMIT 1", [id]);
+            if (cRes.rows[0]) existing = normalizeCategory(cRes.rows[0]);
         } catch (_) {}
 
-        const updated = local.filter(c => Number(c.id) !== id && Number(c.category_id) !== id);
-        saveLocalCategories(updated);
+        const local = loadLocalCategories();
+        const localMatch = local.find(c => Number(c.id) === id || Number(c.category_id) === id) || null;
+        if (!existing && localMatch) existing = normalizeCategory(localMatch);
 
-        if (toDelete) {
-            const img1 = toDelete.website_image || toDelete.image;
-            const img2 = toDelete.mobile_image || toDelete.category_image;
-            if (img1) cleanupOldCategoryImage(img1, null, id);
-            if (img2 && img2 !== img1) cleanupOldCategoryImage(img2, null, id);
+        if (!existing) {
+            return res.status(404).json({ success: false, message: `Category #${id} not found.` });
         }
 
-        broadcastCategoryUpdate(req, { action: "delete", id, deleted_products: deletedProductsCount });
+        const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.body?.service_type;
+        if (rawSvc !== undefined && String(rawSvc).trim() !== "") {
+            const reqSvc = normalizeServiceType(rawSvc, null, false);
+            if (reqSvc && reqSvc !== existing.service_type) {
+                return res.status(403).json({
+                    success: false,
+                    error: "SERVICE_MISMATCH",
+                    message: `Category #${id} belongs to ${serviceLabel(existing.service_type)}, not ${serviceLabel(reqSvc)}.`
+                });
+            }
+        }
+
+        const linkedCount = await countLinkedProducts(id, existing.name, existing.service_type);
+        if (linkedCount > 0 && !detachRequested) {
+            return res.status(409).json({
+                success: false,
+                error: "CATEGORY_HAS_PRODUCTS",
+                product_count: linkedCount,
+                message: `Cannot delete "${existing.displayName}" because ${linkedCount} product(s) belong to it. Deactivate the category to hide it safely, or explicitly unlink products first.`
+            });
+        }
+
+        if (linkedCount > 0 && detachRequested) {
+            // Safely unlink products WITHOUT deleting them
+            try {
+                await pool.query(
+                    `UPDATE products
+                     SET category_id = NULL, updated_at = CURRENT_TIMESTAMP
+                     WHERE category_id = $1
+                       AND COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = $2`,
+                    [id, existing.service_type]
+                );
+            } catch (_) {}
+            try {
+                if (fs.existsSync(PRODUCTS_FILE)) {
+                    const prods = JSON.parse(fs.readFileSync(PRODUCTS_FILE, "utf-8"));
+                    let changed = false;
+                    const nextProds = prods.map(p => {
+                        if (Number(p.category_id) === id && classifyProductService(p) === existing.service_type) {
+                            changed = true;
+                            return { ...p, category_id: null };
+                        }
+                        return p;
+                    });
+                    if (changed) fs.writeFileSync(PRODUCTS_FILE, JSON.stringify(nextProds, null, 2), "utf-8");
+                }
+            } catch (_) {}
+        }
+
+        try {
+            await pool.query("DELETE FROM categories WHERE id = $1", [id]);
+        } catch (dbErr) {
+            return res.status(500).json({ success: false, message: "Database error while deleting category: " + dbErr.message });
+        }
+
+        const updatedLocal = local.filter(c => Number(c.id) !== id && Number(c.category_id) !== id);
+        saveLocalCategories(updatedLocal);
+
+        const img1 = existing.raw_image || existing.website_image || existing.image;
+        if (img1) cleanupOldCategoryImage(img1, null, id);
+
+        try { require("../services/catalogSyncService").bumpCatalogVersion(existing.service_type, "category", "deleted", id); } catch (_) {}
+        broadcastCategoryUpdate(req, { action: "delete", service_type: existing.service_type, id, unlinked_products: linkedCount });
 
         return res.json({
             success: true,
-            message: `Category deleted along with ${deletedProductsCount} product(s) under it.`,
-            deleted_products: deletedProductsCount
+            message: linkedCount > 0
+                ? `Category deleted. ${linkedCount} product(s) were preserved and unlinked safely.`
+                : "Category deleted successfully.",
+            unlinked_products: linkedCount
         });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
