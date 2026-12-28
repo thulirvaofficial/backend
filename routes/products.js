@@ -345,7 +345,19 @@ function withVersionedProductImages(p) {
             return item;
         })
         : p.images;
-    return { ...p, image: versionedImg, images: versionedImgs, image_version: ver };
+    const manualOos = Boolean(p.manual_out_of_stock);
+    const numStock = p.stock !== undefined && p.stock !== null ? Number(p.stock) : 0;
+    const isActive = (p.status === undefined || p.status === null || String(p.status).toLowerCase() === "active") && p.is_active !== false;
+    const inStock = isActive && !manualOos && numStock > 0;
+    return {
+        ...p,
+        image: versionedImg,
+        images: versionedImgs,
+        image_version: ver,
+        manual_out_of_stock: manualOos,
+        in_stock: inStock,
+        out_of_stock: !inStock
+    };
 }
 
 /* GET SINGLE PRODUCT WITH VARIANTS & RICH CONTENT */
@@ -1271,6 +1283,46 @@ router.post("/admin/bulk-update", authenticateToken, requirePermission("products
 });
 
 /* ARCHIVE / UNARCHIVE PRODUCT (preserves product & history) */
+/* AUTHORITATIVE STOCK & OUT-OF-STOCK CONTROL (Admin / Product Manager) */
+router.patch("/:id/availability", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid product ID." });
+        const { manual_out_of_stock, stock, service_type } = req.body || {};
+        const curRes = await pool.query(
+            "SELECT id, name, stock, manual_out_of_stock, status, is_active, service_type FROM products WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
+            [id]
+        );
+        if (!curRes.rows[0]) return res.status(404).json({ success: false, message: "Product not found." });
+        const cur = curRes.rows[0];
+        if (service_type && String(service_type).toLowerCase() !== "all") {
+            const expSvc = normalizeServiceType(service_type, DAILY_SERVICE, false);
+            if (classifyProductService(cur) !== expSvc) {
+                return res.status(403).json({ success: false, message: "Service mismatch: cannot modify stock across services." });
+            }
+        }
+        const nextManual = manual_out_of_stock !== undefined ? Boolean(manual_out_of_stock) : Boolean(cur.manual_out_of_stock);
+        const nextStock = (stock !== undefined && stock !== null && stock !== "")
+            ? Math.max(0, parseInt(stock, 10) || 0)
+            : Number(cur.stock || 0);
+        const upd = await pool.query(
+            `UPDATE products
+             SET manual_out_of_stock = $1,
+                 stock = $2,
+                 version = COALESCE(version, 1) + 1,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = $3
+             RETURNING *`,
+            [nextManual, nextStock, id]
+        );
+        const row = withVersionedProductImages({ ...upd.rows[0], service_type: classifyProductService(upd.rows[0]) });
+        try { require("../services/catalogSyncService").bumpCatalogVersion(row.service_type, "product", "stock_updated", id, { stock: row.stock, manual_out_of_stock: row.manual_out_of_stock, in_stock: row.in_stock }); } catch (_) {}
+        return res.json({ success: true, product: row });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 router.post("/:id/archive", authenticateToken, requirePermission("products", "edit"), async (req, res) => {
     const id = parseInt(req.params.id, 10);
     const restore = req.body?.restore === true || req.body?.status === "active";

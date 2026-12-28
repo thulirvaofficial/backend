@@ -1608,7 +1608,8 @@ async function initializeDatabase() {
             "006_ecosystem_repair.sql",
             "007_master_dual_service_repair.sql",
             "008_master_system_upgrade.sql",
-            "009_fix_branding_and_kc_product_images.sql"
+            "009_fix_branding_and_kc_product_images.sql",
+            "010_out_of_stock_control.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1665,6 +1666,10 @@ async function initializeDatabase() {
             const p009 = pathFallback.resolve(__dirname, "..", "migrations", "009_fix_branding_and_kc_product_images.sql");
             if (fsFallback.existsSync(p009)) {
                 await runMigrationStatements(pool, "009_fix_branding_and_kc_product_images.sql", fsFallback.readFileSync(p009, "utf-8"));
+            }
+            const p010 = pathFallback.resolve(__dirname, "..", "migrations", "010_out_of_stock_control.sql");
+            if (fsFallback.existsSync(p010)) {
+                await runMigrationStatements(pool, "010_out_of_stock_control.sql", fsFallback.readFileSync(p010, "utf-8"));
             }
             await seedDualServiceDefaults(pool);
         } catch (fErr) {

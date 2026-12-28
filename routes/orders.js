@@ -368,7 +368,7 @@ router.post("/", async (req, res) => {
                 allCats = JSON.parse(fsOrderCat.readFileSync(catFile, "utf-8"));
             }
             try {
-                const pRes = await pool.query("SELECT id, name, category, category_id, stock, status FROM products");
+                const pRes = await pool.query("SELECT id, name, category, category_id, stock, status, COALESCE(manual_out_of_stock, false) AS manual_out_of_stock FROM products");
                 if (pRes.rows && pRes.rows.length) allProds = pRes.rows;
             } catch (_) { }
             if (!allProds.length && fsOrderCat.existsSync(prodFile)) {
@@ -397,9 +397,17 @@ router.post("/", async (req, res) => {
                         message: `Category '${(prod && prod.category) || it.category || "Market Fresh"}' is currently unavailable for new orders.`
                     });
                 }
-                if (prod && prod.stock !== undefined && prod.stock !== null && Number(prod.stock) < Number(it.quantity || 1)) {
-                    return res.status(400).json({
+                if (prod && prod.manual_out_of_stock === true) {
+                    return res.status(409).json({
                         success: false,
+                        error: "OUT_OF_STOCK",
+                        message: `${prod.name || it.name} is currently out of stock.`
+                    });
+                }
+                if (prod && prod.stock !== undefined && prod.stock !== null && Number(prod.stock) < Number(it.quantity || 1)) {
+                    return res.status(409).json({
+                        success: false,
+                        error: "OUT_OF_STOCK",
                         message: `Insufficient stock for ${prod.name || it.name}. Available: ${prod.stock}`
                     });
                 }
@@ -522,19 +530,21 @@ router.post("/", async (req, res) => {
             }
 
             if (productRecord) {
-                // Ensure product is active and available
-                if (productRecord.status && productRecord.status !== "active") {
-                    return res.status(400).json({
+                // Ensure product is active, not manually marked out-of-stock, and available
+                if ((productRecord.status && productRecord.status !== "active") || productRecord.manual_out_of_stock === true) {
+                    return res.status(409).json({
                         success: false,
-                        message: `Product "${productRecord.name}" is currently unavailable.`
+                        error: "OUT_OF_STOCK",
+                        message: `Product "${productRecord.name}" is currently out of stock.`
                     });
                 }
 
                 // Authoritative stock verification
                 const curStock = Number(productRecord.stock || 0);
                 if (curStock < reqQty) {
-                    return res.status(400).json({
+                    return res.status(409).json({
                         success: false,
+                        error: "OUT_OF_STOCK",
                         message: `Cannot place order. "${productRecord.name}" only has ${curStock} items available in stock.`
                     });
                 }
@@ -794,13 +804,15 @@ router.post("/", async (req, res) => {
                         const stockRes = await client.query(
                             `UPDATE products 
                              SET stock = stock - $1, updated_at = CURRENT_TIMESTAMP 
-                             WHERE id = $2 AND stock >= $1
+                             WHERE id = $2
+                               AND stock >= $1
+                               AND COALESCE(manual_out_of_stock, false) = false
                              RETURNING id, name, stock`,
                             [qty, validProdId]
                         );
                         if (stockRes.rows.length === 0) {
-                            const err = new Error(`Insufficient stock for "${prodName}". Please adjust quantity.`);
-                            err.statusCode = 400;
+                            const err = new Error(`"${prodName}" is out of stock or has insufficient quantity. Please update your cart.`);
+                            err.statusCode = 409;
                             throw err;
                         }
                         if (Number(stockRes.rows[0].stock) <= 5) {
