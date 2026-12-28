@@ -8,3 +8,4 @@ BEGIN
         UPDATE products SET manual_out_of_stock = false WHERE manual_out_of_stock IS NULL;
     END IF;
 END $$;
+
