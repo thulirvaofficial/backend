@@ -66,7 +66,7 @@ function getPgEnv(dbName) {
     return env;
 }
 
-// Operational test tables to CLEAR (children before parents for FK safety)
+// Operational test, order, billing & revenue tables to CLEAR (children before parents for FK safety)
 const OPERATIONAL_CLEAR_TABLES = [
     "support_ticket_events",
     "support_ticket_internal_notes",
@@ -77,17 +77,34 @@ const OPERATIONAL_CLEAR_TABLES = [
     "dispatch_offers",
     "delivery_assignments",
     "delivery_proofs",
+    "meat_slot_bookings",
+    "veg_pos_inventory_movements",
+    "veg_pos_bill_items",
+    "veg_pos_bills",
     "order_status_history",
     "order_items",
     "orders",
     "daily_subscription_deliveries",
     "subscription_deliveries",
     "subscription_renewals",
+    "benefit_redemptions",
+    "benefit_notification_logs",
+    "benefit_entitlements",
     "subscription_redemptions",
     "subscription_rewards_ledger",
     "subscriptions",
+    "wallet_transactions",
+    "wallet_accounts",
+    "loyalty_transactions",
+    "loyalty_accounts",
+    "cashback_transactions",
+    "cashback_accounts",
+    "deposit_records",
+    "payment_audit_logs",
     "payment_transactions",
     "payments",
+    "inventory_movements",
+    "email_dispatch_logs",
     "notification_logs",
     "notifications",
     "cart_items",
@@ -95,11 +112,48 @@ const OPERATIONAL_CLEAR_TABLES = [
     "coupon_usages",
     "offer_usages",
     "partner_earning_ledger",
+    "partner_wallet_balances",
     "partner_withdrawal_requests",
     "partner_settlements",
     "financial_audit_logs",
     "admin_audit_logs",
+    "employee_audit_logs",
+    "employee_login_history",
     "api_idempotency_keys"
+];
+
+// Runtime JSON operational fallback stores to reset to [] when executing on VPS
+// (Strictly NEVER touches users.json, products.json, categories.json, subscription_plans.json, etc.)
+const OPERATIONAL_JSON_FILES = [
+    "orders.json",
+    "subscriptions.json",
+    "subscription_deliveries.json",
+    "notifications.json",
+    "order_chats.json",
+    "order_ratings.json",
+    "customer_delivery_issues.json",
+    "support_tickets.json",
+    "support_ticket_events.json",
+    "support_ticket_internal_notes.json",
+    "support_ticket_messages.json",
+    "partner_earning_ledger.json",
+    "partner_wallet_balances.json",
+    "partner_cod_ledger.json",
+    "partner_cod_remittances.json",
+    "partner_settlements.json",
+    "partner_withdrawal_requests.json",
+    "partner_tips.json",
+    "partner_location_history.json",
+    "partner_live_locations.json",
+    "geofence_events.json",
+    "financial_audit_logs.json",
+    "cod_risk_audit_log.json",
+    "sms_delivery_logs.json",
+    "admin_2fa_sessions.json",
+    "password_reset_otps.json",
+    "veg_pos/bills.json",
+    "veg_pos/inventory_movements.json",
+    "veg_pos/audit_logs.json"
 ];
 
 // Essential tables to STRICTLY PRESERVE (verified before & after!)
@@ -107,8 +161,12 @@ const PRESERVE_TABLES = [
     "products",
     "product_variants",
     "categories",
+    "veg_pos_categories",
+    "veg_pos_products",
     "subscription_plans",
     "users",
+    "employees",
+    "roles",
     "delivery_partners",
     "serviceable_areas",
     "delivery_locations",
@@ -121,6 +179,7 @@ const PRESERVE_TABLES = [
     "banners",
     "announcements",
     "offers",
+    "benefit_offers",
     "coupons",
     "app_releases",
     "deleted_category_tombstones",
@@ -293,11 +352,26 @@ async function main() {
 
             await client.query("COMMIT");
 
+            // Also reset runtime operational JSON fallback stores so zero stale orders/revenue survive
+            const dataDir = path.resolve(__dirname, "..", "data");
+            const clearedJsonFiles = [];
+            for (const f of OPERATIONAL_JSON_FILES) {
+                const full = path.join(dataDir, f);
+                if (fs.existsSync(full)) {
+                    try {
+                        fs.writeFileSync(full, "[]", "utf8");
+                        clearedJsonFiles.push(f);
+                    } catch (_) {}
+                }
+            }
+
             const afterPreserve = await countRows(client, tableSet, PRESERVE_TABLES);
-            console.log("\n=== CLEANUP COMMITTED SUCCESSFULLY ===");
+            console.log("\n=== CLEANUP COMMITTED SUCCESSFULLY (ALL ORDERS, BILLS & REVENUE = 0) ===");
             console.log("BACKUP:", backup);
             console.log("\n[DELETED RECORD COUNTS]");
             console.table(deletedCounts);
+            console.log(`\n[CLEARED JSON FALLBACK STORES]: ${clearedJsonFiles.length} file(s)`);
+            if (clearedJsonFiles.length) console.log(clearedJsonFiles.join(", "));
             console.log("\n[PRESERVED RECORD COUNTS (VERIFIED)]");
             console.table(afterPreserve);
 
