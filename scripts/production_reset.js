@@ -21,6 +21,7 @@
 
 require("dotenv").config();
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { execFileSync } = require("child_process");
@@ -37,7 +38,33 @@ const EXECUTE = args.includes("--execute");
 const ROTATE_ADMIN = args.includes("--rotate-admin");
 const CONFIRM_DB = flagVal("--confirm-db");
 const NEW_ADMIN_EMAIL = flagVal("--admin-email");
-const BACKUP_DIR = flagVal("--backup-dir") || "/var/backups/thulirva-reset";
+const BACKUP_DIR = flagVal("--backup-dir") || path.join(os.homedir(), "thulirva-backups");
+
+function getPgConfig() {
+    if (process.env.DATABASE_URL) {
+        return { connectionString: process.env.DATABASE_URL };
+    }
+    return {
+        host: process.env.DB_HOST || process.env.PGHOST || "127.0.0.1",
+        port: Number(process.env.DB_PORT || process.env.PGPORT || 5432),
+        database: process.env.DB_NAME || process.env.PGDATABASE,
+        user: process.env.DB_USER || process.env.PGUSER,
+        password: String(process.env.DB_PASSWORD ?? process.env.PGPASSWORD ?? "")
+    };
+}
+
+function getPgEnv(dbName) {
+    const cfg = getPgConfig();
+    const env = { ...process.env };
+    if (!env.DATABASE_URL) {
+        env.PGHOST = String(cfg.host || "127.0.0.1");
+        env.PGPORT = String(cfg.port || 5432);
+        env.PGDATABASE = String(dbName || cfg.database || "");
+        if (cfg.user) env.PGUSER = String(cfg.user);
+        if (cfg.password) env.PGPASSWORD = String(cfg.password);
+    }
+    return env;
+}
 
 // Operational test tables to CLEAR (children before parents for FK safety)
 const OPERATIONAL_CLEAR_TABLES = [
@@ -126,7 +153,7 @@ function runVerifiedBackup(dbName) {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const dumpFile = path.join(BACKUP_DIR, `${dbName}_pre_reset_${stamp}.dump`);
 
-    const env = { ...process.env };
+    const env = getPgEnv(dbName);
     const dumpArgs = process.env.DATABASE_URL
         ? ["-Fc", "-f", dumpFile, process.env.DATABASE_URL]
         : ["-Fc", "-f", dumpFile, dbName];
@@ -167,17 +194,7 @@ function generateStrongPassword() {
 }
 
 async function main() {
-    const pool = new Pool(
-        process.env.DATABASE_URL
-            ? { connectionString: process.env.DATABASE_URL }
-            : {
-                host: process.env.PGHOST || "127.0.0.1",
-                port: Number(process.env.PGPORT || 5432),
-                database: process.env.PGDATABASE,
-                user: process.env.PGUSER,
-                password: process.env.PGPASSWORD
-            }
-    );
+    const pool = new Pool(getPgConfig());
 
     const client = await pool.connect();
     try {
@@ -197,7 +214,8 @@ async function main() {
 
         if (!EXECUTE) {
             console.log("\n[DRY-RUN COMPLETE] Zero rows were modified.");
-            console.log(`To execute on '${dbName}', re-run with: --confirm-db=${dbName} --execute`);
+            console.log("To execute backup + cleanup + admin rotation, run:");
+            console.log(`node scripts/production_reset.js --confirm-db=${dbName} --execute --rotate-admin --admin-email=admin@thulirva.com`);
             return;
         }
 
@@ -304,3 +322,4 @@ main().catch((err) => {
     console.error("[PRODUCTION RESET ERROR]:", err.message);
     process.exit(1);
 });
+
