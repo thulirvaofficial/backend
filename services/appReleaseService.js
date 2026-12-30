@@ -23,18 +23,71 @@ function normalizeAppKey(raw, fallback = "thulirva") {
     return VALID_APP_KEYS.includes(fallback) ? fallback : "thulirva";
 }
 
-function resolveAppStorageDir(appKey) {
-    const safeKey = normalizeAppKey(appKey);
+function resolveAppBaseDir() {
     const vpsBase = process.env.APP_RELEASES_DIR ? path.resolve(process.env.APP_RELEASES_DIR) : null;
     if (vpsBase && fs.existsSync(vpsBase)) {
-        const sub = path.join(vpsBase, safeKey);
-        if (!fs.existsSync(sub)) fs.mkdirSync(sub, { recursive: true });
-        return sub;
+        return vpsBase;
+    }
+    const defaultVps = "/var/www/app-releases";
+    if (process.platform !== "win32" && fs.existsSync(defaultVps)) {
+        return defaultVps;
     }
     const localBase = path.resolve(__dirname, "..", "public", "uploads", "apks");
-    const localSub = path.join(localBase, safeKey);
-    if (!fs.existsSync(localSub)) fs.mkdirSync(localSub, { recursive: true });
-    return localSub;
+    if (!fs.existsSync(localBase)) fs.mkdirSync(localBase, { recursive: true });
+    return localBase;
+}
+
+function resolveAppStorageDir(appKey) {
+    const safeKey = String(appKey || "").toLowerCase().trim() === ".tmp"
+        ? ".tmp"
+        : (String(appKey || "").toLowerCase().trim() === "backups" ? "backups" : normalizeAppKey(appKey));
+    const base = resolveAppBaseDir();
+    const sub = path.join(base, safeKey);
+    if (!fs.existsSync(sub)) fs.mkdirSync(sub, { recursive: true });
+    return sub;
+}
+
+function resolveBackupStorageDir() {
+    return resolveAppStorageDir("backups");
+}
+
+function findExistingApkPath(release) {
+    if (!release) return null;
+    const rawName = release.apk_filename || (release.apk_path ? path.basename(String(release.apk_path).replace(/\\/g, "/")) : "");
+    const filename = rawName ? path.basename(rawName) : "";
+    if (!filename || filename.includes("..")) return null;
+
+    const safeApp = normalizeAppKey(release.app_key || "thulirva");
+    const legacyBase = path.resolve(__dirname, "..", "public", "uploads", "apks");
+    const candidates = [];
+
+    if (process.env.APP_RELEASES_DIR) {
+        const envDir = path.resolve(process.env.APP_RELEASES_DIR);
+        candidates.push(
+            path.join(envDir, safeApp, filename),
+            path.join(envDir, "backups", filename),
+            path.join(envDir, filename)
+        );
+    }
+    if (process.platform !== "win32") {
+        candidates.push(
+            path.join("/var/www/app-releases", safeApp, filename),
+            path.join("/var/www/app-releases", "backups", filename)
+        );
+    }
+    candidates.push(
+        path.join(legacyBase, safeApp, filename),
+        path.join(legacyBase, filename),
+        path.join(legacyBase, "backups", filename)
+    );
+
+    for (const c of candidates) {
+        if (fs.existsSync(c)) return c;
+    }
+    if (release.apk_path && fs.existsSync(release.apk_path)) {
+        return release.apk_path;
+    }
+    return null;
 }
 
 /**
@@ -388,6 +441,7 @@ async function getReleaseById(id) {
  * Create a new release
  */
 async function createRelease({
+    appKey = "thulirva",
     version,
     versionCode,
     releaseTitle,
@@ -398,16 +452,18 @@ async function createRelease({
     apkPath,
     apkFilename,
     fileSizeBytes,
+    signatureVerified = false,
     uploadedBy = "admin"
 }) {
     if (!version || !versionCode || !releaseTitle || !apkPath) {
         throw new Error("Missing required release fields: version, versionCode, releaseTitle, and APK file are required.");
     }
+    const safeApp = normalizeAppKey(appKey);
+    const pkgName = APP_PACKAGE_NAMES[safeApp] || APP_PACKAGE_NAMES.thulirva;
 
-    // Create a backup copy in uploads/apks/backups/ so previous versions are always preserved
+    // Create a durable backup copy outside git repo so previous versions are always preserved for rollback
     try {
-        const backupsDir = path.resolve(__dirname, "..", "public", "uploads", "apks", "backups");
-        if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
+        const backupsDir = resolveBackupStorageDir();
         const bkpFile = path.join(backupsDir, apkFilename || path.basename(apkPath));
         if (fs.existsSync(apkPath) && !fs.existsSync(bkpFile)) {
             fs.copyFileSync(apkPath, bkpFile);
@@ -430,6 +486,9 @@ async function createRelease({
 
     const releaseData = {
         release_id: releaseId,
+        app_key: safeApp,
+        package_name: pkgName,
+        signature_verified: Boolean(signatureVerified),
         version: version.trim(),
         version_code: parseInt(versionCode, 10),
         release_title: releaseTitle.trim(),
@@ -452,51 +511,70 @@ async function createRelease({
 
     if (isDbOnline()) {
         try {
-            // If publishing directly, unpublish other releases
-            if (status === "published") {
-                await pool.query(
-                    `UPDATE app_releases SET status = 'archived', updated_at = NOW() WHERE status = 'published'`
+            // Atomic pointer update: archive ONLY previous published releases for the SAME app_key
+            const client = await pool.connect();
+            let created = null;
+            try {
+                await client.query("BEGIN");
+                if (status === "published") {
+                    await client.query(
+                        `UPDATE app_releases
+                         SET status = 'archived', updated_at = NOW()
+                         WHERE status = 'published' AND COALESCE(NULLIF(app_key, ''), 'thulirva') = $1`,
+                        [safeApp]
+                    );
+                }
+
+                const insertRes = await client.query(
+                    `INSERT INTO app_releases (
+                        release_id, app_key, package_name, signature_verified,
+                        version, version_code, release_title, release_notes,
+                        release_date, apk_path, apk_filename, file_size_bytes, file_size_formatted,
+                        checksum_sha256, min_supported_version, is_mandatory, status, download_count,
+                        uploaded_by, published_at, created_at, updated_at
+                    ) VALUES (
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+                    ) RETURNING *`,
+                    [
+                        releaseData.release_id,
+                        releaseData.app_key,
+                        releaseData.package_name,
+                        releaseData.signature_verified,
+                        releaseData.version,
+                        releaseData.version_code,
+                        releaseData.release_title,
+                        releaseData.release_notes,
+                        releaseData.release_date,
+                        releaseData.apk_path,
+                        releaseData.apk_filename,
+                        releaseData.file_size_bytes,
+                        releaseData.file_size_formatted,
+                        releaseData.checksum_sha256,
+                        releaseData.min_supported_version,
+                        releaseData.is_mandatory,
+                        releaseData.status,
+                        releaseData.download_count,
+                        releaseData.uploaded_by,
+                        releaseData.published_at,
+                        releaseData.created_at,
+                        releaseData.updated_at
+                    ]
                 );
+                await client.query("COMMIT");
+                created = insertRes.rows[0];
+            } catch (txErr) {
+                await client.query("ROLLBACK");
+                throw txErr;
+            } finally {
+                client.release();
             }
-
-            const insertRes = await pool.query(
-                `INSERT INTO app_releases (
-                    release_id, version, version_code, release_title, release_notes, 
-                    release_date, apk_path, apk_filename, file_size_bytes, file_size_formatted, 
-                    checksum_sha256, min_supported_version, is_mandatory, status, download_count, 
-                    uploaded_by, published_at, created_at, updated_at
-                ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
-                ) RETURNING *`,
-                [
-                    releaseData.release_id,
-                    releaseData.version,
-                    releaseData.version_code,
-                    releaseData.release_title,
-                    releaseData.release_notes,
-                    releaseData.release_date,
-                    releaseData.apk_path,
-                    releaseData.apk_filename,
-                    releaseData.file_size_bytes,
-                    releaseData.file_size_formatted,
-                    releaseData.checksum_sha256,
-                    releaseData.min_supported_version,
-                    releaseData.is_mandatory,
-                    releaseData.status,
-                    releaseData.download_count,
-                    releaseData.uploaded_by,
-                    releaseData.published_at,
-                    releaseData.created_at,
-                    releaseData.updated_at
-                ]
-            );
-
-            const created = insertRes.rows[0];
 
             // Sync with JSON fallback
             const jsonList = readJsonReleases();
             if (status === "published") {
-                jsonList.forEach((r) => { if (r.status === "published") r.status = "archived"; });
+                jsonList.forEach((r) => {
+                    if (r.status === "published" && normalizeAppKey(r.app_key) === safeApp) r.status = "archived";
+                });
             }
             jsonList.unshift(created);
             writeJsonReleases(jsonList);
@@ -514,7 +592,9 @@ async function createRelease({
     // Fallback JSON creation
     const jsonList = readJsonReleases();
     if (status === "published") {
-        jsonList.forEach((r) => { if (r.status === "published") r.status = "archived"; });
+        jsonList.forEach((r) => {
+            if (r.status === "published" && normalizeAppKey(r.app_key) === safeApp) r.status = "archived";
+        });
     }
     releaseData.id = Date.now();
     jsonList.unshift(releaseData);
@@ -536,27 +616,43 @@ async function publishRelease(id, adminUser = "admin") {
         throw new Error("Release not found");
     }
 
+    // Prevent publishing a release whose APK binary is missing on disk
+    if (!findExistingApkPath(existing)) {
+        throw new Error(`Cannot publish v${existing.version}: APK binary is missing on server disk.`);
+    }
+
+    const safeApp = normalizeAppKey(existing.app_key || "thulirva");
     const now = new Date();
 
     if (isDbOnline()) {
         try {
-            // Unpublish current active releases
-            await pool.query(
-                `UPDATE app_releases 
-                 SET status = 'archived', updated_at = NOW() 
-                 WHERE status = 'published' AND id != $1`,
-                [existing.id]
-            );
+            const client = await pool.connect();
+            let updated = null;
+            try {
+                await client.query("BEGIN");
+                // Unpublish ONLY current active releases for this same app_key
+                await client.query(
+                    `UPDATE app_releases
+                     SET status = 'archived', updated_at = NOW()
+                     WHERE status = 'published' AND id != $1 AND COALESCE(NULLIF(app_key, ''), 'thulirva') = $2`,
+                    [existing.id, safeApp]
+                );
 
-            // Set this one as published
-            const res = await pool.query(
-                `UPDATE app_releases 
-                 SET status = 'published', published_at = NOW(), updated_at = NOW() 
-                 WHERE id = $1 RETURNING *`,
-                [existing.id]
-            );
-
-            const updated = res.rows[0];
+                // Set this one as published
+                const res = await client.query(
+                    `UPDATE app_releases
+                     SET status = 'published', published_at = NOW(), updated_at = NOW()
+                     WHERE id = $1 RETURNING *`,
+                    [existing.id]
+                );
+                await client.query("COMMIT");
+                updated = res.rows[0];
+            } catch (txErr) {
+                await client.query("ROLLBACK");
+                throw txErr;
+            } finally {
+                client.release();
+            }
 
             // JSON sync
             const jsonList = readJsonReleases();
@@ -565,7 +661,7 @@ async function publishRelease(id, adminUser = "admin") {
                     r.status = "published";
                     r.published_at = now;
                     r.updated_at = now;
-                } else if (r.status === "published") {
+                } else if (r.status === "published" && normalizeAppKey(r.app_key) === safeApp) {
                     r.status = "archived";
                 }
             });
@@ -587,7 +683,7 @@ async function publishRelease(id, adminUser = "admin") {
             r.published_at = now;
             r.updated_at = now;
             publishedItem = r;
-        } else if (r.status === "published") {
+        } else if (r.status === "published" && normalizeAppKey(r.app_key) === safeApp) {
             r.status = "archived";
         }
     });
@@ -658,15 +754,7 @@ async function rollbackRelease(id, adminUser = "admin") {
         throw new Error("Target rollback release not found");
     }
 
-    const apksDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
-    const backupsDir = path.join(apksDir, "backups");
-    const fname = target.apk_filename || (target.apk_path ? path.basename(target.apk_path.replace(/\\/g, "/")) : "");
-    const hasBinary =
-        (target.apk_path && fs.existsSync(target.apk_path)) ||
-        (fname && fs.existsSync(path.join(apksDir, fname))) ||
-        (fname && fs.existsSync(path.join(backupsDir, fname)));
-
-    if (!hasBinary) {
+    if (!findExistingApkPath(target)) {
         throw new Error(`Cannot rollback: APK binary for version ${target.version} is missing on server disk.`);
     }
 
@@ -840,7 +928,10 @@ module.exports = {
     VALID_APP_KEYS,
     APP_PACKAGE_NAMES,
     normalizeAppKey,
+    resolveAppBaseDir,
     resolveAppStorageDir,
+    resolveBackupStorageDir,
+    findExistingApkPath,
     validateApkFile,
     auditRelease,
     getLatestPublishedRelease,

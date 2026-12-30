@@ -3,8 +3,11 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const {
+    VALID_APP_KEYS,
     normalizeAppKey,
+    resolveAppBaseDir,
     resolveAppStorageDir,
+    findExistingApkPath,
     validateApkFile,
     auditRelease,
     APP_PACKAGE_NAMES,
@@ -24,21 +27,19 @@ const {
 const publicRouter = express.Router();
 const adminRouter = express.Router();
 
-// Setup Multer Storage for APKs
-const apksDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
-if (!fs.existsSync(apksDir)) {
-    fs.mkdirSync(apksDir, { recursive: true });
-}
-
+// Setup Multer staging storage OUTSIDE git working tree when APP_RELEASES_DIR exists
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        cb(null, apksDir);
+        try {
+            cb(null, resolveAppStorageDir(".tmp"));
+        } catch (err) {
+            cb(err);
+        }
     },
     filename: (req, file, cb) => {
         const ext = path.extname(file.originalname) || ".apk";
-        const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_");
         const uniqueSuffix = Date.now() + "_" + Math.round(Math.random() * 1e5);
-        cb(null, `thulirva_v${uniqueSuffix}${ext}`);
+        cb(null, `upload_${uniqueSuffix}${ext}.part`);
     }
 });
 
@@ -154,31 +155,39 @@ publicRouter.get("/check", async (req, res) => {
 });
 
 /**
- * Helper to resolve actual APK file path across OS boundaries (Linux VPS vs Windows dev)
+ * GET /api/app/releases/health
+ * Verifies durable APK storage health & whether each app's published binary exists on disk
+ */
+publicRouter.get("/health", async (req, res) => {
+    try {
+        const baseDir = resolveAppBaseDir();
+        const apps = {};
+        for (const k of VALID_APP_KEYS) {
+            const latest = await getLatestPublishedRelease(k);
+            const resolved = latest ? findExistingApkPath(latest) : null;
+            apps[k] = {
+                published: Boolean(latest),
+                version: latest?.version || null,
+                version_code: latest?.version_code || null,
+                binary_present: Boolean(resolved),
+                filename: latest?.apk_filename || null
+            };
+        }
+        res.json({
+            success: true,
+            storage_mode: baseDir.includes("/var/www/app-releases") ? "persistent_external" : "local_uploads",
+            apps
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * Helper to resolve actual APK file path across durable VPS storage & legacy paths
  */
 function resolveApkFilePath(release) {
-    if (!release) return null;
-    const baseDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
-    const backupsDir = path.join(baseDir, "backups");
-    const rawName = release.apk_filename || (release.apk_path ? path.basename(release.apk_path.replace(/\\/g, "/")) : "");
-    const filename = rawName ? path.basename(rawName) : "";
-    if (!filename || filename.includes("..")) return null;
-    const appDir = resolveAppStorageDir(release.app_key || "thulirva");
-    const candidates = [
-        path.join(appDir, filename),
-        path.join(baseDir, filename),
-        path.join(backupsDir, filename)
-    ];
-    if (process.env.APP_RELEASES_DIR) {
-        candidates.unshift(path.join(path.resolve(process.env.APP_RELEASES_DIR), normalizeAppKey(release.app_key), filename));
-    }
-    for (const c of candidates) {
-        if (fs.existsSync(c)) return c;
-    }
-    if (release.apk_path && fs.existsSync(release.apk_path)) {
-        return release.apk_path;
-    }
-    return null;
+    return findExistingApkPath(release);
 }
 
 /**
@@ -196,6 +205,15 @@ publicRouter.get("/download", async (req, res) => {
         const filePath = resolveApkFilePath(latest);
         if (!filePath) {
             console.error(`[DOWNLOAD ERROR] APK file not found for ${appKey}: ${latest.apk_filename}`);
+            if (String(req.headers.accept || "").includes("application/json")) {
+                return res.status(404).json({
+                    success: false,
+                    error: "APK_BINARY_MISSING",
+                    app_key: appKey,
+                    version: latest.version,
+                    message: "APK binary file not found on server disk. Please re-upload the signed APK via Admin Panel -> App Releases."
+                });
+            }
             return res.status(404).send("APK binary file not found on server disk. Please upload the APK via the Admin Panel.");
         }
 
@@ -354,7 +372,7 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
         const targetDir = resolveAppStorageDir(safeApp);
         const adminUser = req.user ? (req.user.name || req.user.email || "Admin") : "Admin";
 
-        // Move to safe app-specific release directory with unique versioned filename
+        // Atomic publish move into durable app-specific release dir with immutable versioned filename
         const cleanVer = String(version).trim().replace(/[^a-zA-Z0-9._-]/g, "_");
         const cleanCode = String(version_code).trim().replace(/[^0-9]/g, "") || "1";
         let versionedFilename = `${safeApp}-v${cleanVer}-b${cleanCode}.apk`;
@@ -365,11 +383,17 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
         }
         try {
             fs.renameSync(req.file.path, versionedPath);
-            req.file.path = versionedPath;
-            req.file.filename = versionedFilename;
-        } catch (_) {}
+        } catch (renameErr) {
+            // Cross-device fallback
+            fs.copyFileSync(req.file.path, versionedPath);
+            try { fs.unlinkSync(req.file.path); } catch (_) {}
+        }
+        try { fs.chmodSync(versionedPath, 0o644); } catch (_) {}
+        req.file.path = versionedPath;
+        req.file.filename = versionedFilename;
 
         const newRelease = await createRelease({
+            appKey: safeApp,
             version,
             versionCode: version_code,
             releaseTitle: release_title,
@@ -380,19 +404,9 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
             apkPath: req.file.path,
             apkFilename: req.file.filename,
             fileSizeBytes: req.file.size,
+            signatureVerified: Boolean(validation.signatureVerified),
             uploadedBy: adminUser
         });
-        // Persist multi-app metadata safely when Migration 012 is active
-        try {
-            const { pool } = require("../config/database");
-            await pool.query(
-                "UPDATE app_releases SET app_key = $1, package_name = $2, signature_verified = $3 WHERE id = $4",
-                [safeApp, APP_PACKAGE_NAMES[safeApp], Boolean(validation.signatureVerified), newRelease.id]
-            );
-            newRelease.app_key = safeApp;
-            newRelease.package_name = APP_PACKAGE_NAMES[safeApp];
-            newRelease.signature_verified = Boolean(validation.signatureVerified);
-        } catch (_) {}
         auditRelease("upload_release", adminUser, newRelease, `Uploaded ${safeApp} v${newRelease.version} (sig=${validation.scheme})`);
 
         res.status(201).json({

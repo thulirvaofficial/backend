@@ -653,6 +653,15 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
         local.sort((a, b) => a.display_order - b.display_order || a.id - b.id);
         saveLocalCategories(local);
 
+        // Explicitly clear any prior tombstone ONLY when an admin intentionally recreates this category
+        try {
+            await pool.query(
+                `DELETE FROM deleted_category_tombstones
+                 WHERE service_type = $1 AND LOWER(category_key) IN (LOWER($2), LOWER($3))`,
+                [catServiceType, categoryKey, catSlug]
+            );
+        } catch (_) {}
+
         try { require("../services/catalogSyncService").bumpCatalogVersion(catServiceType, "category", "created", createdCategory.id); } catch (_) {}
         broadcastCategoryUpdate(req, { action: "create", service_type: catServiceType, category: createdCategory });
 
@@ -978,6 +987,21 @@ router.delete("/:id", authenticateToken, adminOnly, async (req, res) => {
         } catch (dbErr) {
             return res.status(500).json({ success: false, message: "Database error while deleting category: " + dbErr.message });
         }
+
+        // Persist tombstone so startup seeders / deployments never resurrect this deleted category
+        try {
+            const adminActor = req.user ? (req.user.email || req.user.name || "admin") : "admin";
+            const tKey = sanitizeCategoryKey(existing.category_key || existing.slug || existing.name);
+            if (tKey) {
+                await pool.query(
+                    `INSERT INTO deleted_category_tombstones (category_key, name, service_type, deleted_by, reason)
+                     VALUES ($1, $2, $3, $4, 'Deleted via Admin Category Management')
+                     ON CONFLICT (category_key, service_type)
+                     DO UPDATE SET name = EXCLUDED.name, deleted_by = EXCLUDED.deleted_by, deleted_at = CURRENT_TIMESTAMP`,
+                    [tKey, existing.name, existing.service_type, adminActor]
+                );
+            }
+        } catch (_) {}
 
         const updatedLocal = local.filter(c => Number(c.id) !== id && Number(c.category_id) !== id);
         saveLocalCategories(updatedLocal);

@@ -57,6 +57,8 @@ const DEFAULT_BANNER = {
     button_label: "Shop Now",
     destination: "/pages/shop.html",
     service_type: "daily_essentials",
+    aspect_ratio: "1:1",
+    recommended_size: "1080x1080",
     is_active: true,
     is_default: true,
     sort_order: 1
@@ -70,6 +72,8 @@ const DEFAULT_KC_BANNER = {
     button_label: "Pre-Order Now",
     destination: "/kc/shop.html",
     service_type: "meat_seafood",
+    aspect_ratio: "1:1",
+    recommended_size: "1080x1080",
     is_active: true,
     is_default: true,
     sort_order: 1

@@ -25,6 +25,17 @@ jobs:
           script: |
             cd /var/www/thulirva/backend
 
+            # Preserve any legacy APKs stored inside the git working tree BEFORE resetting repo
+            sudo mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin /var/www/app-releases/backups /var/www/app-releases/.tmp 2>/dev/null || mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin /var/www/app-releases/backups /var/www/app-releases/.tmp 2>/dev/null || true
+            if [ -d public/uploads/apks ]; then
+              cp -n public/uploads/apks/*.apk /var/www/app-releases/thulirva/ 2>/dev/null || true
+              for k in thulirva kc delivery admin backups; do
+                if [ -d "public/uploads/apks/$k" ]; then
+                  cp -n "public/uploads/apks/$k/"*.apk "/var/www/app-releases/$k/" 2>/dev/null || true
+                fi
+              done
+            fi
+
             git fetch origin main
             git reset --hard origin/main
 
@@ -59,17 +70,20 @@ jobs:
 
             npm install --omit=dev
 
-            # Ensure upload directories and self-hosted app release directories exist
+            # Ensure upload directories and self-hosted app release directories exist OUTSIDE git repo
             mkdir -p public/uploads/profiles public/uploads/partners public/uploads/delivery_proofs public/uploads/attendance public/uploads/announcements public/uploads/apks public/uploads/veg_pos
-            sudo mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin 2>/dev/null || mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin 2>/dev/null || true
+            sudo mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin /var/www/app-releases/backups /var/www/app-releases/.tmp 2>/dev/null || mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin /var/www/app-releases/backups /var/www/app-releases/.tmp 2>/dev/null || true
             sudo chown -R $(whoami):$(whoami) /var/www/app-releases 2>/dev/null || true
             chmod -R 755 /var/www/app-releases 2>/dev/null || true
+            find /var/www/app-releases -type f -name "*.apk" -exec chmod 644 {} + 2>/dev/null || true
             chmod -R 775 public/uploads 2>/dev/null || true
             if [ -f .env ] && ! grep -q "^APP_RELEASES_DIR=" .env; then
               echo "APP_RELEASES_DIR=/var/www/app-releases" >> .env
+            elif [ -f .env ]; then
+              sed -i 's|^APP_RELEASES_DIR=.*|APP_RELEASES_DIR=/var/www/app-releases|g' .env
             fi
 
-            # Configure Nginx client_max_body_size 150M to allow APK uploads
+            # Configure Nginx client_max_body_size 150M + durable /app-releases/ static alias with APK MIME type
             if [ -f /etc/nginx/nginx.conf ]; then
               if ! grep -q "client_max_body_size" /etc/nginx/nginx.conf; then
                 sudo sed -i '/http {/a \    client_max_body_size 150M;' /etc/nginx/nginx.conf 2>/dev/null || true
@@ -83,6 +97,9 @@ jobs:
                 sudo sed -i 's/client_max_body_size .*/client_max_body_size 150M;/g' "$site" 2>/dev/null || true
                 if ! grep -q "location /uploads/" "$site"; then
                   sudo sed -i '/location \/api/i \    location /uploads/ {\n        proxy_pass http://127.0.0.1:5500/uploads/;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n    }\n' "$site" 2>/dev/null || true
+                fi
+                if ! grep -q "location /app-releases/" "$site" && grep -q "location /api" "$site"; then
+                  sudo awk 'BEGIN{done=0} !done && /location \/api/{print "    location /app-releases/ {\n        alias /var/www/app-releases/;\n        types { application/vnd.android.package-archive apk; }\n        default_type application/vnd.android.package-archive;\n        autoindex off;\n        add_header X-Content-Type-Options nosniff;\n        location ~ /\\.tmp/ { deny all; }\n    }\n"; done=1} {print}' "$site" > /tmp/nginx_site.tmp && sudo mv /tmp/nginx_site.tmp "$site" || true
                 fi
               fi
             done
@@ -144,5 +161,9 @@ jobs:
 
             echo "=== MAPS CONFIG STATUS (MASKED) ==="
             curl -s http://127.0.0.1:5500/api/serviceability/maps-config | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(JSON.stringify({keyConfigured:j.keyConfigured,geocodingConfigured:j.geocodingConfigured,reason:j.reason}));}catch(e){console.log('parse_err');}});" || true
+
+            echo "=== APK STORAGE CHECK ==="
+            ls -lh /var/www/app-releases/thulirva/ 2>/dev/null || true
+            curl -s http://127.0.0.1:5500/api/app/releases/health || true
 
             echo "Backend deployment successful"

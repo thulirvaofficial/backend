@@ -1611,7 +1611,8 @@ async function initializeDatabase() {
             "009_fix_branding_and_kc_product_images.sql",
             "010_out_of_stock_control.sql",
             "011_subscription_benefits_system.sql",
-            "012_multi_app_distribution.sql"
+            "012_multi_app_distribution.sql",
+            "013_category_tombstones_and_seed_guard.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1681,6 +1682,10 @@ async function initializeDatabase() {
             if (fsFallback.existsSync(p012)) {
                 await runMigrationStatements(pool, "012_multi_app_distribution.sql", fsFallback.readFileSync(p012, "utf-8"));
             }
+            const p013 = pathFallback.resolve(__dirname, "..", "migrations", "013_category_tombstones_and_seed_guard.sql");
+            if (fsFallback.existsSync(p013)) {
+                await runMigrationStatements(pool, "013_category_tombstones_and_seed_guard.sql", fsFallback.readFileSync(p013, "utf-8"));
+            }
             await seedDualServiceDefaults(pool);
         } catch (fErr) {
             schemaDiagnostics.failedStatements.push({ file: "006_fallback", index: 0, error: fErr.message, statement: "fallback" });
@@ -1700,9 +1705,20 @@ async function syncAuthoritativeData(customPool = pool) {
         const existingCatCount = catCountRes.rows?.[0]?.cnt || 0;
         const catFile = path.resolve(__dirname, "..", "data", "categories.json");
         if (existingCatCount === 0 && fs.existsSync(catFile)) {
+            const tombRes = await customPool.query("SELECT LOWER(category_key) AS ck, LOWER(COALESCE(name,'')) AS nm, LOWER(service_type) AS svc FROM deleted_category_tombstones").catch(() => ({ rows: [] }));
+            const tombSet = new Set((tombRes.rows || []).flatMap(r => [
+                `${r.svc}:${r.ck}`,
+                r.nm ? `${r.svc}:${r.nm}` : ""
+            ]).filter(Boolean));
             const rawCats = fs.readFileSync(catFile, "utf-8");
             const cats = JSON.parse(rawCats);
             for (const c of cats) {
+                const cSvc = String(c.service_type || "daily_essentials").toLowerCase();
+                const cKey = String(c.category_key || c.slug || c.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+                const cName = String(c.name || c.category_name || "").toLowerCase().trim();
+                if (tombSet.has(`${cSvc}:${cKey}`) || tombSet.has(`${cSvc}:${cName}`)) {
+                    continue;
+                }
                 try {
                     await customPool.query(`
                         INSERT INTO categories (
@@ -1903,18 +1919,18 @@ async function seedDualServiceDefaults(customPool = pool) {
             }
         }
 
-        // 3. Ensure Eggs category (Daily Essentials) and Meat & Seafood categories exist
+        // 3. Ensure Meat & Seafood (KC) categories exist ONLY if not tombstoned by Admin.
+        // Thulirva (daily_essentials) 'Eggs' category is permanently removed and MUST NOT be re-seeded.
+        const tombstoneRes = await customPool.query(
+            "SELECT LOWER(category_key) AS ck, LOWER(COALESCE(name, '')) AS nm, LOWER(service_type) AS svc FROM deleted_category_tombstones"
+        ).catch(() => ({ rows: [] }));
+        const tombstones = new Set((tombstoneRes.rows || []).flatMap(r => [
+            `${r.svc}:${r.ck}`,
+            `${r.svc}:${r.ck.replace(/_/g, "-")}`,
+            r.nm ? `${r.svc}:${r.nm}` : ""
+        ]).filter(Boolean));
+
         const ensureCategories = [
-            {
-                name: "Eggs",
-                display_name: "Fresh Eggs",
-                slug: "eggs",
-                emoji: "🥚",
-                description: "Fresh country eggs and white eggs packed hygienically for everyday family nutrition.",
-                image: "/assets/images/products/country_eggs.jpg",
-                service_type: "daily_essentials",
-                display_order: 8
-            },
             {
                 name: "Fresh Chicken",
                 display_name: "Fresh Chicken",
@@ -2003,9 +2019,17 @@ async function seedDualServiceDefaults(customPool = pool) {
 
         for (const c of ensureCategories) {
             const altSlug = c.slug.replace(/_/g, "-");
+            const cSvc = String(c.service_type || "daily_essentials").toLowerCase();
+            if (
+                tombstones.has(`${cSvc}:${c.slug.toLowerCase()}`) ||
+                tombstones.has(`${cSvc}:${altSlug.toLowerCase()}`) ||
+                tombstones.has(`${cSvc}:${c.name.toLowerCase()}`)
+            ) {
+                continue;
+            }
             const exists = await customPool.query(
-                "SELECT id FROM categories WHERE LOWER(slug) IN (LOWER($1), LOWER($2)) OR LOWER(name) = LOWER($3) LIMIT 1",
-                [c.slug, altSlug, c.name]
+                "SELECT id FROM categories WHERE COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = $4 AND (LOWER(slug) IN (LOWER($1), LOWER($2)) OR LOWER(name) = LOWER($3)) LIMIT 1",
+                [c.slug, altSlug, c.name, cSvc]
             ).catch(() => ({ rows: [] }));
 
             if (!exists.rows || exists.rows.length === 0) {
@@ -2021,58 +2045,17 @@ async function seedDualServiceDefaults(customPool = pool) {
                     console.warn(`[SEED CAT WARN] ${c.name}:`, e.message);
                 });
             } else {
+                // Non-destructive: only backfill empty slug/category_key without overwriting admin-managed values
                 await customPool.query(
-                    `UPDATE categories SET service_type = $1, slug = COALESCE(NULLIF(slug, ''), $2), category_key = COALESCE(NULLIF(category_key, ''), $2) WHERE id = $3`,
-                    [c.service_type, c.slug, exists.rows[0].id]
+                    `UPDATE categories SET slug = COALESCE(NULLIF(slug, ''), $1), category_key = COALESCE(NULLIF(category_key, ''), $1) WHERE id = $2`,
+                    [c.slug, exists.rows[0].id]
                 ).catch((e) => console.warn(`[SEED CAT UPDATE WARN] ${c.name}:`, e.message));
             }
         }
         await customPool.query("SELECT setval('categories_id_seq', (SELECT GREATEST(MAX(id), 1) FROM categories))").catch(() => {});
 
-        // 4. Ensure starter Eggs products if none exist under Eggs category
-        const eggsCatRes = await customPool.query("SELECT id FROM categories WHERE LOWER(slug) = 'eggs' LIMIT 1").catch(() => ({ rows: [] }));
-        if (eggsCatRes.rows?.[0]?.id) {
-            const eggsCatId = eggsCatRes.rows[0].id;
-            const eggsProdCheck = await customPool.query(
-                "SELECT COUNT(*)::int AS cnt FROM products WHERE category_id = $1 AND status <> 'deleted'",
-                [eggsCatId]
-            ).catch(() => ({ rows: [{ cnt: 0 }] }));
-            if ((eggsProdCheck.rows?.[0]?.cnt || 0) === 0) {
-                const countryEggRes = await customPool.query(
-                    `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
-                     VALUES ('Country Eggs (Nattu Kozhi Mutta)', 'Rich protein country eggs from free-foraging hens.', 'Naturally nutritious brown-shelled country eggs, hygienically cleaned and packed.', $1, 90, 105, 'THU-EGG-CTY-6', 120, '6 Eggs', '/assets/images/products/country_eggs.jpg', 'Fresh Daily', 'active', 'daily_essentials')
-                     RETURNING id`,
-                    [eggsCatId]
-                ).catch(() => ({ rows: [] }));
-                if (countryEggRes.rows?.[0]?.id) {
-                    const pid = countryEggRes.rows[0].id;
-                    await customPool.query(
-                        `INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active) VALUES
-                         ($1, 'Pack of 6 Eggs', '6', 'eggs', 90, 105, 120, true, true),
-                         ($1, 'Pack of 12 Eggs', '12', 'eggs', 175, 200, 100, false, true),
-                         ($1, 'Tray of 30 Eggs', '30', 'eggs', 420, 480, 60, false, true)`,
-                        [pid]
-                    ).catch(() => {});
-                }
-
-                const whiteEggRes = await customPool.query(
-                    `INSERT INTO products (name, short_description, description, category_id, price, compare_price, sku, stock, weight, image, badge, status, service_type)
-                     VALUES ('Fresh White Eggs', 'Clean, protein-rich white eggs packed fresh every morning.', 'Grade-A fresh white eggs ideal for daily breakfast, baking, and high-protein meals.', $1, 48, 56, 'THU-EGG-WHT-6', 200, '6 Eggs', '/assets/images/products/white_eggs.jpg', 'Daily Essential', 'active', 'daily_essentials')
-                     RETURNING id`,
-                    [eggsCatId]
-                ).catch(() => {});
-                if (whiteEggRes.rows?.[0]?.id) {
-                    const pid = whiteEggRes.rows[0].id;
-                    await customPool.query(
-                        `INSERT INTO product_variants (product_id, name, weight_value, unit, price, compare_price, stock, is_default, is_active) VALUES
-                         ($1, 'Pack of 6 Eggs', '6', 'eggs', 48, 56, 200, true, true),
-                         ($1, 'Pack of 12 Eggs', '12', 'eggs', 92, 108, 150, false, true),
-                         ($1, 'Tray of 30 Eggs', '30', 'eggs', 220, 260, 80, false, true)`,
-                        [pid]
-                    ).catch(() => {});
-                }
-            }
-        }
+        // 4. Thulirva (daily_essentials) starter Eggs seeding permanently removed per admin deletion policy.
+        // KC Eggs remains strictly under meat_seafood (slug='kc_eggs').
 
         // 5. Ensure starter Meat & Seafood products exist if no active KC products exist yet
         const meatProdCheck = await customPool.query(
