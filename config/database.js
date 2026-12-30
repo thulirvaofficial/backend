@@ -1610,7 +1610,8 @@ async function initializeDatabase() {
             "008_master_system_upgrade.sql",
             "009_fix_branding_and_kc_product_images.sql",
             "010_out_of_stock_control.sql",
-            "011_subscription_benefits_system.sql"
+            "011_subscription_benefits_system.sql",
+            "012_multi_app_distribution.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1675,6 +1676,10 @@ async function initializeDatabase() {
             const p011 = pathFallback.resolve(__dirname, "..", "migrations", "011_subscription_benefits_system.sql");
             if (fsFallback.existsSync(p011)) {
                 await runMigrationStatements(pool, "011_subscription_benefits_system.sql", fsFallback.readFileSync(p011, "utf-8"));
+            }
+            const p012 = pathFallback.resolve(__dirname, "..", "migrations", "012_multi_app_distribution.sql");
+            if (fsFallback.existsSync(p012)) {
+                await runMigrationStatements(pool, "012_multi_app_distribution.sql", fsFallback.readFileSync(p012, "utf-8"));
             }
             await seedDualServiceDefaults(pool);
         } catch (fErr) {

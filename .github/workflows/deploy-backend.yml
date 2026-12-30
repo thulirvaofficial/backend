@@ -59,9 +59,15 @@ jobs:
 
             npm install --omit=dev
 
-            # Ensure upload directories and permissions exist
+            # Ensure upload directories and self-hosted app release directories exist
             mkdir -p public/uploads/profiles public/uploads/partners public/uploads/delivery_proofs public/uploads/attendance public/uploads/announcements public/uploads/apks public/uploads/veg_pos
+            sudo mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin 2>/dev/null || mkdir -p /var/www/app-releases/thulirva /var/www/app-releases/kc /var/www/app-releases/delivery /var/www/app-releases/admin 2>/dev/null || true
+            sudo chown -R $(whoami):$(whoami) /var/www/app-releases 2>/dev/null || true
+            chmod -R 755 /var/www/app-releases 2>/dev/null || true
             chmod -R 775 public/uploads 2>/dev/null || true
+            if [ -f .env ] && ! grep -q "^APP_RELEASES_DIR=" .env; then
+              echo "APP_RELEASES_DIR=/var/www/app-releases" >> .env
+            fi
 
             # Configure Nginx client_max_body_size 150M to allow APK uploads
             if [ -f /etc/nginx/nginx.conf ]; then

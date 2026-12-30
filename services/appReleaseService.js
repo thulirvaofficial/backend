@@ -4,6 +4,113 @@ const crypto = require("crypto");
 const { pool, isDbOnline } = require("../config/database");
 const { sendNotification } = require("./notificationService");
 const { getIO } = require("./socketService");
+const rewardsService = require("./rewardsService");
+
+const VALID_APP_KEYS = ["thulirva", "kc", "delivery", "admin"];
+const APP_PACKAGE_NAMES = {
+    thulirva: "com.thulirva.thulirva_app",
+    kc: "com.thulirva.thulirva_app",
+    delivery: "com.thulirva.thulirva_delivery_app",
+    admin: "com.thulirva.thulirva_admin"
+};
+
+function normalizeAppKey(raw, fallback = "thulirva") {
+    const k = String(raw || "").toLowerCase().trim();
+    if (["kc", "kari_catch", "kari_and_catch", "meat_seafood"].includes(k)) return "kc";
+    if (["delivery", "driver", "partner", "delivery_partner"].includes(k)) return "delivery";
+    if (["admin", "thulirva_admin"].includes(k)) return "admin";
+    if (["thulirva", "customer", "daily_essentials"].includes(k)) return "thulirva";
+    return VALID_APP_KEYS.includes(fallback) ? fallback : "thulirva";
+}
+
+function resolveAppStorageDir(appKey) {
+    const safeKey = normalizeAppKey(appKey);
+    const vpsBase = process.env.APP_RELEASES_DIR ? path.resolve(process.env.APP_RELEASES_DIR) : null;
+    if (vpsBase && fs.existsSync(vpsBase)) {
+        const sub = path.join(vpsBase, safeKey);
+        if (!fs.existsSync(sub)) fs.mkdirSync(sub, { recursive: true });
+        return sub;
+    }
+    const localBase = path.resolve(__dirname, "..", "public", "uploads", "apks");
+    const localSub = path.join(localBase, safeKey);
+    if (!fs.existsSync(localSub)) fs.mkdirSync(localSub, { recursive: true });
+    return localSub;
+}
+
+/**
+ * Validate APK binary integrity before accepting/publishing:
+ * - Reject debug filenames
+ * - Require ZIP magic header (PK\x03\x04)
+ * - Verify AndroidManifest.xml marker exists
+ * - Verify APK signing evidence (APK Sig Block 42 for v2/v3 OR META-INF/ for v1)
+ */
+function validateApkFile(filePath, originalFilename = "") {
+    if (!filePath || !fs.existsSync(filePath)) {
+        return { valid: false, reason: "APK file is missing on server disk." };
+    }
+    const base = path.basename(String(originalFilename || filePath)).toLowerCase();
+    if (!base.endsWith(".apk")) {
+        return { valid: false, reason: "Only .apk files are permitted." };
+    }
+    if (/(^|[-_.\s])debug([-_.\s]|$)/i.test(base)) {
+        return { valid: false, reason: "Debug APK builds cannot be published to customers. Upload a signed release APK." };
+    }
+    const stat = fs.statSync(filePath);
+    if (stat.size < 102400) {
+        return { valid: false, reason: "File is too small to be a valid Android release APK (< 100 KB)." };
+    }
+    const fd = fs.openSync(filePath, "r");
+    try {
+        const magic = Buffer.alloc(4);
+        fs.readSync(fd, magic, 0, 4, 0);
+        if (!(magic[0] === 0x50 && magic[1] === 0x4b && magic[2] === 0x03 && magic[3] === 0x04)) {
+            return { valid: false, reason: "Invalid APK structure (not a valid ZIP/APK archive)." };
+        }
+        // Scan central directory tail + sample head for AndroidManifest.xml & signing block
+        const scanLen = Math.min(stat.size, 2 * 1024 * 1024);
+        const tailBuf = Buffer.alloc(scanLen);
+        fs.readSync(fd, tailBuf, 0, scanLen, Math.max(0, stat.size - scanLen));
+        const hasManifest = tailBuf.includes(Buffer.from("AndroidManifest.xml"));
+        const hasV2Sig = tailBuf.includes(Buffer.from("APK Sig Block 42"));
+        const hasV1Sig = tailBuf.includes(Buffer.from("META-INF/")) && (tailBuf.includes(Buffer.from(".RSA")) || tailBuf.includes(Buffer.from(".DSA")) || tailBuf.includes(Buffer.from(".EC")) || tailBuf.includes(Buffer.from(".SF")));
+        if (!hasManifest) {
+            // Check first 512KB too for large APKs where AndroidManifest is stored early
+            const headLen = Math.min(stat.size, 512 * 1024);
+            const headBuf = Buffer.alloc(headLen);
+            fs.readSync(fd, headBuf, 0, headLen, 0);
+            if (!headBuf.includes(Buffer.from("AndroidManifest.xml"))) {
+                return { valid: false, reason: "Archive does not contain AndroidManifest.xml." };
+            }
+        }
+        return {
+            valid: true,
+            signatureVerified: Boolean(hasV2Sig || hasV1Sig),
+            scheme: hasV2Sig ? "v2/v3" : (hasV1Sig ? "v1" : "unverified")
+        };
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+async function auditRelease(action, adminUser, release, reason) {
+    try {
+        await rewardsService.recordAuditLog({
+            adminId: adminUser || "admin",
+            adminEmail: adminUser || "admin@thulirva.com",
+            module: "app_releases",
+            action,
+            reason: reason || action,
+            afterState: release ? {
+                id: release.id,
+                app_key: release.app_key || "thulirva",
+                version: release.version,
+                version_code: release.version_code,
+                status: release.status,
+                checksum_sha256: release.checksum_sha256
+            } : null
+        });
+    } catch (_) {}
+}
 
 const JSON_STORE_PATH = path.resolve(__dirname, "..", "data", "app_releases.json");
 
@@ -95,14 +202,16 @@ function compareSemver(v1, v2) {
 /**
  * Get latest published release
  */
-async function getLatestPublishedRelease() {
+async function getLatestPublishedRelease(appKey = "thulirva") {
+    const safeApp = normalizeAppKey(appKey);
     if (isDbOnline()) {
         try {
             const res = await pool.query(
                 `SELECT * FROM app_releases 
-                 WHERE status = 'published' 
+                 WHERE status = 'published' AND COALESCE(NULLIF(app_key, ''), 'thulirva') = $1
                  ORDER BY version_code DESC, id DESC 
-                 LIMIT 1`
+                 LIMIT 1`,
+                [safeApp]
             );
             if (res.rows.length > 0) {
                 return res.rows[0];
@@ -114,7 +223,7 @@ async function getLatestPublishedRelease() {
 
     // Fallback to JSON
     const releases = readJsonReleases();
-    const published = releases.filter((r) => r.status === "published");
+    const published = releases.filter((r) => r.status === "published" && normalizeAppKey(r.app_key) === safeApp);
     if (published.length === 0) return null;
     published.sort((a, b) => (Number(b.version_code) || 0) - (Number(a.version_code) || 0));
     return published[0];
@@ -123,10 +232,12 @@ async function getLatestPublishedRelease() {
 /**
  * Check if update is available for given client version and code
  */
-async function checkUpdate({ clientVersion, clientVersionCode }) {
-    const latest = await getLatestPublishedRelease();
+async function checkUpdate({ clientVersion, clientVersionCode, appKey = "thulirva" }) {
+    const safeApp = normalizeAppKey(appKey);
+    const latest = await getLatestPublishedRelease(safeApp);
     if (!latest) {
         return {
+            appKey: safeApp,
             updateAvailable: false,
             message: "No published app release available"
         };
@@ -151,6 +262,8 @@ async function checkUpdate({ clientVersion, clientVersionCode }) {
     }
 
     return {
+        appKey: safeApp,
+        packageName: latest.package_name || APP_PACKAGE_NAMES[safeApp],
         updateAvailable,
         isMandatory,
         currentVersion: clientVersion || "unknown",
@@ -160,10 +273,11 @@ async function checkUpdate({ clientVersion, clientVersionCode }) {
         releaseTitle: latest.release_title,
         releaseNotes: latest.release_notes || "",
         releaseDate: latest.release_date || latest.published_at,
-        downloadUrl: "/api/app/releases/download",
+        downloadUrl: `/api/app/releases/download?app=${encodeURIComponent(safeApp)}`,
         fileSize: latest.file_size_formatted,
         fileSizeBytes: Number(latest.file_size_bytes) || 0,
         checksumSha256: latest.checksum_sha256,
+        signatureVerified: latest.signature_verified === true,
         minSupportedVersion: latest.min_supported_version || "1.0.0"
     };
 }
@@ -171,14 +285,20 @@ async function checkUpdate({ clientVersion, clientVersionCode }) {
 /**
  * Get all releases (admin list)
  */
-async function getAllReleases({ page = 1, limit = 50, status = null, search = "" } = {}) {
+async function getAllReleases({ page = 1, limit = 50, status = null, search = "", appKey = null } = {}) {
     const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
     const parsedLimit = parseInt(limit, 10);
+    const filterApp = appKey && appKey !== "all" ? normalizeAppKey(appKey) : null;
 
     if (isDbOnline()) {
         try {
             let whereClauses = [];
             let params = [];
+
+            if (filterApp) {
+                params.push(filterApp);
+                whereClauses.push(`COALESCE(NULLIF(app_key, ''), 'thulirva') = $${params.length}`);
+            }
 
             if (status && status !== "all") {
                 params.push(status);
@@ -717,6 +837,12 @@ function dispatchPublishBroadcast(release) {
 }
 
 module.exports = {
+    VALID_APP_KEYS,
+    APP_PACKAGE_NAMES,
+    normalizeAppKey,
+    resolveAppStorageDir,
+    validateApkFile,
+    auditRelease,
     getLatestPublishedRelease,
     checkUpdate,
     getAllReleases,

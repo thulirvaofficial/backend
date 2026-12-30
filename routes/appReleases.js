@@ -3,6 +3,11 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const {
+    normalizeAppKey,
+    resolveAppStorageDir,
+    validateApkFile,
+    auditRelease,
+    APP_PACKAGE_NAMES,
     getLatestPublishedRelease,
     checkUpdate,
     getAllReleases,
@@ -62,26 +67,32 @@ const upload = multer({
  */
 publicRouter.get("/latest", async (req, res) => {
     try {
-        const latest = await getLatestPublishedRelease();
+        const appKey = normalizeAppKey(req.query.app || req.query.app_key);
+        const latest = await getLatestPublishedRelease(appKey);
         if (!latest) {
             return res.status(404).json({
                 success: false,
-                message: "No published app release found"
+                app_key: appKey,
+                message: `No published ${appKey} app release found`
             });
         }
 
         res.json({
             success: true,
+            app_key: appKey,
             release: {
+                app_key: appKey,
+                package_name: latest.package_name || APP_PACKAGE_NAMES[appKey],
                 version: latest.version,
                 version_code: latest.version_code,
                 release_title: latest.release_title,
                 release_notes: latest.release_notes,
                 release_date: latest.release_date || latest.published_at,
-                download_url: "/api/app/releases/download",
+                download_url: `/api/app/releases/download?app=${encodeURIComponent(appKey)}`,
                 file_size: latest.file_size_formatted,
                 file_size_bytes: Number(latest.file_size_bytes) || 0,
                 checksum_sha256: latest.checksum_sha256,
+                signature_verified: latest.signature_verified === true,
                 min_supported_version: latest.min_supported_version,
                 is_mandatory: latest.is_mandatory,
                 status: latest.status
@@ -94,16 +105,44 @@ publicRouter.get("/latest", async (req, res) => {
 });
 
 /**
+ * GET /api/app/releases/checksum
+ * Explicit SHA-256 checksum verification API
+ */
+publicRouter.get("/checksum", async (req, res) => {
+    try {
+        const appKey = normalizeAppKey(req.query.app || req.query.app_key);
+        const latest = await getLatestPublishedRelease(appKey);
+        if (!latest) {
+            return res.status(404).json({ success: false, message: "No published release found" });
+        }
+        res.json({
+            success: true,
+            app_key: appKey,
+            package_name: latest.package_name || APP_PACKAGE_NAMES[appKey],
+            version: latest.version,
+            version_code: latest.version_code,
+            file_size_bytes: Number(latest.file_size_bytes) || 0,
+            file_size: latest.file_size_formatted,
+            checksum_sha256: latest.checksum_sha256,
+            signature_verified: latest.signature_verified === true,
+            algorithm: "SHA-256"
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+/**
  * GET /api/app/releases/check
- * Query params: version (e.g. 1.0.0), version_code (e.g. 1)
- * Compares client version against latest published version
+ * Query params: version (e.g. 1.0.0), version_code (e.g. 1), app (thulirva|kc|delivery|admin)
  */
 publicRouter.get("/check", async (req, res) => {
     try {
         const clientVersion = req.query.version || req.query.v || "1.0.0";
         const clientVersionCode = req.query.version_code || req.query.code || req.query.vc || 0;
+        const appKey = normalizeAppKey(req.query.app || req.query.app_key);
 
-        const result = await checkUpdate({ clientVersion, clientVersionCode });
+        const result = await checkUpdate({ clientVersion, clientVersionCode, appKey });
         res.json({
             success: true,
             ...result
@@ -121,15 +160,20 @@ function resolveApkFilePath(release) {
     if (!release) return null;
     const baseDir = path.resolve(__dirname, "..", "public", "uploads", "apks");
     const backupsDir = path.join(baseDir, "backups");
-    const filename = release.apk_filename || (release.apk_path ? path.basename(release.apk_path.replace(/\\/g, "/")) : "");
-    const localInApks = path.join(baseDir, filename);
-    const localInBackups = path.join(backupsDir, filename);
-
-    if (filename && fs.existsSync(localInApks)) {
-        return localInApks;
+    const rawName = release.apk_filename || (release.apk_path ? path.basename(release.apk_path.replace(/\\/g, "/")) : "");
+    const filename = rawName ? path.basename(rawName) : "";
+    if (!filename || filename.includes("..")) return null;
+    const appDir = resolveAppStorageDir(release.app_key || "thulirva");
+    const candidates = [
+        path.join(appDir, filename),
+        path.join(baseDir, filename),
+        path.join(backupsDir, filename)
+    ];
+    if (process.env.APP_RELEASES_DIR) {
+        candidates.unshift(path.join(path.resolve(process.env.APP_RELEASES_DIR), normalizeAppKey(release.app_key), filename));
     }
-    if (filename && fs.existsSync(localInBackups)) {
-        return localInBackups;
+    for (const c of candidates) {
+        if (fs.existsSync(c)) return c;
     }
     if (release.apk_path && fs.existsSync(release.apk_path)) {
         return release.apk_path;
@@ -139,39 +183,41 @@ function resolveApkFilePath(release) {
 
 /**
  * GET /api/app/releases/download
- * Streams the currently published APK directly
+ * Streams the currently published APK directly over HTTPS
  */
 publicRouter.get("/download", async (req, res) => {
     try {
-        const latest = await getLatestPublishedRelease();
+        const appKey = normalizeAppKey(req.query.app || req.query.app_key);
+        const latest = await getLatestPublishedRelease(appKey);
         if (!latest) {
-            return res.status(404).send("No active published APK available for download.");
+            return res.status(404).send(`No active published ${appKey} APK available for download.`);
         }
 
         const filePath = resolveApkFilePath(latest);
         if (!filePath) {
-            console.error(`[DOWNLOAD ERROR] APK file not found at: ${latest.apk_path} or uploads/apks/${latest.apk_filename}`);
+            console.error(`[DOWNLOAD ERROR] APK file not found for ${appKey}: ${latest.apk_filename}`);
             return res.status(404).send("APK binary file not found on server disk. Please upload the APK via the Admin Panel.");
         }
 
-        // Increment download counter
         incrementDownloadCount(latest.id).catch((e) => console.error(e));
 
         const stat = fs.statSync(filePath);
-        const filename = `Thulirva-v${latest.version}.apk`;
+        const prefix = appKey === "kc" ? "KariAndCatch" : (appKey === "delivery" ? "ThulirvaDelivery" : (appKey === "admin" ? "ThulirvaAdmin" : "Thulirva"));
+        const filename = `${prefix}-v${latest.version}.apk`;
 
         res.writeHead(200, {
             "Content-Type": "application/vnd.android.package-archive",
             "Content-Disposition": `attachment; filename="${filename}"`,
             "Content-Length": stat.size,
             "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "X-App-Key": appKey,
             "X-App-Version": latest.version,
             "X-App-Version-Code": String(latest.version_code),
             "X-App-Checksum-Sha256": latest.checksum_sha256
         });
 
-        const readStream = fs.createReadStream(filePath);
-        readStream.pipe(res);
+        fs.createReadStream(filePath).pipe(res);
     } catch (err) {
         console.error("[DOWNLOAD ERROR] /download:", err);
         res.status(500).send("Server error processing APK download.");
@@ -226,8 +272,8 @@ publicRouter.get("/download/:id", async (req, res) => {
  */
 adminRouter.get("/", async (req, res) => {
     try {
-        const { page = 1, limit = 20, status = "all", search = "" } = req.query;
-        const data = await getAllReleases({ page, limit, status, search });
+        const { page = 1, limit = 20, status = "all", search = "", app_key = "all", app = null } = req.query;
+        const data = await getAllReleases({ page, limit, status, search, appKey: app || app_key });
         res.json({ success: true, ...data });
     } catch (err) {
         console.error("[ADMIN RELEASE ERROR] GET /:", err);
@@ -281,13 +327,13 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
             version_code,
             release_title,
             release_notes,
+            app_key = "thulirva",
             min_supported_version = "1.0.0",
             is_mandatory = false,
             status = "draft"
         } = req.body;
 
         if (!version || !version_code || !release_title) {
-            // Clean up uploaded file if validation fails
             try { fs.unlinkSync(req.file.path); } catch (e) {}
             return res.status(400).json({
                 success: false,
@@ -295,17 +341,27 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
             });
         }
 
+        const validation = validateApkFile(req.file.path, req.file.originalname);
+        if (!validation.valid) {
+            try { fs.unlinkSync(req.file.path); } catch (e) {}
+            return res.status(400).json({
+                success: false,
+                error: validation.reason
+            });
+        }
+
+        const safeApp = normalizeAppKey(app_key);
+        const targetDir = resolveAppStorageDir(safeApp);
         const adminUser = req.user ? (req.user.name || req.user.email || "Admin") : "Admin";
 
-        // Rename uploaded file to a unique version-based filename so previous APKs are never overwritten
+        // Move to safe app-specific release directory with unique versioned filename
         const cleanVer = String(version).trim().replace(/[^a-zA-Z0-9._-]/g, "_");
         const cleanCode = String(version_code).trim().replace(/[^0-9]/g, "") || "1";
-        const ext = path.extname(req.file.originalname) || ".apk";
-        let versionedFilename = `thulirva-v${cleanVer}-b${cleanCode}${ext}`;
-        let versionedPath = path.join(apksDir, versionedFilename);
+        let versionedFilename = `${safeApp}-v${cleanVer}-b${cleanCode}.apk`;
+        let versionedPath = path.join(targetDir, versionedFilename);
         if (fs.existsSync(versionedPath)) {
-            versionedFilename = `thulirva-v${cleanVer}-b${cleanCode}-${Date.now()}${ext}`;
-            versionedPath = path.join(apksDir, versionedFilename);
+            versionedFilename = `${safeApp}-v${cleanVer}-b${cleanCode}-${Date.now()}.apk`;
+            versionedPath = path.join(targetDir, versionedFilename);
         }
         try {
             fs.renameSync(req.file.path, versionedPath);
@@ -326,6 +382,18 @@ adminRouter.post("/", upload.single("apk_file"), async (req, res) => {
             fileSizeBytes: req.file.size,
             uploadedBy: adminUser
         });
+        // Persist multi-app metadata safely when Migration 012 is active
+        try {
+            const { pool } = require("../config/database");
+            await pool.query(
+                "UPDATE app_releases SET app_key = $1, package_name = $2, signature_verified = $3 WHERE id = $4",
+                [safeApp, APP_PACKAGE_NAMES[safeApp], Boolean(validation.signatureVerified), newRelease.id]
+            );
+            newRelease.app_key = safeApp;
+            newRelease.package_name = APP_PACKAGE_NAMES[safeApp];
+            newRelease.signature_verified = Boolean(validation.signatureVerified);
+        } catch (_) {}
+        auditRelease("upload_release", adminUser, newRelease, `Uploaded ${safeApp} v${newRelease.version} (sig=${validation.scheme})`);
 
         res.status(201).json({
             success: true,
