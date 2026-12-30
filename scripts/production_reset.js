@@ -289,19 +289,34 @@ async function main() {
         await client.query("BEGIN");
         const deletedCounts = {};
         try {
+            // Check existing columns once so we never abort the transaction probing missing columns
+            const colRes = await client.query(`
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+            `);
+            const hasCol = (tbl, col) => colRes.rows.some((r) => r.table_name === tbl && r.column_name === col);
+
             for (const t of OPERATIONAL_CLEAR_TABLES) {
                 if (!tableSet.has(t)) continue;
                 const delRes = await client.query(`DELETE FROM "${t}"`);
                 deletedCounts[t] = delRes.rowCount || 0;
 
-                // Reset serial sequence if table has an integer `id` sequence
-                try {
-                    const seqRes = await client.query(`SELECT pg_get_serial_sequence($1, 'id') AS seq`, [`public.${t}`]);
-                    const seqName = seqRes.rows?.[0]?.seq;
-                    if (seqName) {
-                        await client.query(`SELECT setval($1, 1, false)`, [seqName]);
+                // Reset serial sequence safely using SAVEPOINT so a non-serial id never aborts the transaction
+                if (hasCol(t, "id")) {
+                    await client.query("SAVEPOINT sp_seq");
+                    try {
+                        const seqRes = await client.query(`SELECT pg_get_serial_sequence($1, 'id') AS seq`, [`public.${t}`]);
+                        const seqName = seqRes.rows?.[0]?.seq;
+                        if (seqName) {
+                            await client.query(`SELECT setval($1, 1, false)`, [seqName]);
+                        }
+                        await client.query("RELEASE SAVEPOINT sp_seq");
+                    } catch (_) {
+                        await client.query("ROLLBACK TO SAVEPOINT sp_seq");
+                        await client.query("RELEASE SAVEPOINT sp_seq");
                     }
-                } catch (_) {}
+                }
             }
 
             let rotatedAdmin = null;
@@ -326,10 +341,17 @@ async function main() {
                     rotatedAdmin = { id: ins.rows[0].id, email: emailToSet, password: newPassword, created: true };
                 } else {
                     const targetId = admRes.rows[0].id;
-                    await client.query(
-                        `UPDATE users SET email = $1, password = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
-                        [emailToSet, passwordHash, targetId]
-                    );
+                    if (hasCol("users", "updated_at")) {
+                        await client.query(
+                            `UPDATE users SET email = $1, password = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+                            [emailToSet, passwordHash, targetId]
+                        );
+                    } else {
+                        await client.query(
+                            `UPDATE users SET email = $1, password = $2 WHERE id = $3`,
+                            [emailToSet, passwordHash, targetId]
+                        );
+                    }
                     rotatedAdmin = { id: targetId, email: emailToSet, password: newPassword, created: false };
                 }
 
@@ -343,10 +365,15 @@ async function main() {
                         [nowIso]
                     );
                 }
-                if (tableSet.has("admin_security_credentials")) {
-                    await client.query(
-                        `UPDATE admin_security_credentials SET updated_at = CURRENT_TIMESTAMP`
-                    ).catch(() => {});
+                if (tableSet.has("admin_security_credentials") && hasCol("admin_security_credentials", "updated_at")) {
+                    await client.query("SAVEPOINT sp_sec");
+                    try {
+                        await client.query(`UPDATE admin_security_credentials SET updated_at = CURRENT_TIMESTAMP`);
+                        await client.query("RELEASE SAVEPOINT sp_sec");
+                    } catch (_) {
+                        await client.query("ROLLBACK TO SAVEPOINT sp_sec");
+                        await client.query("RELEASE SAVEPOINT sp_sec");
+                    }
                 }
             }
 
