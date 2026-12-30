@@ -358,11 +358,14 @@ async function main() {
                 // Invalidate ALL prior admin JWT tokens immediately across restarts
                 const nowIso = new Date().toISOString();
                 if (tableSet.has("system_settings")) {
+                    const keyCol = hasCol("system_settings", "setting_key") ? "setting_key" : "key";
+                    const valCol = hasCol("system_settings", "setting_value") ? "setting_value" : "value";
+                    const valJson = valCol === "setting_value" ? JSON.stringify(nowIso) : nowIso;
                     await client.query(
-                        `INSERT INTO system_settings (key, value)
-                         VALUES ('admin_sessions_invalidated_at', $1)
-                         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-                        [nowIso]
+                        `INSERT INTO system_settings (${keyCol}, ${valCol})
+                         VALUES ('admin_sessions_invalidated_at', ${valCol === "setting_value" ? "$1::jsonb" : "$1"})
+                         ON CONFLICT (${keyCol}) DO UPDATE SET ${valCol} = EXCLUDED.${valCol}`,
+                        [valJson]
                     );
                 }
                 if (tableSet.has("admin_security_credentials") && hasCol("admin_security_credentials", "updated_at")) {

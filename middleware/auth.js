@@ -70,9 +70,12 @@ async function getAdminInvalidatedAtMs() {
     }
     try {
         const res = await pool.query(
-            "SELECT value FROM system_settings WHERE key = 'admin_sessions_invalidated_at' LIMIT 1"
+            "SELECT setting_value FROM system_settings WHERE setting_key = 'admin_sessions_invalidated_at' LIMIT 1"
         );
-        const raw = res.rows?.[0]?.value;
+        const rawVal = res.rows?.[0]?.setting_value;
+        const raw = typeof rawVal === "object" && rawVal !== null
+            ? (rawVal.invalidated_at || rawVal.value || "")
+            : rawVal;
         const ms = raw ? (Date.parse(String(raw)) || Number(raw) || 0) : 0;
         _adminInvalidatedAtCache = { value: ms, fetchedAt: now };
         return ms;
