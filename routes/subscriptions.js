@@ -1603,6 +1603,13 @@ const updateSubStatusHandler = async (req, res) => {
         if (payment_status) sub.payment_status = payment_status;
         if (status) {
             sendSubscriptionNotification({ subscription: sub, event: status.toLowerCase() }).catch(() => {});
+            const stLow = status.toLowerCase();
+            if (["cancelled", "expired", "active"].includes(stLow) && sub.user_id) {
+                try {
+                    const ev = stLow === "active" ? "reactivated" : stLow;
+                    require("../services/subscriptionBenefitsService").handleSubscriptionEvent({ event: ev, subscription: sub, userId: sub.user_id }).catch(() => {});
+                } catch (_) {}
+            }
         }
     }
 
@@ -1627,6 +1634,11 @@ const cancelSubHandler = async (req, res) => {
     sub = sub || memSub || { id, status: "Cancelled" };
 
     sendSubscriptionNotification({ subscription: sub, event: "cancelled" }).catch(() => {});
+    if (sub && sub.user_id) {
+        try {
+            require("../services/subscriptionBenefitsService").handleSubscriptionEvent({ event: "cancelled", subscription: sub, userId: sub.user_id }).catch(() => {});
+        } catch (_) {}
+    }
 
     res.json({
         success: true,
@@ -2209,6 +2221,13 @@ router.post("/:id/renew", authenticateToken, adminOnly, async (req, res) => {
              WHERE id::text = $3`,
             [endStr, extraDays, String(subId)]
         );
+        try {
+            require("../services/subscriptionBenefitsService").handleSubscriptionEvent({
+                event: "renewed",
+                subscription: { ...prev, expiry_date: endStr },
+                userId: prev.user_id
+            }).catch(() => {});
+        } catch (_) {}
         return res.json({ success: true, message: `Subscription renewed by ${extraDays} days through ${endStr}.`, renewed_start: startStr, expiry_date: endStr });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });

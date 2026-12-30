@@ -834,6 +834,52 @@ router.post("/", async (req, res) => {
                     [createdOrderId]
                 );
 
+                // Apply eligible Subscription Benefits atomically inside order transaction (backend validated!)
+                const requestedEntitlementIds = Array.isArray(req.body.benefit_entitlement_ids)
+                    ? req.body.benefit_entitlement_ids
+                    : [];
+                if (validUserId && requestedEntitlementIds.length > 0) {
+                    const benefitsService = require("../services/subscriptionBenefitsService");
+                    const appliedBen = await benefitsService.applyEntitlementsToOrder({
+                        client,
+                        userId: validUserId,
+                        orderId: createdOrderId,
+                        serviceType: service_type,
+                        subtotal,
+                        deliveryFee: delivery,
+                        entitlementIds: requestedEntitlementIds
+                    });
+                    if (appliedBen.freeDeliveryApplied || appliedBen.discountAmount > 0 || appliedBen.freebieItems.length > 0) {
+                        const updatedTotal = Math.max(0, Math.round((total - (delivery - appliedBen.deliveryFee) - appliedBen.discountAmount) * 100) / 100);
+                        await client.query(
+                            `UPDATE orders SET
+                                delivery_charge = $1,
+                                total = $2,
+                                free_delivery_applied = $3,
+                                free_delivery_entitlement_id = $4,
+                                benefit_discount_amount = $5,
+                                freebie_items = $6::jsonb,
+                                benefit_redemption_ids = $7::jsonb
+                             WHERE id = $8`,
+                            [
+                                appliedBen.deliveryFee,
+                                updatedTotal,
+                                appliedBen.freeDeliveryApplied,
+                                appliedBen.freeDeliveryEntitlementId,
+                                appliedBen.discountAmount,
+                                JSON.stringify(appliedBen.freebieItems),
+                                JSON.stringify(appliedBen.redemptionIds),
+                                createdOrderId
+                            ]
+                        );
+                        dbOrder.delivery_charge = appliedBen.deliveryFee;
+                        dbOrder.total = updatedTotal;
+                        dbOrder.free_delivery_applied = appliedBen.freeDeliveryApplied;
+                        dbOrder.benefit_discount_amount = appliedBen.discountAmount;
+                        dbOrder.freebie_items = appliedBen.freebieItems;
+                    }
+                }
+
                 await client.query("COMMIT");
                 client.release();
             } catch (txErr) {
@@ -1836,6 +1882,9 @@ const updateOrderStatusHandler = async (req, res) => {
                     isPaid: true
                 }).catch(() => { });
             }
+            try {
+                require("../services/subscriptionBenefitsService").processOrderDeliveredRewards(order).catch(() => { });
+            } catch (_) { }
         }
     }
 
@@ -2140,6 +2189,9 @@ const cancelOrderHandler = async (req, res) => {
         if (order.user_id) {
             const rewardsService = require("../services/rewardsService");
             rewardsService.reverseLoyaltyForOrder(order.user_id, order.id, reason).catch(() => { });
+            try {
+                require("../services/subscriptionBenefitsService").reverseBenefitsForOrder(order.id, reason).catch(() => { });
+            } catch (_) { }
             if (Number(order.wallet_used || 0) > 0) {
                 rewardsService.creditWallet({
                     userId: order.user_id,
