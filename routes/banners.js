@@ -50,19 +50,20 @@ function emitBannersUpdated(serviceType = "all") {
 }
 
 const DEFAULT_BANNER = {
-    id: 1,
-    title: "Pure Goodness from Our Pastures",
-    description: "Fresh cow milk, hand-churned ghee and natural dairy directly to your doorstep.",
-    image: "/assets/images/home_hero_banner.jpg",
+    id: "default-thulirva-banner",
+    title: "THULIRVA - Agro & Dairy Products",
+    description: "Fresh cow milk, hand-churned ghee, vegan, masala and cold pressed oils directly to your doorstep.",
+    image: "/assets/images/thulirva_official_banner.png",
     button_label: "Shop Now",
-    destination: "/shop",
+    destination: "/pages/shop.html",
     service_type: "daily_essentials",
     is_active: true,
+    is_default: true,
     sort_order: 1
 };
 
 const DEFAULT_KC_BANNER = {
-    id: 2,
+    id: "default-kc-banner",
     title: "Fresh Cuts & Coastal Catch",
     description: "Custom cuts, hygienically cleaned, and delivered in your scheduled pre-order slot.",
     image: "/assets/images/banners/kc_hero_banner.jpg",
@@ -70,11 +71,13 @@ const DEFAULT_KC_BANNER = {
     destination: "/kc/shop.html",
     service_type: "meat_seafood",
     is_active: true,
+    is_default: true,
     sort_order: 1
 };
 
-/* GET ACTIVE SCHEDULED BANNERS (Public storefront) */
+/* GET ACTIVE SCHEDULED BANNERS (Public storefront — ALWAYS falls back to permanent default banner!) */
 router.get("/", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
     const svc = normalizeServiceType(rawSvc, DAILY_SERVICE, true);
     try {
@@ -95,14 +98,30 @@ router.get("/", async (req, res) => {
                    AND (expires_at IS NULL OR expires_at >= NOW())
                  ORDER BY sort_order ASC, id DESC`
             );
-        if (result.rows.length > 0) {
-            return res.json({ success: true, service_type: svc, banners: result.rows });
+        const validRows = (result.rows || []).filter(r => r && r.image && String(r.image).trim().length > 0);
+        if (validRows.length > 0) {
+            return res.json({ success: true, service_type: svc, is_default: false, banners: validRows });
         }
     } catch (_) {}
     if (svc === MEAT_SERVICE) {
-        return res.json({ success: true, service_type: svc, banners: [DEFAULT_KC_BANNER] });
+        return res.json({ success: true, service_type: svc, is_default: true, banners: [DEFAULT_KC_BANNER] });
     }
-    return res.json({ success: true, service_type: svc, banners: [DEFAULT_BANNER] });
+    if (svc === "all") {
+        return res.json({ success: true, service_type: svc, is_default: true, banners: [DEFAULT_BANNER, DEFAULT_KC_BANNER] });
+    }
+    return res.json({ success: true, service_type: svc, is_default: true, banners: [DEFAULT_BANNER] });
+});
+
+/* Explicit default fallback route (for apps/website on API/image error) */
+router.get("/default", (req, res) => {
+    const rawSvc = req.query.service_type !== undefined ? req.query.service_type : req.query.serviceType;
+    const svc = normalizeServiceType(rawSvc, DAILY_SERVICE, false);
+    return res.json({
+        success: true,
+        service_type: svc,
+        is_default: true,
+        banner: svc === MEAT_SERVICE ? DEFAULT_KC_BANNER : DEFAULT_BANNER
+    });
 });
 
 /* ADMIN: LIST ALL BANNERS (incl. inactive & scheduled) */
@@ -189,7 +208,7 @@ router.post("/", authenticateToken, adminOrEmployee, requireBannerAdmin, async (
             [
                 String(title).trim(),
                 description || "",
-                image || (normSvc === MEAT_SERVICE ? "/assets/images/banners/kc_hero_banner.jpg" : "/assets/images/home_hero_banner.jpg"),
+                image || (normSvc === MEAT_SERVICE ? "/assets/images/banners/kc_hero_banner.jpg" : "/assets/images/thulirva_official_banner.png"),
                 button_label || (normSvc === MEAT_SERVICE ? "Pre-Order Now" : "Shop Now"),
                 destination || (normSvc === MEAT_SERVICE ? "/kc/shop.html" : "/shop"),
                 is_active !== false,
