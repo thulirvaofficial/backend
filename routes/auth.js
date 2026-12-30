@@ -71,22 +71,7 @@ function loadUsersFromDisk() {
             return JSON.parse(data);
         }
     } catch (_) {}
-    return [
-        {
-            id: 1,
-            name: "THULIRVA Admin",
-            email: "admin@thulirva.com",
-            password: "$2a$10$YourHashedPasswordHere",
-            phone: "7904880944",
-            alternate_phone: "",
-            address: "Chennai, Tamil Nadu",
-            city: "Chennai",
-            pincode: "600087",
-            profile_photo: "",
-            role: "admin",
-            created_at: "2026-01-01T00:00:00.000Z"
-        }
-    ];
+    return [];
 }
 
 function saveUsersToDisk(users) {

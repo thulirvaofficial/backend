@@ -544,17 +544,23 @@ router.post("/maintenance/reset-production-data", superAdminOnly, async (req, re
                 }
             }
 
-            // Ensure Super Admin user exists
+            // Ensure Super Admin exists ONLY when explicitly bootstrapped via env vars (>= 12 chars)
             if (existingTables.has("users")) {
                 try {
-                    const adminCheck = await pool.query("SELECT id, email FROM users WHERE LOWER(email) = 'admin@thulirva.com'");
+                    const adminCheck = await pool.query("SELECT id, email FROM users WHERE role IN ('super_admin', 'admin') LIMIT 1");
                     if (adminCheck.rows.length === 0) {
-                        const hash = await bcrypt.hash("admin123", 10);
-                        await pool.query(
-                            "INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4)",
-                            ["Super Admin", "admin@thulirva.com", hash, "super_admin"]
-                        );
-                        console.log("[ADMIN SEED SUCCESS]: Super Admin created");
+                        const bootPass = process.env.INITIAL_ADMIN_PASSWORD || "";
+                        const bootEmail = (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+                        if (bootPass.length >= 12 && bootEmail) {
+                            const hash = await bcrypt.hash(bootPass, 12);
+                            await pool.query(
+                                "INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4)",
+                                ["Super Admin", bootEmail, hash, "super_admin"]
+                            );
+                            console.log("[ADMIN BOOTSTRAP]: Super Admin created from env vars");
+                        } else {
+                            console.warn("[ADMIN BOOTSTRAP SKIPPED]: Default admin password removed. Set INITIAL_ADMIN_EMAIL & INITIAL_ADMIN_PASSWORD (>=12 chars).");
+                        }
                     }
                 } catch (aErr) {
                     console.warn("[ADMIN SEED WARN]:", aErr.message);

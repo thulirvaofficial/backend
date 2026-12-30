@@ -26,6 +26,7 @@ const {
     updatePartnerProfileFieldsConfig
 } = require("../services/partnerProfileConfigService");
 
+const crypto = require("crypto");
 const router = express.Router();
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 router.use(authenticateToken, adminOnly);
@@ -128,7 +129,7 @@ router.post("/partners", async (req, res) => {
             name,
             phone,
             email,
-            password = "defaultpassword123",
+            password,
             assigned_area = "Kanchipuram Main Hub",
             vehicle_type = "Scooter",
             vehicle_number = ""
@@ -137,12 +138,15 @@ router.post("/partners", async (req, res) => {
         if (!name || !phone) {
             return res.status(400).json({ success: false, message: "Partner name and phone are required." });
         }
+        const effectivePassword = (password && String(password).trim().length >= 8)
+            ? String(password).trim()
+            : crypto.randomBytes(12).toString("base64url");
 
         const partners = loadPartnersFromDisk();
         const nextNum = partners.length + 1;
         const partner_id = `THU-DP-${String(nextNum).padStart(4, "0")}`;
 
-        const password_hash = await bcrypt.hash(password, 10);
+        const password_hash = await bcrypt.hash(effectivePassword, 12);
 
         const newPartner = {
             partner_id,
@@ -326,9 +330,18 @@ router.patch("/partners/:id/assign-area", async (req, res) => {
 router.post("/partners/:id/reset-password", async (req, res) => {
     try {
         const partnerId = req.params.id;
-        const { new_password = "defaultpassword123" } = req.body;
+        const { new_password } = req.body || {};
+        const effectivePass = (new_password && String(new_password).trim().length >= 8)
+            ? String(new_password).trim()
+            : null;
+        if (!effectivePass) {
+            return res.status(400).json({
+                success: false,
+                message: "A strong new_password (at least 8 characters) is required."
+            });
+        }
 
-        const result = await resetPartnerPassword(partnerId, new_password);
+        const result = await resetPartnerPassword(partnerId, effectivePass);
         if (!result.success) return res.status(404).json(result);
 
         await recordAudit("Operations Admin", "RESET_PASSWORD_DELIVERY_PARTNER", `Reset password for ${partnerId}`);

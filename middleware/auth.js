@@ -58,6 +58,29 @@ async function fetchLiveUser(userId, emailHint) {
 // Server-Side Revoked Tokens Store (Token Blacklist)
 const REVOKED_TOKENS = new Map(); // token -> expiresAtMs
 
+// Admin session invalidation timestamp cache (invalidates ALL prior admin JWTs after credential rotation)
+let _adminInvalidatedAtCache = { value: 0, fetchedAt: 0 };
+function invalidateAdminSessionsCache() {
+    _adminInvalidatedAtCache = { value: 0, fetchedAt: 0 };
+}
+async function getAdminInvalidatedAtMs() {
+    const now = Date.now();
+    if (now - _adminInvalidatedAtCache.fetchedAt < 10000) {
+        return _adminInvalidatedAtCache.value;
+    }
+    try {
+        const res = await pool.query(
+            "SELECT value FROM system_settings WHERE key = 'admin_sessions_invalidated_at' LIMIT 1"
+        );
+        const raw = res.rows?.[0]?.value;
+        const ms = raw ? (Date.parse(String(raw)) || Number(raw) || 0) : 0;
+        _adminInvalidatedAtCache = { value: ms, fetchedAt: now };
+        return ms;
+    } catch (_) {
+        return _adminInvalidatedAtCache.value;
+    }
+}
+
 function revokeToken(token) {
     if (!token || typeof token !== "string") return;
     try {
@@ -227,8 +250,16 @@ async function authenticateToken(req, res, next) {
         }
     }
 
-    // Admin direct validation
+    // Admin direct validation (enforces server-side rotation timestamp)
     if (decoded.role === "super_admin" || decoded.role === "admin") {
+        const invalidatedAtMs = await getAdminInvalidatedAtMs();
+        const issuedAtMs = decoded.iat ? decoded.iat * 1000 : 0;
+        if (invalidatedAtMs > 0 && issuedAtMs < invalidatedAtMs) {
+            return res.status(401).json({
+                success: false,
+                message: "Admin session invalidated due to security rotation. Please sign in again."
+            });
+        }
         req.user = {
             id: decoded.id || 1,
             name: decoded.name || "THULIRVA Super Admin",

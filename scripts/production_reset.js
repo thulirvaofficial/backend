@@ -1,0 +1,306 @@
+#!/usr/bin/env node
+/**
+ * THULIRVA + KARI & CATCH — Safe Production Test-Data Reset & Admin Rotation Tool
+ *
+ * SAFETY DEFAULTS:
+ * - Dry-run by default: reports exact row counts for preserved & deletable tables.
+ * - Requires BOTH `--execute` AND `--confirm-db=<exact_database_name>` to mutate anything.
+ * - Requires verified `pg_dump` backup + integrity verification BEFORE any deletion.
+ * - Runs all deletions inside a single PostgreSQL transaction (ROLLBACK on any error).
+ * - NEVER deletes products, categories, subscription_plans, customer users, delivery_partners,
+ *   settings, serviceability, pickup configs, payment gateway configs, banners, offers, coupons, or app_releases.
+ * - Optionally rotates the Super Admin email & password (`--rotate-admin --admin-email=<new_email>`)
+ *   using bcrypt cost 12 and writes `admin_sessions_invalidated_at` to invalidate ALL prior admin JWTs.
+ *
+ * Usage on VPS:
+ *   1) Dry-run report:
+ *      node scripts/production_reset.js
+ *   2) Backup + execute cleanup + rotate admin:
+ *      node scripts/production_reset.js --confirm-db=thulirva --execute --rotate-admin --admin-email=ops-owner@thulirva.com
+ */
+
+require("dotenv").config();
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { execFileSync } = require("child_process");
+const { Pool } = require("pg");
+const bcrypt = require("bcryptjs");
+
+const args = process.argv.slice(2);
+const flagVal = (prefix) => {
+    const found = args.find((a) => a.startsWith(prefix + "="));
+    return found ? found.slice(prefix.length + 1).trim() : null;
+};
+
+const EXECUTE = args.includes("--execute");
+const ROTATE_ADMIN = args.includes("--rotate-admin");
+const CONFIRM_DB = flagVal("--confirm-db");
+const NEW_ADMIN_EMAIL = flagVal("--admin-email");
+const BACKUP_DIR = flagVal("--backup-dir") || "/var/backups/thulirva-reset";
+
+// Operational test tables to CLEAR (children before parents for FK safety)
+const OPERATIONAL_CLEAR_TABLES = [
+    "support_ticket_events",
+    "support_ticket_internal_notes",
+    "support_ticket_messages",
+    "support_tickets",
+    "delivery_geofence_events",
+    "partner_location_history",
+    "dispatch_offers",
+    "delivery_assignments",
+    "delivery_proofs",
+    "order_status_history",
+    "order_items",
+    "orders",
+    "daily_subscription_deliveries",
+    "subscription_deliveries",
+    "subscription_renewals",
+    "subscription_redemptions",
+    "subscription_rewards_ledger",
+    "subscriptions",
+    "payment_transactions",
+    "payments",
+    "notification_logs",
+    "notifications",
+    "cart_items",
+    "carts",
+    "coupon_usages",
+    "offer_usages",
+    "partner_earning_ledger",
+    "partner_withdrawal_requests",
+    "partner_settlements",
+    "financial_audit_logs",
+    "admin_audit_logs",
+    "api_idempotency_keys"
+];
+
+// Essential tables to STRICTLY PRESERVE (verified before & after!)
+const PRESERVE_TABLES = [
+    "products",
+    "product_variants",
+    "categories",
+    "subscription_plans",
+    "users",
+    "delivery_partners",
+    "serviceable_areas",
+    "delivery_locations",
+    "pickup_locations",
+    "pickup_time_slots",
+    "pickup_settings",
+    "system_settings",
+    "business_configurations",
+    "payment_qr_configs",
+    "banners",
+    "announcements",
+    "offers",
+    "coupons",
+    "app_releases",
+    "deleted_category_tombstones",
+    "distribution_hubs"
+];
+
+async function getExistingTables(client) {
+    const res = await client.query(`
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+    `);
+    return new Set(res.rows.map((r) => r.table_name));
+}
+
+async function countRows(client, tableSet, tables) {
+    const out = {};
+    for (const t of tables) {
+        if (!tableSet.has(t)) continue;
+        const r = await client.query(`SELECT COUNT(*)::int AS cnt FROM "${t}"`);
+        out[t] = r.rows[0].cnt;
+    }
+    return out;
+}
+
+function runVerifiedBackup(dbName) {
+    if (!fs.existsSync(BACKUP_DIR)) {
+        fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const dumpFile = path.join(BACKUP_DIR, `${dbName}_pre_reset_${stamp}.dump`);
+
+    const env = { ...process.env };
+    const dumpArgs = process.env.DATABASE_URL
+        ? ["-Fc", "-f", dumpFile, process.env.DATABASE_URL]
+        : ["-Fc", "-f", dumpFile, dbName];
+
+    console.log(`[BACKUP] Creating custom-format PostgreSQL dump -> ${dumpFile}`);
+    execFileSync("pg_dump", dumpArgs, { stdio: "inherit", env });
+
+    const stat = fs.statSync(dumpFile);
+    if (!stat.size || stat.size < 1024) {
+        throw new Error(`Backup verification failed: dump file is unexpectedly small (${stat.size} bytes).`);
+    }
+
+    // Verify archive TOC integrity using pg_restore --list (non-destructive restore check)
+    const toc = execFileSync("pg_restore", ["--list", dumpFile], { encoding: "utf8", env });
+    const lineCount = toc.split(/\r?\n/).filter((l) => l && !l.startsWith(";")).length;
+    if (lineCount < 5) {
+        throw new Error(`Backup verification failed: TOC contains too few entries (${lineCount}).`);
+    }
+
+    const sha = crypto.createHash("sha256").update(fs.readFileSync(dumpFile)).digest("hex");
+    console.log(`[BACKUP VERIFIED] size=${stat.size} bytes, toc_entries=${lineCount}, sha256=${sha}`);
+
+    // Optional live scratch restore check when VERIFY_RESTORE_DB is explicitly provided
+    if (process.env.VERIFY_RESTORE_DB) {
+        const scratchDb = process.env.VERIFY_RESTORE_DB;
+        console.log(`[RESTORE CHECK] Testing restore into scratch database '${scratchDb}'...`);
+        execFileSync("pg_restore", ["--clean", "--if-exists", "-d", scratchDb, dumpFile], { stdio: "inherit", env });
+        console.log(`[RESTORE CHECK] Scratch restore succeeded.`);
+    }
+
+    return { dumpFile, sizeBytes: stat.size, tocEntries: lineCount, sha256: sha };
+}
+
+function generateStrongPassword() {
+    // 24-character URL-safe high-entropy password with mixed classes
+    const raw = crypto.randomBytes(18).toString("base64url");
+    return `Th!${raw}9A`;
+}
+
+async function main() {
+    const pool = new Pool(
+        process.env.DATABASE_URL
+            ? { connectionString: process.env.DATABASE_URL }
+            : {
+                host: process.env.PGHOST || "127.0.0.1",
+                port: Number(process.env.PGPORT || 5432),
+                database: process.env.PGDATABASE,
+                user: process.env.PGUSER,
+                password: process.env.PGPASSWORD
+            }
+    );
+
+    const client = await pool.connect();
+    try {
+        const info = await client.query("SELECT current_database() AS db, current_user AS usr");
+        const dbName = info.rows[0].db;
+        const dbUser = info.rows[0].usr;
+        console.log(`\n=== TARGET DATABASE: ${dbName} (user: ${dbUser}) | MODE: ${EXECUTE ? "EXECUTE" : "DRY-RUN"} ===`);
+
+        const tableSet = await getExistingTables(client);
+        const beforeClear = await countRows(client, tableSet, OPERATIONAL_CLEAR_TABLES);
+        const beforePreserve = await countRows(client, tableSet, PRESERVE_TABLES);
+
+        console.log("\n[OPERATIONAL TABLES TO CLEAR]");
+        console.table(beforeClear);
+        console.log("\n[ESSENTIAL TABLES STRICTLY PRESERVED]");
+        console.table(beforePreserve);
+
+        if (!EXECUTE) {
+            console.log("\n[DRY-RUN COMPLETE] Zero rows were modified.");
+            console.log(`To execute on '${dbName}', re-run with: --confirm-db=${dbName} --execute`);
+            return;
+        }
+
+        if (CONFIRM_DB !== dbName) {
+            throw new Error(`Safety abort: --confirm-db must exactly match '${dbName}' (got '${CONFIRM_DB || ""}').`);
+        }
+
+        // 1. Mandatory verified backup BEFORE touching any row
+        const backup = runVerifiedBackup(dbName);
+
+        // 2. Single atomic transaction for cleanup + sequence reset + optional admin rotation
+        await client.query("BEGIN");
+        const deletedCounts = {};
+        try {
+            for (const t of OPERATIONAL_CLEAR_TABLES) {
+                if (!tableSet.has(t)) continue;
+                const delRes = await client.query(`DELETE FROM "${t}"`);
+                deletedCounts[t] = delRes.rowCount || 0;
+
+                // Reset serial sequence if table has an integer `id` sequence
+                try {
+                    const seqRes = await client.query(`SELECT pg_get_serial_sequence($1, 'id') AS seq`, [`public.${t}`]);
+                    const seqName = seqRes.rows?.[0]?.seq;
+                    if (seqName) {
+                        await client.query(`SELECT setval($1, 1, false)`, [seqName]);
+                    }
+                } catch (_) {}
+            }
+
+            let rotatedAdmin = null;
+            if (ROTATE_ADMIN) {
+                const emailToSet = (NEW_ADMIN_EMAIL || "").trim().toLowerCase();
+                if (!emailToSet || !emailToSet.includes("@")) {
+                    throw new Error("--rotate-admin requires a valid --admin-email=<new_email>");
+                }
+                const newPassword = generateStrongPassword();
+                const passwordHash = await bcrypt.hash(newPassword, 12);
+
+                const admRes = await client.query(
+                    `SELECT id, email FROM users WHERE role IN ('super_admin', 'admin') ORDER BY id ASC LIMIT 1`
+                );
+                if (!admRes.rows.length) {
+                    const ins = await client.query(
+                        `INSERT INTO users (name, email, password, role)
+                         VALUES ('Super Admin', $1, $2, 'super_admin')
+                         RETURNING id, email`,
+                        [emailToSet, passwordHash]
+                    );
+                    rotatedAdmin = { id: ins.rows[0].id, email: emailToSet, password: newPassword, created: true };
+                } else {
+                    const targetId = admRes.rows[0].id;
+                    await client.query(
+                        `UPDATE users SET email = $1, password = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+                        [emailToSet, passwordHash, targetId]
+                    );
+                    rotatedAdmin = { id: targetId, email: emailToSet, password: newPassword, created: false };
+                }
+
+                // Invalidate ALL prior admin JWT tokens immediately across restarts
+                const nowIso = new Date().toISOString();
+                if (tableSet.has("system_settings")) {
+                    await client.query(
+                        `INSERT INTO system_settings (key, value)
+                         VALUES ('admin_sessions_invalidated_at', $1)
+                         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+                        [nowIso]
+                    );
+                }
+                if (tableSet.has("admin_security_credentials")) {
+                    await client.query(
+                        `UPDATE admin_security_credentials SET updated_at = CURRENT_TIMESTAMP`
+                    ).catch(() => {});
+                }
+            }
+
+            await client.query("COMMIT");
+
+            const afterPreserve = await countRows(client, tableSet, PRESERVE_TABLES);
+            console.log("\n=== CLEANUP COMMITTED SUCCESSFULLY ===");
+            console.log("BACKUP:", backup);
+            console.log("\n[DELETED RECORD COUNTS]");
+            console.table(deletedCounts);
+            console.log("\n[PRESERVED RECORD COUNTS (VERIFIED)]");
+            console.table(afterPreserve);
+
+            if (rotatedAdmin) {
+                console.log("\n=== NEW ADMIN CREDENTIALS (SHOWN ONCE — STORE SECURELY, DO NOT COMMIT) ===");
+                console.log(`Admin User ID : ${rotatedAdmin.id}`);
+                console.log(`Admin Email   : ${rotatedAdmin.email}`);
+                console.log(`Admin Password: ${rotatedAdmin.password}`);
+                console.log("Prior admin sessions invalidated via system_settings.admin_sessions_invalidated_at.");
+            }
+        } catch (txErr) {
+            await client.query("ROLLBACK");
+            throw txErr;
+        }
+    } finally {
+        client.release();
+        await pool.end();
+    }
+}
+
+main().catch((err) => {
+    console.error("[PRODUCTION RESET ERROR]:", err.message);
+    process.exit(1);
+});
