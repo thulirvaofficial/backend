@@ -81,15 +81,28 @@ async function checkFreeKcDeliveryEligibility({ userId, subtotal = 0 }) {
 
     try {
         const subRes = await pool.query(
-            `SELECT id, product_name, status, start_date, end_date, expiry_date
+            `SELECT id, product_name, status, payment_status, start_date, expiry_date
              FROM subscriptions
-             WHERE user_id = $1
-               AND COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = 'daily_essentials'
+             WHERE user_id IS NOT NULL
+               AND user_id::text = $1
+               AND COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') IN ('daily_essentials', 'dairy_agro', 'dairy', 'thulirva')
                AND LOWER(COALESCE(status, '')) IN ('active', 'approved')
-               AND (COALESCE(end_date, expiry_date) IS NULL OR COALESCE(end_date, expiry_date)::date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date)
-             ORDER BY COALESCE(end_date, expiry_date) DESC NULLS LAST, id DESC
+               AND LOWER(COALESCE(payment_status, '')) IN ('verified', 'paid', 'completed', 'approved')
+               AND (
+                   NULLIF(TRIM(COALESCE(expiry_date, '')), '') IS NULL
+                   OR (
+                       TRIM(expiry_date) ~ '^\\d{4}-\\d{2}-\\d{2}'
+                       AND SUBSTRING(TRIM(expiry_date), 1, 10)::date >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+                   )
+               )
+             ORDER BY
+               CASE WHEN TRIM(COALESCE(expiry_date, '')) ~ '^\\d{4}-\\d{2}-\\d{2}'
+                    THEN SUBSTRING(TRIM(expiry_date), 1, 10)::date
+                    ELSE NULL
+               END DESC NULLS LAST,
+               id DESC
              LIMIT 1`,
-            [uid]
+            [String(uid)]
         );
         const sub = subRes.rows[0] || null;
         if (!sub) {
@@ -97,7 +110,7 @@ async function checkFreeKcDeliveryEligibility({ userId, subtotal = 0 }) {
                 eligible: false,
                 benefit_enabled: true,
                 has_active_subscription: false,
-                reason: "No active Thulirva Milk Subscription found.",
+                reason: "No active, verified Thulirva Milk Subscription found.",
                 label: cfg.label,
                 min_kc_order: minOrder
             };
@@ -123,13 +136,14 @@ async function checkFreeKcDeliveryEligibility({ userId, subtotal = 0 }) {
             has_active_subscription: true,
             subscription_id: sub.id,
             subscription_product: sub.product_name,
-            valid_until: sub.end_date || sub.expiry_date || null,
+            valid_until: sub.expiry_date || null,
             label: cfg.label,
             description: cfg.description,
             min_kc_order: minOrder,
             delivery_fee: 0
         };
     } catch (err) {
+        console.error("[CROSS_SERVICE_BENEFIT_ERR]", err.message);
         return {
             eligible: false,
             benefit_enabled: true,
@@ -146,3 +160,4 @@ module.exports = {
     updateCrossServiceConfig,
     checkFreeKcDeliveryEligibility
 };
+

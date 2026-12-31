@@ -1,268 +1,317 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 const { pool } = require("../config/database");
 const { authenticateToken } = require("../middleware/auth");
 
 const router = express.Router();
+
 const normUid = (v) => String(v ?? "").trim().replace(/^(usr|cus)-?/i, "");
 const isAdmin = (u) => ["admin", "super_admin"].includes(String(u?.role || "").toLowerCase().trim());
-const DATA_DIR = path.resolve(__dirname, "..", "data");
-const ADDRESSES_FILE = path.join(DATA_DIR, "addresses.json");
 
-function loadAddresses() {
-    try {
-        if (fs.existsSync(ADDRESSES_FILE)) {
-            const raw = fs.readFileSync(ADDRESSES_FILE, "utf-8");
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-    } catch {}
-    return [
-        {
-            id: 1,
-            user_id: 1,
-            name: "Kamesh S",
-            phone: "9876543210",
-            address: "No. 12, Gandhi Street, KK Nagar",
-            street: "Gandhi Street",
-            area: "KK Nagar",
-            landmark: "Near Sivan Park",
-            delivery_instructions: "Leave at door",
-            city: "Chennai",
-            state: "Tamil Nadu",
-            pincode: "600078",
-            latitude: 13.0410,
-            longitude: 80.1994,
-            is_serviceable: true,
-            serviceable_area_id: 2,
-            is_default: true,
-            created_at: new Date().toISOString()
-        },
-        {
-            id: 2,
-            user_id: 1,
-            name: "Kamesh S (Work)",
-            phone: "9876543210",
-            address: "DLF Cybercity, Block 3, Porur",
-            street: "Mount Poonamallee High Rd",
-            area: "Porur",
-            landmark: "DLF Block 3 Gate 1",
-            delivery_instructions: "Security desk",
-            city: "Chennai",
-            state: "Tamil Nadu",
-            pincode: "600116",
-            latitude: 13.0382,
-            longitude: 80.1565,
-            is_serviceable: true,
-            serviceable_area_id: 7,
-            is_default: false,
-            created_at: new Date().toISOString()
-        }
-    ];
+function parsePositiveInt(raw) {
+    const n = Number.parseInt(String(raw ?? "").trim(), 10);
+    return Number.isFinite(n) && n > 0 && String(n) === String(raw ?? "").trim().replace(/^0+/, "")
+        ? n
+        : (Number.isFinite(n) && n > 0 ? n : null);
 }
 
-function saveAddresses(addresses) {
-    try {
-        if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-        fs.writeFileSync(ADDRESSES_FILE, JSON.stringify(addresses, null, 2), "utf-8");
-    } catch {}
-}
+function validateAddressPayload(body = {}, { partial = false } = {}) {
+    const errors = [];
+    const { name, phone, address, pincode, latitude, longitude } = body;
 
-let MOCK_ADDRESSES = loadAddresses();
-if (!fs.existsSync(ADDRESSES_FILE)) saveAddresses(MOCK_ADDRESSES);
-
-/* GET USER ADDRESSES (authenticated + owner check) */
-router.get("/user/:userId", authenticateToken, async (req, res) => {
-    const userId = req.params.userId;
-    if (!isAdmin(req.user) && normUid(req.user?.id) !== normUid(userId)) {
-        return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to view these addresses." });
+    if (!partial || name !== undefined) {
+        if (!name || String(name).trim().length < 2) errors.push("Valid name/label is required.");
     }
-    const { checkServiceability } = require("../services/serviceabilityService");
+    if (!partial || phone !== undefined) {
+        const cleanPhone = String(phone || "").replace(/\D/g, "");
+        const phone10 = cleanPhone.length > 10 ? cleanPhone.slice(-10) : cleanPhone;
+        if (!/^[6-9]\d{9}$/.test(phone10)) errors.push("Please provide a valid 10-digit Indian mobile number.");
+    }
+    if (!partial || address !== undefined) {
+        if (!address || String(address).trim().length < 5) errors.push("Complete delivery address is required.");
+    }
+    if (!partial || pincode !== undefined) {
+        if (!/^\d{6}$/.test(String(pincode || "").trim())) errors.push("Please provide a valid 6-digit PIN code.");
+    }
+    if (latitude !== undefined && latitude !== null && latitude !== "") {
+        const latNum = Number(latitude);
+        if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) errors.push("Invalid latitude coordinate.");
+    }
+    if (longitude !== undefined && longitude !== null && longitude !== "") {
+        const lngNum = Number(longitude);
+        if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) errors.push("Invalid longitude coordinate.");
+    }
+    return errors;
+}
 
-    let addresses = [];
+async function enrichAddressServiceability(addr) {
+    const { checkServiceability } = require("../services/serviceabilityService");
+    const sCheck = await checkServiceability({
+        latitude: addr.latitude,
+        longitude: addr.longitude,
+        pincode: addr.pincode,
+        area_name: addr.area,
+        address: addr.address
+    });
+    return {
+        ...addr,
+        is_serviceable: sCheck.serviceable,
+        availability_mode: sCheck.availability_mode || "none",
+        services: sCheck.services || null,
+        thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
+        kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available),
+        serviceable_area_id: sCheck.area ? sCheck.area.id : addr.serviceable_area_id,
+        serviceability_message: sCheck.message
+    };
+}
+
+function setNoStore(res) {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    res.set("Pragma", "no-cache");
+}
+
+/* GET CURRENT AUTHENTICATED USER'S ADDRESSES */
+router.get("/", authenticateToken, async (req, res) => {
+    setNoStore(res);
+    const uid = normUid(req.user?.id);
+    if (!uid) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
     try {
         const result = await pool.query(
-            "SELECT * FROM addresses WHERE user_id = $1 ORDER BY is_default DESC, id DESC",
-            [userId]
+            "SELECT * FROM addresses WHERE user_id IS NOT NULL AND user_id::text = $1 ORDER BY is_default DESC, id DESC",
+            [uid]
         );
-        if (result.rows && result.rows.length) {
-            addresses = result.rows;
-        }
-    } catch {}
-
-    if (addresses.length === 0) {
-        addresses = MOCK_ADDRESSES.filter(a => String(a.user_id) === String(userId) || (userId === "all" && req.user?.role === "admin"));
+        const verifiedAddresses = await Promise.all(result.rows.map(enrichAddressServiceability));
+        return res.json({ success: true, addresses: verifiedAddresses });
+    } catch (err) {
+        console.error("[Addresses GET /] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to load addresses right now." });
     }
-
-    // Dynamically re-evaluate serviceability so newly enabled admin areas (like Thiruverkadu)
-    // are immediately serviceable for existing customer saved addresses
-    const verifiedAddresses = await Promise.all(addresses.map(async (addr) => {
-        const sCheck = await checkServiceability({
-            latitude: addr.latitude,
-            longitude: addr.longitude,
-            pincode: addr.pincode,
-            area_name: addr.area,
-            address: addr.address
-        });
-        return {
-            ...addr,
-            is_serviceable: sCheck.serviceable,
-            availability_mode: sCheck.availability_mode || "none",
-            services: sCheck.services || null,
-            thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
-            kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available),
-            serviceable_area_id: sCheck.area ? sCheck.area.id : addr.serviceable_area_id,
-            serviceability_message: sCheck.message
-        };
-    }));
-
-    return res.json({ success: true, addresses: verifiedAddresses });
 });
 
-/* ADD NEW ADDRESS (authenticated; binds to req.user.id unless admin) */
+/* GET USER ADDRESSES (strict authenticated + owner check; PostgreSQL is sole source of truth) */
+router.get("/user/:userId", authenticateToken, async (req, res) => {
+    setNoStore(res);
+    const requestedRaw = String(req.params.userId ?? "").trim();
+    const authUid = normUid(req.user?.id);
+    if (!authUid) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+
+    if (requestedRaw === "all") {
+        if (!isAdmin(req.user)) {
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to view other customers' addresses." });
+        }
+        try {
+            const result = await pool.query("SELECT * FROM addresses WHERE user_id IS NOT NULL ORDER BY user_id ASC, is_default DESC, id DESC");
+            return res.json({ success: true, addresses: result.rows });
+        } catch (err) {
+            console.error("[Addresses GET /user/all] DB error:", err.message);
+            return res.status(503).json({ success: false, message: "Unable to load addresses right now." });
+        }
+    }
+
+    const reqUid = normUid(requestedRaw);
+    if (!isAdmin(req.user) && reqUid !== authUid) {
+        return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to view these addresses." });
+    }
+    const targetUid = isAdmin(req.user) ? reqUid : authUid;
+
+    try {
+        const result = await pool.query(
+            "SELECT * FROM addresses WHERE user_id IS NOT NULL AND user_id::text = $1 ORDER BY is_default DESC, id DESC",
+            [targetUid]
+        );
+        const verifiedAddresses = await Promise.all(result.rows.map(enrichAddressServiceability));
+        return res.json({ success: true, addresses: verifiedAddresses });
+    } catch (err) {
+        console.error("[Addresses GET /user/:userId] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to load addresses right now." });
+    }
+});
+
+/* GET SINGLE ADDRESS BY ID (strict ownership check against IDOR) */
+router.get("/:id", authenticateToken, async (req, res) => {
+    setNoStore(res);
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+        return res.status(400).json({ success: false, message: "Invalid address ID." });
+    }
+    try {
+        const result = await pool.query("SELECT * FROM addresses WHERE id = $1 LIMIT 1", [id]);
+        const addr = result.rows[0];
+        if (!addr) {
+            return res.status(404).json({ success: false, message: "Address not found." });
+        }
+        if (!isAdmin(req.user) && normUid(addr.user_id) !== normUid(req.user?.id)) {
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to view this address." });
+        }
+        const enriched = await enrichAddressServiceability(addr);
+        return res.json({ success: true, address: enriched });
+    } catch (err) {
+        console.error("[Addresses GET /:id] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to load address right now." });
+    }
+});
+
+/* ADD NEW ADDRESS (strictly binds to authenticated req.user.id unless admin) */
 router.post("/", authenticateToken, async (req, res) => {
+    setNoStore(res);
+    const authUid = normUid(req.user?.id);
+    if (!authUid) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
     const {
         user_id, name, phone, address, city, state, pincode, is_default,
         street, area, landmark, delivery_instructions, latitude, longitude
-    } = req.body;
-    const effectiveUserId = isAdmin(req.user) && user_id ? user_id : req.user.id;
+    } = req.body || {};
 
-    if (!name || !phone || !address || !pincode) {
-        return res.status(400).json({ success: false, message: "Name, phone, address and pincode are required" });
+    // NEVER trust client-submitted user_id for non-admin requests
+    const effectiveUserIdRaw = isAdmin(req.user) && user_id ? normUid(user_id) : authUid;
+    const effectiveUserId = parsePositiveInt(effectiveUserIdRaw);
+    if (!effectiveUserId) {
+        return res.status(400).json({ success: false, message: "Valid authenticated user ID is required." });
     }
-    const cleanPhone = String(phone).replace(/\D/g, "");
-    const phone10 = cleanPhone.length > 10 ? cleanPhone.slice(-10) : cleanPhone;
-    if (!/^[6-9]\d{9}$/.test(phone10)) {
-        return res.status(400).json({ success: false, message: "Please provide a valid 10-digit Indian mobile number." });
+
+    const errors = validateAddressPayload(req.body, { partial: false });
+    if (errors.length) {
+        return res.status(400).json({ success: false, message: errors[0], errors });
     }
-    if (!/^\d{6}$/.test(String(pincode).trim())) {
-        return res.status(400).json({ success: false, message: "Please provide a valid 6-digit PIN code." });
-    }
+
     const latNum = latitude !== undefined && latitude !== null && latitude !== "" ? Number(latitude) : null;
     const lngNum = longitude !== undefined && longitude !== null && longitude !== "" ? Number(longitude) : null;
-    if ((latNum !== null && (!Number.isFinite(latNum) || latNum < -90 || latNum > 90)) ||
-        (lngNum !== null && (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180))) {
-        return res.status(400).json({ success: false, message: "Invalid latitude/longitude coordinates." });
-    }
 
-    // Check serviceability
     const { checkServiceability } = require("../services/serviceabilityService");
     const sCheck = await checkServiceability({
-        latitude: latitude,
-        longitude: longitude,
-        pincode: pincode,
+        latitude: latNum,
+        longitude: lngNum,
+        pincode: String(pincode).trim(),
         area_name: area,
-        address: address
+        address
     });
 
     const is_serviceable = sCheck.serviceable;
     const serviceable_area_id = sCheck.area ? sCheck.area.id : null;
+    const wantDefault = Boolean(is_default);
 
-    const newAddr = {
-        id: Date.now(),
-        user_id: effectiveUserId,
-        name,
-        phone,
-        address,
-        street: street || "",
-        area: area || "",
-        landmark: landmark || "",
-        delivery_instructions: delivery_instructions || "",
-        city: city || (sCheck.area ? sCheck.area.city : "Chennai"),
-        state: state || (sCheck.area ? sCheck.area.state : "Tamil Nadu"),
-        pincode,
-        latitude: latitude ? Number(latitude) : null,
-        longitude: longitude ? Number(longitude) : null,
-        serviceable_area_id,
-        is_serviceable,
-        is_default: Boolean(is_default),
-        created_at: new Date().toISOString()
-    };
-
+    const client = await pool.connect();
     try {
-        if (newAddr.is_default && newAddr.user_id) {
-            await pool.query("UPDATE addresses SET is_default = false WHERE user_id = $1", [newAddr.user_id]);
+        await client.query("BEGIN");
+        const countRes = await client.query("SELECT COUNT(*)::int AS cnt FROM addresses WHERE user_id = $1", [effectiveUserId]);
+        const finalDefault = wantDefault || Number(countRes.rows[0]?.cnt || 0) === 0;
+        if (finalDefault) {
+            await client.query("UPDATE addresses SET is_default = false WHERE user_id = $1", [effectiveUserId]);
         }
-        const result = await pool.query(`
+        const result = await client.query(`
             INSERT INTO addresses (
                 user_id, name, phone, address, street, area, landmark, delivery_instructions,
                 city, state, pincode, latitude, longitude, serviceable_area_id, is_serviceable, is_default
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             RETURNING *
         `, [
-            newAddr.user_id, name, phone, address, newAddr.street, newAddr.area, newAddr.landmark, newAddr.delivery_instructions,
-            newAddr.city, newAddr.state, pincode, newAddr.latitude, newAddr.longitude, serviceable_area_id, is_serviceable, newAddr.is_default
+            effectiveUserId,
+            String(name).trim(),
+            String(phone).trim(),
+            String(address).trim(),
+            String(street || "").trim(),
+            String(area || "").trim(),
+            String(landmark || "").trim(),
+            String(delivery_instructions || "").trim(),
+            String(city || (sCheck.area ? sCheck.area.city : "Chennai")).trim(),
+            String(state || (sCheck.area ? sCheck.area.state : "Tamil Nadu")).trim(),
+            String(pincode).trim(),
+            latNum,
+            lngNum,
+            serviceable_area_id,
+            is_serviceable,
+            finalDefault
         ]);
-        if (result.rows.length) {
-            return res.json({ success: true, address: result.rows[0], serviceable: is_serviceable, message: "Address added successfully" });
-        }
-    } catch {}
-
-    if (newAddr.is_default) {
-        MOCK_ADDRESSES.forEach(a => { if (a.user_id == newAddr.user_id) a.is_default = false; });
-    }
-    MOCK_ADDRESSES.unshift(newAddr);
-    saveAddresses(MOCK_ADDRESSES);
-
-    res.json({
-        success: true,
-        address: {
-            ...newAddr,
-            availability_mode: sCheck.availability_mode || "none",
+        await client.query("COMMIT");
+        return res.status(201).json({
+            success: true,
+            address: {
+                ...result.rows[0],
+                availability_mode: sCheck.availability_mode || "none",
+                services: sCheck.services || null,
+                thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
+                kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available)
+            },
+            serviceable: is_serviceable,
             services: sCheck.services || null,
-            thulirva_serviceable: Boolean(sCheck.services?.daily_essentials?.available),
-            kc_serviceable: Boolean(sCheck.services?.meat_seafood?.available)
-        },
-        serviceable: is_serviceable,
-        services: sCheck.services || null,
-        message: "Address added successfully"
-    });
+            message: "Address added successfully"
+        });
+    } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        console.error("[Addresses POST] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to save address right now. Please try again." });
+    } finally {
+        client.release();
+    }
 });
 
-/* UPDATE ADDRESS (authenticated + owner check) */
-router.put("/:id", authenticateToken, async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!isAdmin(req.user)) {
-        const diskMatch = MOCK_ADDRESSES.find(a => a.id === id);
-        if (diskMatch && normUid(diskMatch.user_id) !== normUid(req.user.id)) {
-            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to update this address." });
-        }
+async function updateAddressHandler(req, res) {
+    setNoStore(res);
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+        return res.status(400).json({ success: false, message: "Invalid address ID." });
     }
+    const authUid = normUid(req.user?.id);
+    if (!authUid) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+
+    const body = req.body || {};
+    const errors = validateAddressPayload(body, { partial: true });
+    if (errors.length) {
+        return res.status(400).json({ success: false, message: errors[0], errors });
+    }
+
     const {
         name, phone, address, city, state, pincode, is_default,
         street, area, landmark, delivery_instructions, latitude, longitude
-    } = req.body;
+    } = body;
 
     let is_serviceable = undefined;
     let serviceable_area_id = undefined;
-    if (latitude || longitude || pincode) {
-        const { checkServiceability } = require("../services/serviceabilityService");
-        const sCheck = await checkServiceability({
-            latitude,
-            longitude,
-            pincode
-        });
-        is_serviceable = sCheck.serviceable;
-        serviceable_area_id = sCheck.area ? sCheck.area.id : null;
-    }
+    const latVal = latitude !== undefined && latitude !== null && latitude !== "" ? Number(latitude) : null;
+    const lngVal = longitude !== undefined && longitude !== null && longitude !== "" ? Number(longitude) : null;
 
+    const client = await pool.connect();
     try {
-        const whereOwner = isAdmin(req.user) ? "WHERE id = $16" : "WHERE id = $16 AND user_id::text = $17";
-        const params = [
-            name, phone, address, city, state, pincode, is_default,
-            street, area, landmark, delivery_instructions,
-            latitude !== undefined && latitude !== null && latitude !== "" && Number.isFinite(Number(latitude)) ? Number(latitude) : null,
-            longitude !== undefined && longitude !== null && longitude !== "" && Number.isFinite(Number(longitude)) ? Number(longitude) : null,
-            serviceable_area_id, is_serviceable, id
-        ];
-        if (!isAdmin(req.user)) params.push(normUid(req.user.id));
-        if (is_default === true) {
-            const ownerRes = await pool.query("SELECT user_id FROM addresses WHERE id = $1 LIMIT 1", [id]);
-            const targetUid = ownerRes.rows?.[0]?.user_id || req.user.id;
-            await pool.query("UPDATE addresses SET is_default = false WHERE user_id::text = $1 AND id <> $2", [normUid(targetUid), id]);
+        await client.query("BEGIN");
+        // STRICT OWNERSHIP CHECK FIRST — BEFORE touching any is_default flag or column!
+        const ownRes = await client.query("SELECT * FROM addresses WHERE id = $1 LIMIT 1 FOR UPDATE", [id]);
+        const existing = ownRes.rows[0];
+        if (!existing) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ success: false, message: "Address not found." });
         }
-        const result = await pool.query(`
+        if (!isAdmin(req.user) && normUid(existing.user_id) !== authUid) {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to update this address." });
+        }
+
+        if (latitude !== undefined || longitude !== undefined || pincode !== undefined) {
+            const { checkServiceability } = require("../services/serviceabilityService");
+            const sCheck = await checkServiceability({
+                latitude: latVal !== null ? latVal : existing.latitude,
+                longitude: lngVal !== null ? lngVal : existing.longitude,
+                pincode: pincode !== undefined ? String(pincode).trim() : existing.pincode,
+                area_name: area !== undefined ? area : existing.area,
+                address: address !== undefined ? address : existing.address
+            });
+            is_serviceable = sCheck.serviceable;
+            serviceable_area_id = sCheck.area ? sCheck.area.id : null;
+        }
+
+        if (is_default === true) {
+            await client.query(
+                "UPDATE addresses SET is_default = false WHERE user_id = $1 AND id <> $2",
+                [existing.user_id, id]
+            );
+        }
+
+        const result = await client.query(`
             UPDATE addresses
             SET name = COALESCE($1, name),
                 phone = COALESCE($2, phone),
@@ -279,71 +328,93 @@ router.put("/:id", authenticateToken, async (req, res) => {
                 longitude = COALESCE($13, longitude),
                 serviceable_area_id = COALESCE($14, serviceable_area_id),
                 is_serviceable = COALESCE($15, is_serviceable)
-            ${whereOwner}
+            WHERE id = $16 AND user_id = $17
             RETURNING *
-        `, params);
-        if (result.rows.length) {
-            return res.json({ success: true, address: result.rows[0], message: "Address updated successfully" });
-        }
-        return res.status(404).json({ success: false, message: "Address not found or not authorized." });
+        `, [
+            name !== undefined ? String(name).trim() : null,
+            phone !== undefined ? String(phone).trim() : null,
+            address !== undefined ? String(address).trim() : null,
+            city !== undefined ? String(city).trim() : null,
+            state !== undefined ? String(state).trim() : null,
+            pincode !== undefined ? String(pincode).trim() : null,
+            is_default !== undefined ? Boolean(is_default) : null,
+            street !== undefined ? String(street).trim() : null,
+            area !== undefined ? String(area).trim() : null,
+            landmark !== undefined ? String(landmark).trim() : null,
+            delivery_instructions !== undefined ? String(delivery_instructions).trim() : null,
+            latVal,
+            lngVal,
+            serviceable_area_id !== undefined ? serviceable_area_id : null,
+            is_serviceable !== undefined ? is_serviceable : null,
+            id,
+            existing.user_id
+        ]);
+
+        await client.query("COMMIT");
+        return res.json({ success: true, address: result.rows[0], message: "Address updated successfully" });
     } catch (err) {
-        console.warn("[Addresses PUT] DB warn:", err.message);
+        await client.query("ROLLBACK").catch(() => {});
+        console.error("[Addresses UPDATE] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to update address right now." });
+    } finally {
+        client.release();
     }
+}
 
-    const addr = MOCK_ADDRESSES.find(a => a.id === id);
-    if (addr) {
-        if (name !== undefined) addr.name = name;
-        if (phone !== undefined) addr.phone = phone;
-        if (address !== undefined) addr.address = address;
-        if (city !== undefined) addr.city = city;
-        if (state !== undefined) addr.state = state;
-        if (pincode !== undefined) addr.pincode = pincode;
-        if (street !== undefined) addr.street = street;
-        if (area !== undefined) addr.area = area;
-        if (landmark !== undefined) addr.landmark = landmark;
-        if (delivery_instructions !== undefined) addr.delivery_instructions = delivery_instructions;
-        if (latitude !== undefined) addr.latitude = Number(latitude);
-        if (longitude !== undefined) addr.longitude = Number(longitude);
-        if (is_serviceable !== undefined) addr.is_serviceable = is_serviceable;
-        if (serviceable_area_id !== undefined) addr.serviceable_area_id = serviceable_area_id;
-        if (is_default !== undefined) addr.is_default = Boolean(is_default);
-        saveAddresses(MOCK_ADDRESSES);
-    }
-
-    res.json({ success: true, address: addr, message: "Address updated successfully" });
+/* UPDATE ADDRESS (PUT & PATCH) + DEFAULT SELECTION */
+router.put("/:id", authenticateToken, updateAddressHandler);
+router.patch("/:id", authenticateToken, updateAddressHandler);
+router.patch("/:id/default", authenticateToken, (req, res) => {
+    req.body = { ...(req.body || {}), is_default: true };
+    return updateAddressHandler(req, res);
+});
+router.put("/:id/default", authenticateToken, (req, res) => {
+    req.body = { ...(req.body || {}), is_default: true };
+    return updateAddressHandler(req, res);
 });
 
-/* DELETE ADDRESS (authenticated + owner check) */
+/* DELETE ADDRESS (strict ownership check inside transaction) */
 router.delete("/:id", authenticateToken, async (req, res) => {
-    const id = parseInt(req.params.id);
-    if (!isAdmin(req.user)) {
-        const diskMatch = MOCK_ADDRESSES.find(a => a.id === id);
-        if (diskMatch && normUid(diskMatch.user_id) !== normUid(req.user.id)) {
-            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to delete this address." });
-        }
-        try {
-            const ownRes = await pool.query("SELECT user_id FROM addresses WHERE id = $1 LIMIT 1", [id]);
-            if (ownRes.rows?.[0] && normUid(ownRes.rows[0].user_id) !== normUid(req.user.id)) {
-                return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to delete this address." });
-            }
-        } catch {}
+    setNoStore(res);
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+        return res.status(400).json({ success: false, message: "Invalid address ID." });
     }
-    try {
-        const delRes = isAdmin(req.user)
-            ? await pool.query("DELETE FROM addresses WHERE id = $1", [id])
-            : await pool.query("DELETE FROM addresses WHERE id = $1 AND user_id::text = $2", [id, normUid(req.user.id)]);
-        if (delRes.rowCount === 0 && !MOCK_ADDRESSES.some(a => a.id === id)) {
-            return res.status(404).json({ success: false, message: "Address not found or not authorized." });
-        }
-    } catch (err) {
-        console.error("[Addresses DELETE] DB error:", err.message);
-        return res.status(503).json({ success: false, message: "Unable to delete address right now." });
+    const authUid = normUid(req.user?.id);
+    if (!authUid) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
     }
 
-    MOCK_ADDRESSES = MOCK_ADDRESSES.filter(a => a.id !== id);
-    saveAddresses(MOCK_ADDRESSES);
-    res.json({ success: true, message: "Address deleted successfully" });
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        const ownRes = await client.query("SELECT id, user_id, is_default FROM addresses WHERE id = $1 LIMIT 1 FOR UPDATE", [id]);
+        const existing = ownRes.rows[0];
+        if (!existing) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ success: false, message: "Address not found." });
+        }
+        if (!isAdmin(req.user) && normUid(existing.user_id) !== authUid) {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ success: false, code: "FORBIDDEN", message: "Not authorized to delete this address." });
+        }
+        await client.query("DELETE FROM addresses WHERE id = $1 AND user_id = $2", [id, existing.user_id]);
+        if (existing.is_default && existing.user_id) {
+            await client.query(
+                `UPDATE addresses SET is_default = true
+                 WHERE id = (SELECT id FROM addresses WHERE user_id = $1 ORDER BY id DESC LIMIT 1)`,
+                [existing.user_id]
+            );
+        }
+        await client.query("COMMIT");
+        return res.json({ success: true, message: "Address deleted successfully" });
+    } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        console.error("[Addresses DELETE] DB error:", err.message);
+        return res.status(503).json({ success: false, message: "Unable to delete address right now." });
+    } finally {
+        client.release();
+    }
 });
 
 module.exports = router;
-

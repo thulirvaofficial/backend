@@ -143,6 +143,7 @@ router.post(["/delivery/calculate-charge", "/calculate-charge"], async (req, res
                 result.original_delivery_fee = result.delivery_fee;
                 result.delivery_fee = 0;
                 result.delivery_charge = 0;
+                result.customer_delivery_fee = 0;
                 result.is_free = true;
                 result.is_free_delivery = true;
                 result.cross_service_benefit_applied = true;
