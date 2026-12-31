@@ -78,7 +78,7 @@ async function getKcBrandingConfig() {
 function versionBrandingUrl(url, ver) {
     if (!url || typeof url !== "string") return DEFAULT_KC_BRANDING.default_logo_url;
     const base = url.split("?")[0];
-    return `${base}?v=${encodeURIComponent(String(ver || 1))}`;
+    return `${base}?v=${encodeURIComponent(String(ver || 1))}-20261231b`;
 }
 
 function extractOptionalUserId(req) {
