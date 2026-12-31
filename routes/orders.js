@@ -628,7 +628,20 @@ router.post("/", async (req, res) => {
             zone: delivery_zone,
             distance_km: req.body.distance_km || null
         });
-        const delivery = chargeCalc.delivery_fee;
+        let delivery = chargeCalc.delivery_fee;
+        let delivery_waiver_reason = chargeCalc.is_free_delivery ? (chargeCalc.reason || null) : null;
+
+        // Cross-Service Benefit: Active Thulirva Milk Subscription -> FREE KC Delivery (backend validated ONLY!)
+        if (service_type === "meat_seafood" && order_type !== "pickup" && delivery > 0 && authenticatedUserId) {
+            try {
+                const { checkFreeKcDeliveryEligibility } = require("../services/crossServiceBenefitService");
+                const subBenefit = await checkFreeKcDeliveryEligibility({ userId: authenticatedUserId, subtotal });
+                if (subBenefit.eligible) {
+                    delivery = 0;
+                    delivery_waiver_reason = subBenefit.label || "Thulirva Subscriber Benefit – Free KC Delivery";
+                }
+            } catch (_) {}
+        }
         let total = Math.max(0, subtotal + delivery - discount_amount + tip_amount);
 
         // Server-side Loyalty Points & Wallet Validation (Never trust frontend amounts or unauth user_id)
@@ -753,6 +766,15 @@ router.post("/", async (req, res) => {
 
                 dbOrder = orderInsertRes.rows[0];
                 createdOrderId = dbOrder.id;
+
+                if (delivery_waiver_reason) {
+                    await client.query(
+                        "UPDATE orders SET delivery_waiver_reason = $1, free_delivery_applied = true WHERE id = $2",
+                        [delivery_waiver_reason, createdOrderId]
+                    ).catch(() => {});
+                    dbOrder.delivery_waiver_reason = delivery_waiver_reason;
+                    dbOrder.free_delivery_applied = true;
+                }
 
                 // Atomic Meat & Seafood Pre-Order Slot Capacity Reservation
                 if (service_type === "meat_seafood" && validatedMeatSlot) {

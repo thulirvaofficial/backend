@@ -812,6 +812,43 @@ router.get("/plans/:id/subscribers", authenticateToken, adminOnly, async (req, r
    1.5 DYNAMIC QUANTITY-BASED PRICING & DELIVERY SLOTS (MODULE 9)
 ============================================================ */
 
+const { getSubscriptionSchedule, updateSubscriptionSchedule } = require("../services/schedulingEngine");
+
+/* GET /api/subscriptions/schedule?location=<code> (Dynamic backend schedule — zero hardcoding!) */
+router.get("/schedule", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    try {
+        const schedule = await getSubscriptionSchedule({
+            locationCode: req.query.location || null,
+            includeInactive: false
+        });
+        return res.json({ success: true, schedule });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* ADMIN: GET/PUT /api/subscriptions/admin/schedule */
+router.get("/admin/schedule", authenticateToken, adminOnly, async (_req, res) => {
+    try {
+        const schedule = await getSubscriptionSchedule({ includeInactive: true });
+        return res.json({ success: true, schedule });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.put("/admin/schedule", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const actor = req.user?.email || req.user?.name || "admin";
+        const schedule = await updateSubscriptionSchedule(req.body || {}, actor);
+        try { require("../services/socketService").getIO()?.emit("schedule:updated", { service_type: "daily_essentials" }); } catch (_) {}
+        return res.json({ success: true, message: "Subscription schedule updated.", schedule });
+    } catch (err) {
+        return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
 const SLOTS_FILE = path.join(DATA_DIR, "delivery_slots.json");
 
 function loadDeliverySlotsFromDisk() {

@@ -3,6 +3,9 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
+const { pool } = require("../config/database");
+const { getCrossServiceConfig, updateCrossServiceConfig, checkFreeKcDeliveryEligibility } = require("../services/crossServiceBenefitService");
+const { getIO } = require("../services/socketService");
 const {
     getDeliveryConfig,
     updateDeliveryConfig,
@@ -24,6 +27,70 @@ const router = express.Router();
 const uploadDir = path.resolve(__dirname, "..", "public", "uploads", "payments");
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
+}
+// Multer storage for centralized dynamic KC branding/logo uploads
+const brandingDir = path.resolve(__dirname, "..", "public", "uploads", "branding");
+if (!fs.existsSync(brandingDir)) {
+    fs.mkdirSync(brandingDir, { recursive: true });
+}
+const brandingUpload = multer({
+    storage: multer.diskStorage({
+        destination: (_req, _file, cb) => cb(null, brandingDir),
+        filename: (_req, file, cb) => {
+            const rawExt = path.extname(file.originalname || "").toLowerCase();
+            const safeExt = [".png", ".jpg", ".jpeg", ".webp"].includes(rawExt) ? rawExt : ".png";
+            cb(null, `kc_logo_${Date.now()}${safeExt}`);
+        }
+    }),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        if (![".png", ".jpg", ".jpeg", ".webp"].includes(ext)) {
+            return cb(new Error("Only PNG, JPG, JPEG, or WebP logo files are permitted."));
+        }
+        cb(null, true);
+    }
+});
+
+const DEFAULT_KC_BRANDING = {
+    brand_name: "Kari & Catch",
+    tagline: "QUALITY IN EVERY CUT",
+    desktop_logo_url: "/assets/images/kari_and_catch_logo.png",
+    mobile_logo_url: "/assets/images/kari_and_catch_logo.png",
+    app_logo_url: "/assets/images/kari_and_catch_logo.png",
+    desktop_enabled: true,
+    mobile_enabled: true,
+    app_enabled: true,
+    default_logo_url: "/assets/images/kari_and_catch_logo.png",
+    version: 1
+};
+
+async function getKcBrandingConfig() {
+    try {
+        const r = await pool.query("SELECT setting_value FROM system_settings WHERE setting_key = 'kc_branding_config' LIMIT 1");
+        if (r.rows[0]?.setting_value && typeof r.rows[0].setting_value === "object") {
+            return { ...DEFAULT_KC_BRANDING, ...r.rows[0].setting_value };
+        }
+    } catch (_) {}
+    return { ...DEFAULT_KC_BRANDING };
+}
+
+function versionBrandingUrl(url, ver) {
+    if (!url || typeof url !== "string") return DEFAULT_KC_BRANDING.default_logo_url;
+    const base = url.split("?")[0];
+    return `${base}?v=${encodeURIComponent(String(ver || 1))}`;
+}
+
+function extractOptionalUserId(req) {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader.startsWith("Bearer ")) return null;
+    try {
+        const { verifyToken } = require("../utils/jwtConfig");
+        const dec = verifyToken(authHeader.slice(7));
+        return dec?.id || null;
+    } catch (_) {
+        return null;
+    }
 }
 
 const storage = multer.diskStorage({
@@ -60,12 +127,30 @@ router.get(["/delivery", "/"], async (req, res) => {
     }
 });
 
-// 2. POST /api/config/delivery/calculate-charge - Calculate authoritative delivery fee
+// 2. POST /api/config/delivery/calculate-charge - Calculate authoritative delivery fee (incl. Cross-Service Free KC Delivery!)
 router.post(["/delivery/calculate-charge", "/calculate-charge"], async (req, res) => {
     try {
         res.set("Cache-Control", "no-cache, no-store, must-revalidate");
-        const { subtotal = 0, order_type = "delivery", zone = null, distance_km = null, address = null, coupon_code = null, coupon_discount = 0 } = req.body || {};
+        const { subtotal = 0, order_type = "delivery", zone = null, distance_km = null, address = null, coupon_code = null, coupon_discount = 0, service_type = "daily_essentials" } = req.body || {};
         const result = await calculateDeliveryCharge({ subtotal, order_type, zone, distance_km, address, coupon_code, coupon_discount });
+
+        // Never trust frontend user_id — strictly inspect verified JWT token
+        const authUserId = extractOptionalUserId(req);
+        const normSvc = String(service_type || "").toLowerCase();
+        if (authUserId && (normSvc === "meat_seafood" || normSvc === "kc" || normSvc === "kari_and_catch") && order_type !== "pickup" && Number(result.delivery_fee || 0) > 0) {
+            const elig = await checkFreeKcDeliveryEligibility({ userId: authUserId, subtotal });
+            if (elig.eligible) {
+                result.original_delivery_fee = result.delivery_fee;
+                result.delivery_fee = 0;
+                result.delivery_charge = 0;
+                result.is_free = true;
+                result.is_free_delivery = true;
+                result.cross_service_benefit_applied = true;
+                result.reason = elig.label;
+                result.delivery_waiver_reason = elig.label;
+                if (result.breakdown) result.breakdown.customer_delivery_fee = 0;
+            }
+        }
         res.json({
             success: true,
             ...result
@@ -313,6 +398,141 @@ router.post(["/payment-qr/status", "/status"], authenticateToken, adminOnly, asy
         const safeAdminName = admin_name || req.headers["x-admin-name"] || req.user?.name || "Super Admin";
         const result = await togglePaymentQrStatus({ is_active, adminName: safeAdminName });
         res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* =========================================================================
+   CROSS-SERVICE SUBSCRIPTION BENEFIT (Active Thulirva Sub -> Free KC Delivery)
+========================================================================= */
+router.get("/cross-service-benefits", async (_req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const config = await getCrossServiceConfig();
+    res.json({ success: true, config });
+});
+
+router.get("/cross-service-benefits/eligibility", authenticateToken, async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const subtotal = Number(req.query.subtotal || 0);
+    const result = await checkFreeKcDeliveryEligibility({ userId: req.user?.id, subtotal });
+    res.json({ success: true, ...result });
+});
+
+router.put("/admin/cross-service-benefits", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const actor = req.user?.email || req.user?.name || "admin";
+        const updated = await updateCrossServiceConfig(req.body || {}, actor);
+        try { getIO()?.emit("config:updated", { section: "cross_service_benefits", config: updated }); } catch (_) {}
+        res.json({ success: true, message: "Cross-service subscriber benefit updated.", config: updated });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+/* =========================================================================
+   DYNAMIC KARI & CATCH BRANDING & LOGO MANAGEMENT
+========================================================================= */
+router.get("/branding", async (_req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const cfg = await getKcBrandingConfig();
+    const ver = cfg.version || 1;
+    res.json({
+        success: true,
+        kc: {
+            ...cfg,
+            desktop_logo_url: cfg.desktop_enabled !== false ? versionBrandingUrl(cfg.desktop_logo_url, ver) : versionBrandingUrl(cfg.default_logo_url, ver),
+            mobile_logo_url: cfg.mobile_enabled !== false ? versionBrandingUrl(cfg.mobile_logo_url, ver) : versionBrandingUrl(cfg.default_logo_url, ver),
+            app_logo_url: cfg.app_enabled !== false ? versionBrandingUrl(cfg.app_logo_url, ver) : versionBrandingUrl(cfg.default_logo_url, ver)
+        },
+        thulirva: {
+            brand_name: "Thulirva",
+            tagline: "ROOTED IN NATURE",
+            logo_url: "/assets/images/thulirva-favicon-512.png"
+        }
+    });
+});
+
+router.put("/admin/branding", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const cur = await getKcBrandingConfig();
+        const b = req.body || {};
+        const next = {
+            ...cur,
+            tagline: b.tagline !== undefined && String(b.tagline).trim() ? String(b.tagline).trim() : cur.tagline,
+            desktop_logo_url: b.desktop_logo_url ? String(b.desktop_logo_url).split("?")[0] : cur.desktop_logo_url,
+            mobile_logo_url: b.mobile_logo_url ? String(b.mobile_logo_url).split("?")[0] : cur.mobile_logo_url,
+            app_logo_url: b.app_logo_url ? String(b.app_logo_url).split("?")[0] : cur.app_logo_url,
+            desktop_enabled: b.desktop_enabled !== undefined ? Boolean(b.desktop_enabled) : cur.desktop_enabled,
+            mobile_enabled: b.mobile_enabled !== undefined ? Boolean(b.mobile_enabled) : cur.mobile_enabled,
+            app_enabled: b.app_enabled !== undefined ? Boolean(b.app_enabled) : cur.app_enabled,
+            version: Number(cur.version || 1) + 1,
+            updated_at: new Date().toISOString(),
+            updated_by: req.user?.email || "admin"
+        };
+        await pool.query(
+            `INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
+             VALUES ('kc_branding_config', $1::jsonb, 'Centralized dynamic Kari & Catch branding and logo configuration', $2, CURRENT_TIMESTAMP)
+             ON CONFLICT (setting_key)
+             DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
+            [JSON.stringify(next), next.updated_by]
+        );
+        try { getIO()?.emit("branding:updated", { service_type: "meat_seafood", version: next.version, tagline: next.tagline }); } catch (_) {}
+        res.json({ success: true, message: "KC branding updated.", kc: next });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/admin/branding/upload-logo", authenticateToken, adminOnly, brandingUpload.single("logo"), async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ success: false, message: "Please select a PNG, JPG, or WebP logo file." });
+        }
+        const variant = String(req.body?.variant || "all").toLowerCase(); // desktop | mobile | app | all
+        const relUrl = `/uploads/branding/${req.file.filename}`;
+        const cur = await getKcBrandingConfig();
+        const next = {
+            ...cur,
+            desktop_logo_url: (variant === "desktop" || variant === "all") ? relUrl : cur.desktop_logo_url,
+            mobile_logo_url: (variant === "mobile" || variant === "all") ? relUrl : cur.mobile_logo_url,
+            app_logo_url: (variant === "app" || variant === "all") ? relUrl : cur.app_logo_url,
+            version: Number(cur.version || 1) + 1,
+            updated_at: new Date().toISOString(),
+            updated_by: req.user?.email || "admin"
+        };
+        await pool.query(
+            `INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
+             VALUES ('kc_branding_config', $1::jsonb, 'Centralized dynamic Kari & Catch branding and logo configuration', $2, CURRENT_TIMESTAMP)
+             ON CONFLICT (setting_key)
+             DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
+            [JSON.stringify(next), next.updated_by]
+        );
+        try { getIO()?.emit("branding:updated", { service_type: "meat_seafood", version: next.version, logo_url: versionBrandingUrl(relUrl, next.version) }); } catch (_) {}
+        res.json({ success: true, url: versionBrandingUrl(relUrl, next.version), raw_url: relUrl, kc: next });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+router.post("/admin/branding/restore-default", authenticateToken, adminOnly, async (req, res) => {
+    try {
+        const cur = await getKcBrandingConfig();
+        const next = {
+            ...DEFAULT_KC_BRANDING,
+            version: Number(cur.version || 1) + 1,
+            updated_at: new Date().toISOString(),
+            updated_by: req.user?.email || "admin"
+        };
+        await pool.query(
+            `INSERT INTO system_settings (setting_key, setting_value, description, updated_by, updated_at)
+             VALUES ('kc_branding_config', $1::jsonb, 'Centralized dynamic Kari & Catch branding and logo configuration', $2, CURRENT_TIMESTAMP)
+             ON CONFLICT (setting_key)
+             DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP`,
+            [JSON.stringify(next), next.updated_by]
+        );
+        try { getIO()?.emit("branding:updated", { service_type: "meat_seafood", version: next.version, restored: true }); } catch (_) {}
+        res.json({ success: true, message: "Default KC logo and tagline restored.", kc: next });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }

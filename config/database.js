@@ -1612,7 +1612,8 @@ async function initializeDatabase() {
             "010_out_of_stock_control.sql",
             "011_subscription_benefits_system.sql",
             "012_multi_app_distribution.sql",
-            "013_category_tombstones_and_seed_guard.sql"
+            "013_category_tombstones_and_seed_guard.sql",
+            "014_ecosystem_master_fix.sql"
         ];
         for (const migFile of migrationFiles) {
             try {
@@ -1685,6 +1686,10 @@ async function initializeDatabase() {
             const p013 = pathFallback.resolve(__dirname, "..", "migrations", "013_category_tombstones_and_seed_guard.sql");
             if (fsFallback.existsSync(p013)) {
                 await runMigrationStatements(pool, "013_category_tombstones_and_seed_guard.sql", fsFallback.readFileSync(p013, "utf-8"));
+            }
+            const p014 = pathFallback.resolve(__dirname, "..", "migrations", "014_ecosystem_master_fix.sql");
+            if (fsFallback.existsSync(p014)) {
+                await runMigrationStatements(pool, "014_ecosystem_master_fix.sql", fsFallback.readFileSync(p014, "utf-8"));
             }
             await seedDualServiceDefaults(pool);
         } catch (fErr) {

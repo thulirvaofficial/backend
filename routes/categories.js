@@ -282,34 +282,60 @@ async function fetchAllCategoriesWithCounts() {
 async function findDuplicateCategory({ serviceType, key, slug, name, excludeId = null }) {
     const k = sanitizeCategoryKey(key);
     const s = sanitizeCategorySlug(slug);
+    const normSlugKey = sanitizeCategoryKey(slug);
     const n = String(name || "").trim().toLowerCase();
+    const exc = excludeId !== null && excludeId !== undefined && Number.isFinite(Number(excludeId))
+        ? parseInt(String(excludeId), 10)
+        : null;
 
     try {
         const res = await pool.query(
-            `SELECT id, name, display_name, category_key, slug, service_type
+            `SELECT id, name, display_name, category_key, slug, is_active, service_type
              FROM categories
              WHERE COALESCE(NULLIF(LOWER(service_type), ''), 'daily_essentials') = $1
                AND ($5::int IS NULL OR id <> $5)
                AND (
-                   ($2 <> '' AND LOWER(COALESCE(category_key, '')) = $2)
+                   ($2 <> '' AND LOWER(REGEXP_REPLACE(TRIM(COALESCE(category_key, '')), '[^a-zA-Z0-9]+', '_', 'g')) = $2)
                    OR ($3 <> '' AND LOWER(COALESCE(slug, '')) = $3)
+                   OR ($6 <> '' AND LOWER(REGEXP_REPLACE(TRIM(COALESCE(slug, '')), '[^a-zA-Z0-9]+', '_', 'g')) = $6)
                    OR ($4 <> '' AND LOWER(TRIM(COALESCE(name, ''))) = $4)
                )
+             ORDER BY id ASC
              LIMIT 1`,
-            [serviceType, k, s, n, excludeId]
+            [serviceType, k, s, n, exc, normSlugKey]
         );
         if (res.rows && res.rows.length > 0) return res.rows[0];
+        // DB authoritative when query succeeds: do not shadow with stale local JSON
+        return null;
     } catch (_) {}
 
     const local = loadLocalCategories();
     return local.find(c => {
-        if (excludeId && (Number(c.id) === Number(excludeId) || Number(c.category_id) === Number(excludeId))) return false;
+        if (exc !== null && (Number(c.id) === exc || Number(c.category_id) === exc)) return false;
         if (classifyCategoryService(c) !== serviceType) return false;
         const ck = sanitizeCategoryKey(c.category_key || c.slug || c.name);
         const cs = sanitizeCategorySlug(c.slug || c.category_key || c.name);
         const cn = String(c.name || "").trim().toLowerCase();
-        return (k && ck === k) || (s && cs === s) || (n && cn === n);
+        return (k && ck === k) || (s && cs === s) || (normSlugKey && ck === normSlugKey) || (n && cn === n);
     }) || null;
+}
+
+function buildDuplicateConflictResponse(dup, serviceType) {
+    const statusText = dup.is_active === false ? "inactive/hidden" : "active";
+    return {
+        success: false,
+        error: "DUPLICATE_CATEGORY_KEY",
+        conflict: {
+            id: Number(dup.id),
+            name: dup.name,
+            display_name: dup.display_name || dup.name,
+            category_key: dup.category_key || sanitizeCategoryKey(dup.slug || dup.name),
+            slug: dup.slug || sanitizeCategorySlug(dup.category_key || dup.name),
+            is_active: dup.is_active !== false,
+            service_type: dup.service_type || serviceType
+        },
+        message: `A ${serviceLabel(serviceType)} category already uses '${dup.category_key || dup.slug || dup.name}' (ID #${dup.id}, "${dup.display_name || dup.name}", ${statusText}).`
+    };
 }
 
 async function countLinkedProducts(catId, catName, svc) {
@@ -560,11 +586,7 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
             name
         });
         if (dup) {
-            return res.status(409).json({
-                success: false,
-                error: "DUPLICATE_CATEGORY_KEY",
-                message: `A ${serviceLabel(catServiceType)} category with the same name or key ('${dup.category_key || dup.name}') already exists.`
-            });
+            return res.status(409).json(buildDuplicateConflictResponse(dup, catServiceType));
         }
 
         const description = (body.category_description !== undefined ? body.category_description : body.description)?.toString().trim() || null;
@@ -671,6 +693,13 @@ router.post(["/", "/create"], authenticateToken, adminOnly, async (req, res) => 
             category: createdCategory
         });
     } catch (err) {
+        if (err && err.code === "23505") {
+            return res.status(409).json({
+                success: false,
+                error: "DUPLICATE_CATEGORY_KEY",
+                message: "A category with this normalized key or slug already exists in this service."
+            });
+        }
         return res.status(500).json({ success: false, message: err.message });
     }
 });
@@ -740,20 +769,21 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
         const updatedActive = body.is_active !== undefined ? Boolean(body.is_active) : existing.is_active;
         const updatedIcon = body.category_icon || body.emoji || existing.category_icon || existing.emoji || (lockedSvc === MEAT_SERVICE ? "🥩" : "🥛");
 
-        // Duplicate prevention within the same service (excluding self)
-        const dup = await findDuplicateCategory({
-            serviceType: lockedSvc,
-            key: updatedKey,
-            slug: updatedSlug,
-            name: updatedName,
-            excludeId: id
-        });
-        if (dup) {
-            return res.status(409).json({
-                success: false,
-                error: "DUPLICATE_CATEGORY_KEY",
-                message: `Another ${serviceLabel(lockedSvc)} category already uses the name or key '${dup.category_key || dup.name}'.`
+        // Skip duplicate lookup when editing a category without changing its own name/key/slug
+        const unchangedName = updatedName.toLowerCase() === String(existing.name || "").trim().toLowerCase();
+        const unchangedKey = updatedKey === sanitizeCategoryKey(existing.category_key || existing.slug || existing.name);
+        const unchangedSlug = updatedSlug === sanitizeCategorySlug(existing.slug || existing.category_key || existing.name);
+        if (!(unchangedName && unchangedKey && unchangedSlug)) {
+            const dup = await findDuplicateCategory({
+                serviceType: lockedSvc,
+                key: updatedKey,
+                slug: updatedSlug,
+                name: updatedName,
+                excludeId: id
             });
+            if (dup) {
+                return res.status(409).json(buildDuplicateConflictResponse(dup, lockedSvc));
+            }
         }
 
         const prevWebImg = existing.raw_image || existing.website_image || existing.image;
@@ -872,6 +902,13 @@ router.put(["/:id", "/update/:id"], authenticateToken, adminOnly, async (req, re
             category: updatedNormalized
         });
     } catch (err) {
+        if (err && err.code === "23505") {
+            return res.status(409).json({
+                success: false,
+                error: "DUPLICATE_CATEGORY_KEY",
+                message: "Another category in this service already uses this normalized key or slug."
+            });
+        }
         return res.status(500).json({ success: false, message: err.message });
     }
 });

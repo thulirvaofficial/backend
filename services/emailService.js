@@ -598,11 +598,15 @@ class EmailService {
         const svc = order?.service_type || serviceType || "daily_essentials";
         const isMeat = svc === "meat_seafood";
         const brandLabel = isMeat ? "Kari & Catch" : "THULIRVA";
+        const brandTagline = isMeat ? "QUALITY IN EVERY CUT" : "ROOTED IN NATURE";
         const orderRef = order?.order_number || `#${order?.id || ""}`;
         const custName = order?.customer_name || "Valued Customer";
         const total = Number(order?.total || 0).toFixed(2);
         const scheduleHtml = isMeat && order?.scheduled_delivery_date
             ? `<p style="margin:6px 0;font-size:13px;color:#334155;"><strong>Scheduled Delivery:</strong> ${order.scheduled_delivery_date} (${order.scheduled_slot_label || "Selected Slot"})</p>`
+            : "";
+        const waiverHtml = order?.delivery_waiver_reason
+            ? `<p style="margin:6px 0;font-size:12.5px;color:#166534;"><strong>Benefit Applied:</strong> ${order.delivery_waiver_reason}</p>`
             : "";
 
         const eventConfigs = {
@@ -711,9 +715,10 @@ class EmailService {
             <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#FAF8EF;border:1px solid #EADBBE;border-radius:12px;margin:16px 0;">
                 <tr><td style="padding:16px 20px;">
                     <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Order Reference:</strong> ${orderRef}</p>
-                    <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Service:</strong> ${isMeat ? "Meat &amp; Seafood" : "Daily Essentials"}</p>
+                    <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Service:</strong> ${brandLabel} &mdash; ${brandTagline}</p>
                     <p style="margin:0 0 6px;font-size:13px;color:#334155;"><strong>Order Total:</strong> ₹${total}</p>
                     ${scheduleHtml}
+                    ${waiverHtml}
                 </td></tr>
             </table>
         `;

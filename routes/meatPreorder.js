@@ -3,7 +3,8 @@ const { pool } = require("../config/database");
 const { authenticateToken, adminOnly } = require("../middleware/auth");
 const { sendNotification } = require("../services/notificationService");
 const emailService = require("../services/emailService");
-const { emitToAdmin, emitToOrder, emitToUser } = require("../services/socketService");
+const { emitToAdmin, emitToOrder, emitToUser, getIO } = require("../services/socketService");
+const { TZ, computeKcAvailableDates } = require("../services/schedulingEngine");
 
 const router = express.Router();
 
@@ -15,74 +16,78 @@ const MEAT_PREPARATION_STAGES = [
     "delivered"
 ];
 
-function computeAvailableDates(cfg) {
-    const now = new Date();
-    const minDays = Number(cfg.min_advance_days ?? 1);
-    const maxDays = Number(cfg.max_advance_days ?? 7);
-    const cutoffHour = Number(cfg.cutoff_time_hour ?? 21);
-    const cutoffMin = Number(cfg.cutoff_time_minute ?? 0);
-    const blocked = new Set(Array.isArray(cfg.blocked_dates) ? cfg.blocked_dates : []);
-
-    // Check if today's cutoff for tomorrow has already passed
-    const passedCutoffToday =
-        now.getHours() > cutoffHour ||
-        (now.getHours() === cutoffHour && now.getMinutes() >= cutoffMin);
-
-    const effectiveMinDays = cfg.same_day_allowed
-        ? 0
-        : (passedCutoffToday ? Math.max(minDays, 2) : Math.max(minDays, 1));
-
-    const dates = [];
-    for (let offset = effectiveMinDays; offset <= maxDays; offset++) {
-        const d = new Date(now);
-        d.setDate(now.getDate() + offset);
-        const iso = d.toISOString().slice(0, 10);
-        if (!blocked.has(iso)) {
-            dates.push(iso);
-        }
-    }
-    return { dates, passedCutoffToday, cutoffLabel: `${String(cutoffHour).padStart(2, "0")}:${String(cutoffMin).padStart(2, "0")}` };
+function computeAvailableDates(cfg, opts = {}) {
+    return computeKcAvailableDates(cfg, opts);
 }
 
-/* GET /api/meat/config?date=YYYY-MM-DD */
+/* GET /api/meat/config?date=YYYY-MM-DD&location=<code>&category=<all|meat|seafood|eggs> */
 router.get("/config", async (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
     try {
         const cfgRes = await pool.query("SELECT * FROM meat_preorder_config ORDER BY id ASC LIMIT 1");
         const cfg = cfgRes.rows[0] || {
+            preorders_enabled: true,
             cutoff_time_hour: 21,
             cutoff_time_minute: 0,
             min_advance_days: 1,
             max_advance_days: 7,
             same_day_allowed: false,
             blocked_dates: [],
+            weekend_rules: {},
+            festival_schedules: [],
+            category_schedules: {},
+            location_rules: {},
             default_preparation_notes: "Cut & cleaned fresh before dispatch"
         };
 
-        const dateSchedule = computeAvailableDates(cfg);
+        const locationCode = req.query.location ? String(req.query.location).trim().toLowerCase() : null;
+        const categoryType = req.query.category ? String(req.query.category).trim().toLowerCase() : "all";
+        const dateSchedule = computeAvailableDates(cfg, { locationCode, categoryType });
         const targetDate = req.query.date || dateSchedule.dates[0] || null;
 
-        const slotsRes = await pool.query(
-            `SELECT s.*, COALESCE(b.booked_count, 0) AS booked_count
-             FROM meat_preorder_slots s
-             LEFT JOIN meat_slot_bookings b ON b.slot_id = s.id AND b.delivery_date = $1::date
-             WHERE s.is_active = true
-             ORDER BY s.sort_order ASC, s.id ASC`,
-            [targetDate]
-        );
+        let slots = [];
+        if (targetDate) {
+            const slotsRes = await pool.query(
+                `SELECT s.*, COALESCE(b.booked_count, 0) AS booked_count
+                 FROM meat_preorder_slots s
+                 LEFT JOIN meat_slot_bookings b ON b.slot_id = s.id AND b.delivery_date = $1::date
+                 WHERE s.is_active = true
+                 ORDER BY s.sort_order ASC, s.id ASC`,
+                [targetDate]
+            );
 
-        const slots = (slotsRes.rows || []).map(s => ({
-            ...s,
-            booked_count: Number(s.booked_count || 0),
-            remaining_capacity: Math.max(0, Number(s.max_orders || 40) - Number(s.booked_count || 0)),
-            is_full: Number(s.booked_count || 0) >= Number(s.max_orders || 40)
-        }));
+            slots = (slotsRes.rows || [])
+                .filter(s => {
+                    const cat = String(s.category_type || "all").toLowerCase();
+                    if (categoryType !== "all" && cat !== "all" && cat !== categoryType) return false;
+                    const loc = String(s.location_code || "all").toLowerCase();
+                    if (locationCode && loc !== "all" && loc !== locationCode) return false;
+                    return true;
+                })
+                .map(s => {
+                    const closedDates = Array.isArray(s.closed_dates) ? s.closed_dates : [];
+                    const isClosedToday = s.is_closed_now === true || closedDates.includes(targetDate);
+                    const booked = Number(s.booked_count || 0);
+                    const maxOrd = Number(s.max_orders || 40);
+                    return {
+                        ...s,
+                        booked_count: booked,
+                        remaining_capacity: isClosedToday ? 0 : Math.max(0, maxOrd - booked),
+                        is_closed: isClosedToday,
+                        is_full: isClosedToday || booked >= maxOrd
+                    };
+                });
+        }
 
         res.json({
             success: true,
+            timezone: TZ,
+            preorders_enabled: dateSchedule.enabled,
             config: cfg,
             available_dates: dateSchedule.dates,
             passed_cutoff_today: dateSchedule.passedCutoffToday,
             cutoff_time_label: dateSchedule.cutoffLabel,
+            now_ist: dateSchedule.now_ist,
             selected_date: targetDate,
             slots
         });
@@ -95,36 +100,51 @@ router.get("/config", async (req, res) => {
 router.put("/config", authenticateToken, adminOnly, async (req, res) => {
     try {
         const {
+            preorders_enabled,
             cutoff_time_hour,
             cutoff_time_minute,
             min_advance_days,
             max_advance_days,
             same_day_allowed,
             blocked_dates,
+            weekend_rules,
+            festival_schedules,
+            category_schedules,
+            location_rules,
             default_preparation_notes
-        } = req.body;
+        } = req.body || {};
 
         const existing = await pool.query("SELECT id FROM meat_preorder_config ORDER BY id ASC LIMIT 1");
         let row;
         if (existing.rows.length > 0) {
             const up = await pool.query(
                 `UPDATE meat_preorder_config SET
-                    cutoff_time_hour = COALESCE($1, cutoff_time_hour),
-                    cutoff_time_minute = COALESCE($2, cutoff_time_minute),
-                    min_advance_days = COALESCE($3, min_advance_days),
-                    max_advance_days = COALESCE($4, max_advance_days),
-                    same_day_allowed = COALESCE($5, same_day_allowed),
-                    blocked_dates = COALESCE($6::jsonb, blocked_dates),
-                    default_preparation_notes = COALESCE($7, default_preparation_notes),
+                    preorders_enabled = COALESCE($1, preorders_enabled),
+                    cutoff_time_hour = COALESCE($2, cutoff_time_hour),
+                    cutoff_time_minute = COALESCE($3, cutoff_time_minute),
+                    min_advance_days = COALESCE($4, min_advance_days),
+                    max_advance_days = COALESCE($5, max_advance_days),
+                    same_day_allowed = COALESCE($6, same_day_allowed),
+                    blocked_dates = COALESCE($7::jsonb, blocked_dates),
+                    weekend_rules = COALESCE($8::jsonb, weekend_rules),
+                    festival_schedules = COALESCE($9::jsonb, festival_schedules),
+                    category_schedules = COALESCE($10::jsonb, category_schedules),
+                    location_rules = COALESCE($11::jsonb, location_rules),
+                    default_preparation_notes = COALESCE($12, default_preparation_notes),
                     updated_at = CURRENT_TIMESTAMP
-                 WHERE id = $8 RETURNING *`,
+                 WHERE id = $13 RETURNING *`,
                 [
+                    preorders_enabled !== undefined ? Boolean(preorders_enabled) : null,
                     cutoff_time_hour,
                     cutoff_time_minute,
                     min_advance_days,
                     max_advance_days,
                     same_day_allowed,
                     blocked_dates ? JSON.stringify(blocked_dates) : null,
+                    weekend_rules ? JSON.stringify(weekend_rules) : null,
+                    festival_schedules ? JSON.stringify(festival_schedules) : null,
+                    category_schedules ? JSON.stringify(category_schedules) : null,
+                    location_rules ? JSON.stringify(location_rules) : null,
                     default_preparation_notes,
                     existing.rows[0].id
                 ]
@@ -132,20 +152,26 @@ router.put("/config", authenticateToken, adminOnly, async (req, res) => {
             row = up.rows[0];
         } else {
             const ins = await pool.query(
-                `INSERT INTO meat_preorder_config (cutoff_time_hour, cutoff_time_minute, min_advance_days, max_advance_days, same_day_allowed, blocked_dates, default_preparation_notes)
-                 VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7) RETURNING *`,
+                `INSERT INTO meat_preorder_config (preorders_enabled, cutoff_time_hour, cutoff_time_minute, min_advance_days, max_advance_days, same_day_allowed, blocked_dates, weekend_rules, festival_schedules, category_schedules, location_rules, default_preparation_notes)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12) RETURNING *`,
                 [
+                    preorders_enabled !== false,
                     cutoff_time_hour ?? 21,
                     cutoff_time_minute ?? 0,
                     min_advance_days ?? 1,
                     max_advance_days ?? 7,
                     same_day_allowed === true,
                     JSON.stringify(blocked_dates || []),
+                    JSON.stringify(weekend_rules || {}),
+                    JSON.stringify(festival_schedules || []),
+                    JSON.stringify(category_schedules || {}),
+                    JSON.stringify(location_rules || {}),
                     default_preparation_notes || "Cut & cleaned fresh before dispatch"
                 ]
             );
             row = ins.rows[0];
         }
+        try { getIO()?.emit("schedule:updated", { service_type: "meat_seafood" }); } catch (_) {}
         res.json({ success: true, config: row });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -165,15 +191,16 @@ router.get("/slots", authenticateToken, adminOnly, async (req, res) => {
 /* ADMIN: CREATE / UPDATE / DELETE SLOTS */
 router.post("/slots", authenticateToken, adminOnly, async (req, res) => {
     try {
-        const { slot_label, start_time, end_time, max_orders = 40, is_active = true, sort_order = 1 } = req.body;
+        const { slot_label, start_time, end_time, max_orders = 40, is_active = true, sort_order = 1, category_type = "all", location_code = "all", closed_dates = [], is_closed_now = false } = req.body || {};
         if (!slot_label || !start_time || !end_time) {
             return res.status(400).json({ success: false, message: "slot_label, start_time and end_time are required." });
         }
         const result = await pool.query(
-            `INSERT INTO meat_preorder_slots (slot_label, start_time, end_time, max_orders, is_active, sort_order)
-             VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-            [slot_label, start_time, end_time, Number(max_orders), is_active !== false, Number(sort_order)]
+            `INSERT INTO meat_preorder_slots (slot_label, start_time, end_time, max_orders, is_active, sort_order, category_type, location_code, closed_dates, is_closed_now)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) RETURNING *`,
+            [slot_label, start_time, end_time, Number(max_orders), is_active !== false, Number(sort_order), String(category_type || "all").toLowerCase(), String(location_code || "all").toLowerCase(), JSON.stringify(closed_dates || []), Boolean(is_closed_now)]
         );
+        try { getIO()?.emit("schedule:updated", { service_type: "meat_seafood" }); } catch (_) {}
         res.status(201).json({ success: true, slot: result.rows[0] });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -183,7 +210,7 @@ router.post("/slots", authenticateToken, adminOnly, async (req, res) => {
 router.put("/slots/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
-        const { slot_label, start_time, end_time, max_orders, is_active, sort_order } = req.body;
+        const { slot_label, start_time, end_time, max_orders, is_active, sort_order, category_type, location_code, closed_dates, is_closed_now } = req.body || {};
         const result = await pool.query(
             `UPDATE meat_preorder_slots SET
                 slot_label = COALESCE($1, slot_label),
@@ -191,10 +218,27 @@ router.put("/slots/:id", authenticateToken, adminOnly, async (req, res) => {
                 end_time = COALESCE($3, end_time),
                 max_orders = COALESCE($4, max_orders),
                 is_active = COALESCE($5, is_active),
-                sort_order = COALESCE($6, sort_order)
-             WHERE id = $7 RETURNING *`,
-            [slot_label, start_time, end_time, max_orders, is_active, sort_order, id]
+                sort_order = COALESCE($6, sort_order),
+                category_type = COALESCE($7, category_type),
+                location_code = COALESCE($8, location_code),
+                closed_dates = COALESCE($9::jsonb, closed_dates),
+                is_closed_now = COALESCE($10, is_closed_now)
+             WHERE id = $11 RETURNING *`,
+            [
+                slot_label,
+                start_time,
+                end_time,
+                max_orders,
+                is_active,
+                sort_order,
+                category_type !== undefined ? String(category_type).toLowerCase() : null,
+                location_code !== undefined ? String(location_code).toLowerCase() : null,
+                closed_dates ? JSON.stringify(closed_dates) : null,
+                is_closed_now !== undefined ? Boolean(is_closed_now) : null,
+                id
+            ]
         );
+        try { getIO()?.emit("schedule:updated", { service_type: "meat_seafood" }); } catch (_) {}
         res.json({ success: true, slot: result.rows[0] });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -205,6 +249,7 @@ router.delete("/slots/:id", authenticateToken, adminOnly, async (req, res) => {
     try {
         const id = parseInt(req.params.id, 10);
         await pool.query("DELETE FROM meat_preorder_slots WHERE id = $1", [id]);
+        try { getIO()?.emit("schedule:updated", { service_type: "meat_seafood" }); } catch (_) {}
         res.json({ success: true, message: "Slot deleted" });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
